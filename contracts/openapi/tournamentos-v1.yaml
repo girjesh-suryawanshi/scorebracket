@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: TournamentOS API
+  version: 1.0.0-alpha
+  description: Authoritative API-first contract for TournamentOS SaaS platform.
+servers:
+  - url: http://localhost:8080
+    description: Local development backend
+paths:
+  /api/v1/system/info:
+    get:
+      tags: [System]
+      summary: Get foundation system status
+      operationId: getSystemInfo
+      responses:
+        "200":
+          description: Foundation system status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemInfoResponse"
+  /api/v1/public/sports:
+    get:
+      tags: [Sports]
+      summary: List enabled sports
+      operationId: listEnabledSports
+      responses:
+        "200":
+          description: List of enabled sports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SportSummaryDto"
+  /api/v1/public/contact:
+    post:
+      tags: [Public Contact]
+      summary: Submit a public contact inquiry
+      operationId: submitContactInquiry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactRequestDto"
+      responses:
+        "201":
+          description: Inquiry received
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactResponseDto"
+        "400":
+          description: Validation error
+        "429":
+          description: Rate limit exceeded
+components:
+  schemas:
+    SystemInfoResponse:
+      type: object
+      required: [application, apiVersion, activeProfiles, databaseStatus, redisStatus, serverTimeUtc]
+      properties:
+        application:
+          type: string
+        apiVersion:
+          type: string
+        activeProfiles:
+          type: array
+          items:
+            type: string
+        databaseStatus:
+          type: string
+          enum: [UP, DOWN]
+        redisStatus:
+          type: string
+          enum: [UP, DOWN]
+        serverTimeUtc:
+          type: string
+          format: date-time
+    SportSummaryDto:
+      type: object
+      required: [id, code, name, enabled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        correlationId:
+          type: string
+    ContactRequestDto:
+      type: object
+      required: [fullName, email, subject, message]
+      properties:
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+        organizationName:
+          type: string
+        phone:
+          type: string
+        subject:
+          type: string
+        message:
+          type: string
+    ContactResponseDto:
+      type: object
+      required: [inquiryId, submittedAt, status]
+      properties:
+        inquiryId:
+          type: string
+          format: uuid
+        submittedAt:
+          type: string
+          format: date-time
+        status:
+          type: string

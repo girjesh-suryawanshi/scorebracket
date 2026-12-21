@@ -1,0 +1,33 @@
+# Git ignore for TournamentOS
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Java / Maven
+apps/backend/target/
+build/
+*.class
+*.jar
+*.war
+*.log
+
+# Node / Angular / Playwright
+node_modules/
+apps/web/dist/
+apps/web/.angular/
+apps/web/coverage/
+tests/**/test-results/
+tests/**/playwright-report/
+playwright-report/
+test-results/
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

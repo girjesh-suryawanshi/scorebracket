@@ -1,0 +1,13 @@
+spring:
+  flyway:
+    clean-disabled: false
+  data:
+    redis:
+      connect-timeout: 500ms
+      timeout: 500ms
+      lettuce:
+        shutdown-timeout: 100ms
+
+tournamentos:
+  seed:
+    enabled: false

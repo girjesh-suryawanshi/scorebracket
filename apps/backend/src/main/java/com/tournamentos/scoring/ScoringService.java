@@ -1,0 +1,564 @@
+package com.tournamentos.scoring;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tournamentos.audit.AuditService;
+import com.tournamentos.courts.CourtService;
+import com.tournamentos.draws.DrawService;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class ScoringService {
+
+    private final ScoringSessionRepository sessionRepo;
+    private final MatchGameRepository gameRepo;
+    private final ScoringEventRepository eventRepo;
+    private final OutboxEventRepository outboxRepo;
+    private final DrawService drawService;
+    private final CourtService courtService;
+    private final AuditService auditService;
+    private final JdbcTemplate jdbcTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ScoringStreamService streamService;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate txTemplate;
+
+    public ScoringService(
+            ScoringSessionRepository sessionRepo,
+            MatchGameRepository gameRepo,
+            ScoringEventRepository eventRepo,
+            OutboxEventRepository outboxRepo,
+            DrawService drawService,
+            CourtService courtService,
+            AuditService auditService,
+            JdbcTemplate jdbcTemplate,
+            SimpMessagingTemplate messagingTemplate,
+            ScoringStreamService streamService,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager txManager
+    ) {
+        this.sessionRepo = sessionRepo;
+        this.gameRepo = gameRepo;
+        this.eventRepo = eventRepo;
+        this.outboxRepo = outboxRepo;
+        this.drawService = drawService;
+        this.courtService = courtService;
+        this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
+        this.messagingTemplate = messagingTemplate;
+        this.streamService = streamService;
+        this.objectMapper = objectMapper;
+        this.txTemplate = new TransactionTemplate(txManager);
+    }
+
+    public record GameScoreDto(int gameNumber, int side1Points, int side2Points, Integer winnerSlot) {}
+
+    public record ScoringEventDto(
+            UUID id,
+            long sequenceNumber,
+            String commandType,
+            Integer side,
+            int gameNumber,
+            int side1Score,
+            int side2Score,
+            Instant createdAt
+    ) {}
+
+    public record ScoringSessionDto(
+            UUID sessionId,
+            UUID matchId,
+            UUID tournamentId,
+            String tournamentSlug,
+            String matchCode,
+            String categoryCode,
+            String categoryName,
+            String roundName,
+            UUID courtId,
+            String courtName,
+            String player1Name,
+            String player2Name,
+            boolean doubles,
+            long version,
+            int bestOfGames,
+            int pointsToWin,
+            int capPoints,
+            boolean winByTwo,
+            int intervalAtPoints,
+            int currentGame,
+            int servingSide,
+            int serverMemberIndex,
+            int receiverMemberIndex,
+            String serviceCourtSide,
+            boolean intervalActive,
+            boolean deuce,
+            boolean gamePoint,
+            String status,
+            Integer winnerSlot,
+            String scoreSummary,
+            UUID scorerUserId,
+            List<GameScoreDto> games,
+            List<ScoringEventDto> recentEvents
+    ) {}
+
+    public record LiveOverviewDto(
+            UUID tournamentId,
+            String tournamentName,
+            List<ScoringSessionDto> liveMatches,
+            List<Map<String, Object>> readyMatches
+    ) {}
+
+    public record ScoreCommandRequest(
+            UUID clientEventId,
+            Long expectedVersion,
+            String commandType,
+            Integer side,
+            String reason
+    ) {}
+
+    @Transactional(readOnly = true)
+    public LiveOverviewDto getTournamentScoringOverview(UUID orgId, UUID tournamentId) {
+        List<Map<String, Object>> tRows = jdbcTemplate.queryForList(
+                "SELECT name FROM tournaments WHERE id = ? AND organization_id = ?", tournamentId, orgId);
+        if (tRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+
+        List<ScoringSessionEntity> sessions = sessionRepo.findByTournamentIdAndOrganizationIdOrderByUpdatedAtDesc(tournamentId, orgId);
+        List<ScoringSessionDto> sessionDtos = sessions.stream().map(s -> buildDto(orgId, s)).toList();
+
+        List<Map<String, Object>> readyRows = jdbcTemplate.queryForList("""
+                SELECT m.id AS match_id, m.match_code, c.code AS category_code, m.round_name, m.status
+                FROM matches m
+                JOIN tournament_categories c ON c.id = m.category_id
+                LEFT JOIN scoring_sessions ss ON ss.match_id = m.id
+                WHERE m.tournament_id = ? AND m.organization_id = ? AND m.is_bye = FALSE
+                  AND ss.id IS NULL AND m.status IN ('READY', 'PENDING', 'LIVE')
+                ORDER BY c.sort_order ASC, m.round_number ASC, m.match_order ASC
+                """, tournamentId, orgId);
+
+        Map<UUID, List<String>> participants = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT mp.match_id, mp.display_name
+                FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                WHERE m.tournament_id = ? AND m.organization_id = ?
+                ORDER BY mp.slot_number ASC
+                """, rs -> {
+            UUID mid = rs.getObject("match_id", UUID.class);
+            participants.computeIfAbsent(mid, k -> new ArrayList<>()).add(rs.getString("display_name"));
+        }, tournamentId, orgId);
+
+        List<Map<String, Object>> enrichedReady = new ArrayList<>();
+        for (Map<String, Object> r : readyRows) {
+            UUID mid = (UUID) r.get("match_id");
+            List<String> p = participants.getOrDefault(mid, List.of("TBD", "TBD"));
+            Map<String, Object> copy = new HashMap<>(r);
+            copy.put("player1Name", p.size() >= 1 ? p.get(0) : "TBD");
+            copy.put("player2Name", p.size() >= 2 ? p.get(1) : "TBD");
+            enrichedReady.add(copy);
+        }
+
+        return new LiveOverviewDto(tournamentId, (String) tRows.get(0).get("name"), sessionDtos, enrichedReady);
+    }
+
+    @Transactional
+    public ScoringSessionDto startOrGetSession(UUID orgId, UUID matchId, UUID actorUserId) {
+        ScoringSessionEntity existing = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId).orElse(null);
+        if (existing != null) {
+            return buildDto(orgId, existing);
+        }
+
+        List<Map<String, Object>> mRows = jdbcTemplate.queryForList("""
+                SELECT m.id, m.tournament_id, m.category_id, m.status, m.is_bye,
+                       c.match_format,
+                       COALESCE(crs.best_of_games, 3) AS best_of_games,
+                       COALESCE(crs.points_to_win, 21) AS points_to_win,
+                       COALESCE(crs.cap_points, 30) AS cap_points,
+                       COALESCE(crs.win_by_two, TRUE) AS win_by_two
+                FROM matches m
+                JOIN tournament_categories c ON c.id = m.category_id
+                LEFT JOIN category_rule_sets crs ON crs.category_id = c.id
+                WHERE m.id = ? AND m.organization_id = ?
+                """, matchId, orgId);
+        if (mRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found.");
+        Map<String, Object> m = mRows.get(0);
+        if (Boolean.TRUE.equals(m.get("is_bye"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot start live scoring for BYE match.");
+        }
+
+        ScoringSessionEntity s = new ScoringSessionEntity();
+        s.setOrganizationId(orgId);
+        s.setTournamentId((UUID) m.get("tournament_id"));
+        s.setMatchId(matchId);
+        s.setScorerUserId(actorUserId);
+        s.setVersion(0);
+        s.setBestOfGames(((Number) m.get("best_of_games")).intValue());
+        int ptsToWin = ((Number) m.get("points_to_win")).intValue();
+        s.setPointsToWin(ptsToWin);
+        s.setCapPoints(((Number) m.get("cap_points")).intValue());
+        s.setWinByTwo(Boolean.TRUE.equals(m.get("win_by_two")));
+        s.setIntervalAtPoints(ptsToWin == 15 ? 8 : 11);
+        s.setDoubles("DOUBLES".equalsIgnoreCase(String.valueOf(m.get("match_format"))));
+        s.setStatus("IN_PROGRESS");
+        ScoringSessionEntity saved = sessionRepo.saveAndFlush(s);
+
+        MatchGameEntity g1 = new MatchGameEntity();
+        g1.setMatchId(matchId);
+        g1.setGameNumber(1);
+        g1.setSide1Points(0);
+        g1.setSide2Points(0);
+        gameRepo.saveAndFlush(g1);
+
+        jdbcTemplate.update("UPDATE matches SET status = 'LIVE', updated_at = NOW() WHERE id = ?", matchId);
+        jdbcTemplate.update("""
+                INSERT INTO match_operations (id, organization_id, tournament_id, match_id, ops_state, live_started_at, updated_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, 'LIVE', NOW(), NOW())
+                ON CONFLICT (match_id) DO UPDATE SET ops_state = 'LIVE', live_started_at = COALESCE(match_operations.live_started_at, NOW()), updated_at = NOW()
+                """, orgId, saved.getTournamentId(), matchId);
+
+        auditService.record(orgId, actorUserId, "SCORING_SESSION_STARTED", "Match", matchId.toString(), "{}");
+        ScoringSessionDto dto = buildDto(orgId, saved);
+        emitOutboxAndBroadcast(dto);
+        return dto;
+    }
+
+    @Transactional(readOnly = true)
+    public ScoringSessionDto getSession(UUID orgId, UUID matchId) {
+        ScoringSessionEntity s = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Scoring session not found."));
+        return buildDto(orgId, s);
+    }
+
+    @Transactional(readOnly = true)
+    public ScoringSessionDto getCourtDisplay(UUID orgId, UUID courtId) {
+        List<UUID> matchIds = jdbcTemplate.queryForList("""
+                SELECT ss.match_id
+                FROM scoring_sessions ss
+                LEFT JOIN match_operations mo ON mo.match_id = ss.match_id
+                LEFT JOIN match_schedules ms ON ms.match_id = ss.match_id AND ms.status <> 'CANCELLED'
+                WHERE ss.organization_id = ?
+                  AND (mo.court_id = ? OR ms.court_id = ?)
+                ORDER BY CASE WHEN ss.status = 'IN_PROGRESS' THEN 0 ELSE 1 END, ss.updated_at DESC
+                LIMIT 1
+                """, UUID.class, orgId, courtId, courtId);
+        if (matchIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No active scoreboard on court.");
+        }
+        return getSession(orgId, matchIds.get(0));
+    }
+
+    @Transactional
+    public ScoringSessionDto acquireOrHandoffLock(UUID orgId, UUID matchId, UUID actorUserId) {
+        ScoringSessionEntity s = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Scoring session not found."));
+        s.setScorerUserId(actorUserId);
+        s.setUpdatedAt(Instant.now());
+        sessionRepo.saveAndFlush(s);
+        auditService.record(orgId, actorUserId, "SCORER_LOCK_ACQUIRED", "Match", matchId.toString(), "{}");
+        return buildDto(orgId, s);
+    }
+
+    public ScoringSessionDto applyCommand(UUID orgId, UUID matchId, UUID actorUserId, ScoreCommandRequest req) {
+        if (req == null || req.clientEventId() == null || req.expectedVersion() == null || req.commandType() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "clientEventId, expectedVersion, and commandType are required.");
+        }
+
+        ScoringSessionDto dto = txTemplate.execute(status -> {
+            // 1. Idempotency check BEFORE version check: duplicate clientEventId returns current snapshot
+            if (eventRepo.findByMatchIdAndClientEventId(matchId, req.clientEventId()).isPresent()) {
+                ScoringSessionEntity cur = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found."));
+                return buildDto(orgId, cur);
+            }
+
+            // 2. Lock row pessimistically for atomic sequence + optimistic version enforcement
+            jdbcTemplate.queryForList("SELECT id FROM scoring_sessions WHERE match_id = ? AND organization_id = ? FOR UPDATE", matchId, orgId);
+            ScoringSessionEntity s = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Scoring session not found."));
+
+            if (s.getVersion() != req.expectedVersion()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Stale scoring version (expected " + req.expectedVersion() + ", current " + s.getVersion() + ").");
+            }
+
+            List<MatchGameEntity> gameEntities = gameRepo.findByMatchIdOrderByGameNumberAsc(matchId);
+            String cmd = req.commandType().trim().toUpperCase();
+            BadmintonMatchStateMachine.RuleSpec rule = new BadmintonMatchStateMachine.RuleSpec(
+                    s.getBestOfGames(), s.getPointsToWin(), s.getCapPoints(), s.isWinByTwo(), s.getIntervalAtPoints(), s.isDoubles()
+            );
+
+            switch (cmd) {
+                case "POINT" -> {
+                    if (req.side() == null || (req.side() != 1 && req.side() != 2)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "side must be 1 or 2.");
+                    }
+                    if (!"IN_PROGRESS".equals(s.getStatus())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is already finished.");
+                    }
+                    List<BadmintonMatchStateMachine.GameState> gs = gameEntities.stream()
+                            .map(g -> new BadmintonMatchStateMachine.GameState(g.getGameNumber(), g.getSide1Points(), g.getSide2Points(), g.getWinnerSlot()))
+                            .toList();
+                    BadmintonMatchStateMachine.MatchSnapshot snap = new BadmintonMatchStateMachine.MatchSnapshot(
+                            s.getCurrentGame(), s.getServingSide(), s.getServerMemberIndex(),
+                            s.getReceiverMemberIndex(), s.isIntervalActive(), s.getStatus(), s.getWinnerSlot(), gs
+                    );
+                    BadmintonMatchStateMachine.MatchSnapshot next = BadmintonMatchStateMachine.awardPoint(snap, req.side(), rule);
+                    syncGames(matchId, gameEntities, next);
+                    applySnapshotToSession(s, next);
+                }
+                case "UNDO" -> {
+                    if (!"IN_PROGRESS".equals(s.getStatus())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot undo completed match.");
+                    }
+                    MatchGameEntity curGame = gameRepo.findByMatchIdAndGameNumber(matchId, s.getCurrentGame())
+                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No active game."));
+                    List<ScoringEventEntity> history = eventRepo.findByMatchIdOrderBySequenceNumberAsc(matchId);
+                    ScoringEventEntity lastPoint = null;
+                    for (int i = history.size() - 1; i >= 0; i--) {
+                        ScoringEventEntity e = history.get(i);
+                        if ("POINT".equals(e.getCommandType()) && e.getGameNumber() == s.getCurrentGame()) {
+                            lastPoint = e;
+                            break;
+                        }
+                    }
+                    if (lastPoint == null || (curGame.getSide1Points() == 0 && curGame.getSide2Points() == 0)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Nothing to undo in current game.");
+                    }
+                    if (Integer.valueOf(1).equals(lastPoint.getSide()) && curGame.getSide1Points() > 0) {
+                        curGame.setSide1Points(curGame.getSide1Points() - 1);
+                    } else if (Integer.valueOf(2).equals(lastPoint.getSide()) && curGame.getSide2Points() > 0) {
+                        curGame.setSide2Points(curGame.getSide2Points() - 1);
+                    }
+                    curGame.setWinnerSlot(null);
+                    curGame.setCompletedAt(null);
+                    gameRepo.saveAndFlush(curGame);
+                    s.setIntervalActive(false);
+                }
+                case "SWAP_SERVER" -> {
+                    if (!"IN_PROGRESS".equals(s.getStatus())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is already finished.");
+                    }
+                    s.setServingSide(s.getServingSide() == 1 ? 2 : 1);
+                }
+                case "RESUME_INTERVAL" -> s.setIntervalActive(false);
+                case "RETIRE" -> {
+                    if (!"IN_PROGRESS".equals(s.getStatus())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is already finished.");
+                    }
+                    if (req.side() == null || (req.side() != 1 && req.side() != 2)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advancing winner side (1 or 2) required for retirement.");
+                    }
+                    s.setStatus("RETIRED");
+                    s.setWinnerSlot(req.side());
+                    s.setCompletedAt(Instant.now());
+                }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown commandType: " + cmd);
+            }
+
+            long nextSeq = s.getVersion() + 1;
+            s.setVersion(nextSeq);
+            s.setUpdatedAt(Instant.now());
+            sessionRepo.saveAndFlush(s);
+
+            MatchGameEntity latestCur = gameRepo.findByMatchIdAndGameNumber(matchId, s.getCurrentGame())
+                    .orElse(gameEntities.get(gameEntities.size() - 1));
+
+            ScoringEventEntity ev = new ScoringEventEntity();
+            ev.setOrganizationId(orgId);
+            ev.setMatchId(matchId);
+            ev.setScoringSessionId(s.getId());
+            ev.setClientEventId(req.clientEventId());
+            ev.setSequenceNumber(nextSeq);
+            ev.setCommandType(cmd);
+            ev.setSide(req.side());
+            ev.setGameNumber(latestCur.getGameNumber());
+            ev.setSide1Score(latestCur.getSide1Points());
+            ev.setSide2Score(latestCur.getSide2Points());
+            ev.setServingSide(s.getServingSide());
+            ev.setServerMemberIndex(s.getServerMemberIndex());
+            ev.setReceiverMemberIndex(s.getReceiverMemberIndex());
+            ev.setActorUserId(actorUserId);
+            ev.setPayloadJson(req.reason() != null ? "{\"reason\":\"" + req.reason() + "\"}" : "{}");
+            eventRepo.saveAndFlush(ev);
+
+            if (("COMPLETED".equals(s.getStatus()) || "RETIRED".equals(s.getStatus())) && s.getWinnerSlot() != null) {
+                String summary = formatScoreSummary(gameRepo.findByMatchIdOrderByGameNumberAsc(matchId));
+                if ("RETIRED".equals(s.getStatus())) {
+                    summary = summary + " (RET)";
+                }
+                drawService.advanceMatchWinner(orgId, matchId, s.getWinnerSlot(), summary, actorUserId);
+                jdbcTemplate.update("UPDATE match_operations SET ops_state = ?, updated_at = NOW() WHERE match_id = ?",
+                        "RETIRED".equals(s.getStatus()) ? "RETIREMENT" : "COMPLETED", matchId);
+                releaseCourtIfOccupied(orgId, matchId, actorUserId);
+            }
+
+            ScoringSessionDto result = buildDto(orgId, s);
+            persistOutbox(orgId, s.getMatchId(), nextSeq, result);
+            return result;
+        });
+
+        emitOutboxAndBroadcast(dto);
+        return dto;
+    }
+
+    private void syncGames(UUID matchId, List<MatchGameEntity> entities, BadmintonMatchStateMachine.MatchSnapshot next) {
+        Map<Integer, MatchGameEntity> byNum = new HashMap<>();
+        entities.forEach(e -> byNum.put(e.getGameNumber(), e));
+        Instant now = Instant.now();
+        for (var gs : next.games()) {
+            MatchGameEntity e = byNum.get(gs.gameNumber());
+            if (e == null) {
+                e = new MatchGameEntity();
+                e.setMatchId(matchId);
+                e.setGameNumber(gs.gameNumber());
+            }
+            e.setSide1Points(gs.side1Points());
+            e.setSide2Points(gs.side2Points());
+            e.setWinnerSlot(gs.winnerSlot());
+            if (gs.winnerSlot() != null && e.getCompletedAt() == null) {
+                e.setCompletedAt(now);
+            }
+            gameRepo.saveAndFlush(e);
+        }
+    }
+
+    private void applySnapshotToSession(ScoringSessionEntity s, BadmintonMatchStateMachine.MatchSnapshot next) {
+        s.setCurrentGame(next.currentGame());
+        s.setServingSide(next.servingSide());
+        s.setServerMemberIndex(next.serverMemberIndex());
+        s.setReceiverMemberIndex(next.receiverMemberIndex());
+        s.setIntervalActive(next.intervalActive());
+        s.setStatus(next.status());
+        s.setWinnerSlot(next.winnerSlot());
+        if ("COMPLETED".equals(next.status())) {
+            s.setCompletedAt(Instant.now());
+        }
+    }
+
+    private void releaseCourtIfOccupied(UUID orgId, UUID matchId, UUID actorUserId) {
+        List<UUID> courtIds = jdbcTemplate.queryForList(
+                "SELECT court_id FROM match_operations WHERE match_id = ? AND court_id IS NOT NULL", UUID.class, matchId);
+        for (UUID cid : courtIds) {
+            Integer activeOthers = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM match_operations WHERE court_id = ? AND match_id <> ? AND ops_state IN ('CALLED', 'IN_WARMUP', 'LIVE')",
+                    Integer.class, cid, matchId);
+            if (activeOthers == null || activeOthers == 0) {
+                courtService.updateCourtStatus(orgId, cid, actorUserId, "AVAILABLE");
+            }
+        }
+    }
+
+    private void persistOutbox(UUID orgId, UUID matchId, long seq, ScoringSessionDto dto) {
+        try {
+            OutboxEventEntity out = new OutboxEventEntity();
+            out.setOrganizationId(orgId);
+            out.setAggregateType("SCORING_SESSION");
+            out.setAggregateId(matchId);
+            out.setTopic("/topic/org/" + orgId + "/matches/" + matchId + "/scoring");
+            out.setSequenceNumber(seq);
+            out.setPayloadJson(objectMapper.writeValueAsString(dto));
+            out.setPublishedAt(Instant.now());
+            outboxRepo.saveAndFlush(out);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void emitOutboxAndBroadcast(ScoringSessionDto dto) {
+        if (dto == null) return;
+        messagingTemplate.convertAndSend("/topic/org/" + dto.tournamentId() + "/live-board", dto);
+        messagingTemplate.convertAndSend("/topic/org/" + dto.matchId() + "/scoring", dto);
+        // Primary spec topic
+        jdbcTemplate.query("SELECT organization_id FROM tournaments WHERE id = ?", rs -> {
+            UUID oid = rs.getObject("organization_id", UUID.class);
+            messagingTemplate.convertAndSend("/topic/org/" + oid + "/matches/" + dto.matchId() + "/scoring", dto);
+            if (dto.courtId() != null) {
+                messagingTemplate.convertAndSend("/topic/org/" + oid + "/courts/" + dto.courtId() + "/display", dto);
+            }
+        }, dto.tournamentId());
+        if (dto.tournamentSlug() != null) {
+            messagingTemplate.convertAndSend("/topic/public/tournaments/" + dto.tournamentSlug() + "/live-stream", dto);
+            streamService.broadcastSlug(dto.tournamentSlug(), dto);
+        }
+    }
+
+    private ScoringSessionDto buildDto(UUID orgId, ScoringSessionEntity s) {
+        Map<String, Object> info = jdbcTemplate.queryForMap("""
+                SELECT m.match_code, m.round_name, m.score_summary, c.code AS cat_code, c.name AS cat_name,
+                       t.slug AS t_slug,
+                       COALESCE(mo.court_id, ms.court_id) AS court_id,
+                       ct.name AS court_name
+                FROM matches m
+                JOIN tournament_categories c ON c.id = m.category_id
+                JOIN tournaments t ON t.id = m.tournament_id
+                LEFT JOIN match_operations mo ON mo.match_id = m.id
+                LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
+                LEFT JOIN courts ct ON ct.id = COALESCE(mo.court_id, ms.court_id)
+                WHERE m.id = ? AND m.organization_id = ?
+                """, s.getMatchId(), orgId);
+
+        List<String> names = jdbcTemplate.queryForList(
+                "SELECT display_name FROM match_participants WHERE match_id = ? ORDER BY slot_number ASC",
+                String.class, s.getMatchId());
+        String p1 = names.size() >= 1 ? names.get(0) : "Player 1";
+        String p2 = names.size() >= 2 ? names.get(1) : "Player 2";
+
+        List<MatchGameEntity> games = gameRepo.findByMatchIdOrderByGameNumberAsc(s.getMatchId());
+        List<GameScoreDto> gameDtos = games.stream()
+                .map(g -> new GameScoreDto(g.getGameNumber(), g.getSide1Points(), g.getSide2Points(), g.getWinnerSlot()))
+                .toList();
+
+        GameScoreDto cur = gameDtos.stream()
+                .filter(g -> g.gameNumber() == s.getCurrentGame())
+                .findFirst()
+                .orElse(gameDtos.isEmpty() ? new GameScoreDto(1, 0, 0, null) : gameDtos.get(0));
+
+        BadmintonMatchStateMachine.RuleSpec rule = new BadmintonMatchStateMachine.RuleSpec(
+                s.getBestOfGames(), s.getPointsToWin(), s.getCapPoints(), s.isWinByTwo(), s.getIntervalAtPoints(), s.isDoubles()
+        );
+        int serverPts = (s.getServingSide() == 1) ? cur.side1Points() : cur.side2Points();
+        boolean deuce = BadmintonMatchStateMachine.isDeuce(cur.side1Points(), cur.side2Points(), rule);
+        boolean gp = "IN_PROGRESS".equals(s.getStatus())
+                && BadmintonMatchStateMachine.isGamePoint(cur.side1Points(), cur.side2Points(), rule);
+
+        List<ScoringEventEntity> allEv = eventRepo.findByMatchIdOrderBySequenceNumberAsc(s.getMatchId());
+        int from = Math.max(0, allEv.size() - 15);
+        List<ScoringEventDto> recent = new ArrayList<>();
+        for (int i = allEv.size() - 1; i >= from; i--) {
+            ScoringEventEntity e = allEv.get(i);
+            recent.add(new ScoringEventDto(e.getId(), e.getSequenceNumber(), e.getCommandType(), e.getSide(),
+                    e.getGameNumber(), e.getSide1Score(), e.getSide2Score(), e.getCreatedAt()));
+        }
+
+        String summary = info.get("score_summary") != null ? (String) info.get("score_summary") : formatScoreSummary(games);
+
+        return new ScoringSessionDto(
+                s.getId(), s.getMatchId(), s.getTournamentId(), (String) info.get("t_slug"),
+                (String) info.get("match_code"), (String) info.get("cat_code"), (String) info.get("cat_name"),
+                (String) info.get("round_name"), (UUID) info.get("court_id"), (String) info.get("court_name"),
+                p1, p2, s.isDoubles(), s.getVersion(), s.getBestOfGames(), s.getPointsToWin(), s.getCapPoints(),
+                s.isWinByTwo(), s.getIntervalAtPoints(), s.getCurrentGame(), s.getServingSide(),
+                s.getServerMemberIndex(), s.getReceiverMemberIndex(), BadmintonMatchStateMachine.courtSide(serverPts),
+                s.isIntervalActive(), deuce, gp, s.getStatus(), s.getWinnerSlot(), summary, s.getScorerUserId(),
+                gameDtos, recent
+        );
+    }
+
+    private String formatScoreSummary(List<MatchGameEntity> games) {
+        List<String> parts = new ArrayList<>();
+        for (MatchGameEntity g : games) {
+            parts.add(g.getSide1Points() + "-" + g.getSide2Points());
+        }
+        return String.join(", ", parts);
+    }
+}

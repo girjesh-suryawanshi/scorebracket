@@ -1,0 +1,52 @@
+ID,Screen,Relative path,Original filename,Status
+1,scheduling-dashboard,ui-reference-images/04-scheduling/001-scheduling-dashboard.png,a_clean_modern_saas_dashboard_scheduling_page_for.png,Reference candidate
+2,payments-billing-dashboard,ui-reference-images/07-payments/002-payments-billing-dashboard.png,a_clean_modern_saas_dashboard_ui_screenshot_for_t.png,Reference candidate
+3,organization-registration,ui-reference-images/01-authentication/003-organization-registration.png,a_clean_modern_saas_registration_webpage_for_tourn.png,Reference candidate
+4,match-results-detail,ui-reference-images/06-results-certificates/004-match-results-detail.png,a_crisp_modern_saas_dashboard_ui_for_a_sports_tou.png,Reference candidate
+5,landing-page,ui-reference-images/00-marketing/005-landing-page.png,a_crisp_modern_saas_landing_page_ui_for_tournamen.png,Reference candidate
+6,draws-fixtures,ui-reference-images/03-draws/006-draws-fixtures.png,a_crisp_modern_ui_dashboard_screen_for_a_sports_t.png,Reference candidate
+7,analytics-reports,ui-reference-images/08-analytics-reports/007-analytics-reports.png,a_detailed_clean_modern_ui_dashboard_screenshot_f.png,Reference candidate
+8,venues-courts-dashboard,ui-reference-images/04-scheduling/008-venues-courts-dashboard.png,a_detailed_flat_modern_ui_screenshot_of_tourname.png,Reference candidate
+9,competition-categories,ui-reference-images/02-tournaments-players/009-competition-categories.png,a_detailed_high_contrast_ui_screenshot_of_a_tourn.png,Reference candidate
+10,generate-report,ui-reference-images/08-analytics-reports/010-generate-report.png,a_detailed_modern_clean_ui_screenshot_of_a_gene.png,Reference candidate
+11,live-scoring-dashboard,ui-reference-images/05-match-operations-scoring/011-live-scoring-dashboard.png,a_detailed_ui_dashboard_screenshot_for_a_sports_to.png,Reference candidate
+12,singles-scoring-court-view,ui-reference-images/05-match-operations-scoring/012-singles-scoring-court-view.png,a_detailed_ui_dashboard_screenshot_of_a_tournamen.png,Reference candidate
+13,player-management-detail,ui-reference-images/02-tournaments-players/013-player-management-detail.png,a_detailed_ui_screenshot_a_modern_dashboard_for_r.png,Reference candidate
+14,certificate-management,ui-reference-images/06-results-certificates/014-certificate-management.png,a_detailed_ui_screenshot_a_tournamentos_certifi.png,Reference candidate
+15,analytics-overview,ui-reference-images/08-analytics-reports/015-analytics-overview.png,a_detailed_ui_screenshot_a_tournamentos_sports.png,Reference candidate
+16,results-standings,ui-reference-images/06-results-certificates/016-results-standings.png,a_detailed_ui_screenshot_of_a_results_page_for_t.png,Reference candidate
+17,match-operations-command-center,ui-reference-images/05-match-operations-scoring/017-match-operations-command-center.png,a_detailed_ui_screenshot_of_a_sports_tournament_ma.png,Reference candidate
+18,knockout-draw,ui-reference-images/03-draws/018-knockout-draw.png,a_detailed_ui_screenshot_of_a_tournament_managemen.png,Reference candidate
+19,court-scheduling-calendar,ui-reference-images/04-scheduling/019-court-scheduling-calendar.png,a_detailed_ui_screenshot_of_the_same_tournamentos.png,Reference candidate
+20,tournament-analytics,ui-reference-images/08-analytics-reports/020-tournament-analytics.png,a_detailed_ui_screenshot_tournamentos_sports_to.png,Reference candidate
+21,generic-dashboard-style-reference,archive/generic/021-generic-dashboard-style-reference.png,a_detailed_ui_ux_dashboard_screenshot_of_a_saas_pr.png,Archived
+22,player-management-profile-panel,ui-reference-images/02-tournaments-players/022-player-management-profile-panel.png,a_detailed_ui_ux_mockup_a_tournamentos_player.png,Reference candidate
+23,results-dashboard,ui-reference-images/06-results-certificates/023-results-dashboard.png,a_detailed_widescreen_ui_dashboard_screenshot_for.png,Reference candidate
+24,organization-dashboard,ui-reference-images/02-tournaments-players/024-organization-dashboard.png,a_high_detail_photorealistic_ui_dashboard_screens.png,Reference candidate
+25,match-operations-list,ui-reference-images/05-match-operations-scoring/025-match-operations-list.png,a_high_detail_screenshot_of_a_sports_tournament_ma.png,Reference candidate
+26,player-management-dashboard,ui-reference-images/02-tournaments-players/026-player-management-dashboard.png,a_high_fidelity_ui_screenshot_of_tournamentos_play.png,Reference candidate
+27,login-page,ui-reference-images/01-authentication/027-login-page.png,a_high_quality_modern_saas_login_page_for_tourna.png,Reference candidate
+28,court-scheduling-board,ui-reference-images/04-scheduling/028-court-scheduling-board.png,a_high_quality_ui_screenshot_a_sports_tournament.png,Reference candidate
+29,venue-management,ui-reference-images/04-scheduling/029-venue-management.png,a_high_resolution_ui_screenshot_of_tournamentos_ve.png,Reference candidate
+30,live-scoring-match-detail,ui-reference-images/05-match-operations-scoring/030-live-scoring-match-detail.png,a_highly_detailed_modern_ui_dashboard_screenshot_f.png,Reference candidate
+31,singles-scoring,ui-reference-images/05-match-operations-scoring/031-singles-scoring.png,a_wide_clean_modern_dashboard_ui_screenshot_of_a.png,Reference candidate
+32,awards-results,ui-reference-images/06-results-certificates/032-awards-results.png,a_wide_clean_modern_ui_dashboard_screenshot_for.png,Reference candidate
+33,knockout-bracket-editor,ui-reference-images/03-draws/033-knockout-bracket-editor.png,a_wide_clean_modern_ui_screenshot_of_a_badminton.png,Reference candidate
+34,live-match-overview,ui-reference-images/05-match-operations-scoring/034-live-match-overview.png,a_wide_clean_modern_ui_screenshot_of_a_sports_tou.png,Reference candidate
+35,tournament-creation-wizard,ui-reference-images/02-tournaments-players/035-tournament-creation-wizard.png,a_wide_detailed_multi_panel_ui_dashboard_screensh.png,Reference candidate
+36,live-scoring-controls,ui-reference-images/05-match-operations-scoring/036-live-scoring-controls.png,a_wide_detailed_ui_dashboard_screenshot_for_a_tou.png,Reference candidate
+37,certificate-preview,ui-reference-images/06-results-certificates/037-certificate-preview.png,a_wide_detailed_ui_dashboard_screenshot_for_tour.png,Reference candidate
+38,match-analysis,ui-reference-images/08-analytics-reports/038-match-analysis.png,a_wide_high_detail_screenshot_of_a_modern_dashboa.png,Reference candidate
+39,payments-billing-overview,ui-reference-images/07-payments/039-payments-billing-overview.png,a_wide_high_detail_ui_dashboard_screenshot_for.png,Reference candidate
+40,report-view,ui-reference-images/08-analytics-reports/040-report-view.png,a_wide_high_detail_ui_screenshot_of_a_report_vie.png,Reference candidate
+41,tournament-overview,ui-reference-images/02-tournaments-players/041-tournament-overview.png,a_wide_high_resolution_screenshot_of_a_tourname.png,Reference candidate
+42,draws-fixtures-overview,ui-reference-images/03-draws/042-draws-fixtures-overview.png,a_wide_high_resolution_ui_dashboard_screenshot_fo.png,Reference candidate
+43,doubles-scoring,ui-reference-images/05-match-operations-scoring/043-doubles-scoring.png,a_wide_modern_web_app_dashboard_ui_screenshot_for.png,Reference candidate
+44,trial-activation,archive/legacy-matcharena/044-trial-activation.png,matcharena_14_day_free_trial_activation.png,Archived
+45,organization-onboarding,archive/legacy-matcharena/045-organization-onboarding.png,matcharena_organization_onboarding.png,Archived
+46,organization-registration,archive/legacy-matcharena/046-organization-registration.png,matcharena_organization_registration_interface.png,Archived
+47,password-reset,archive/legacy-matcharena/047-password-reset.png,matcharena_password_reset_screen.png,Archived
+48,plan-selection,archive/legacy-matcharena/048-plan-selection.png,matcharena_plans_for_every_tournament.png,Archived
+49,otp-verification,archive/legacy-matcharena/049-otp-verification.png,matcharena_secure_otp_verification.png,Archived
+50,login-page,archive/legacy-matcharena/050-login-page.png,matcharena_sports_tournament_login.png,Archived
+51,landing-page-alternative,ui-reference-images/00-marketing/051-landing-page-alternative.png,tournamentos_badminton_management_platform.png,Reference candidate

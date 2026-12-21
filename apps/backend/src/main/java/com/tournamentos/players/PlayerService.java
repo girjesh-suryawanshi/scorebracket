@@ -1,0 +1,400 @@
+package com.tournamentos.players;
+
+import com.tournamentos.audit.AuditService;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class PlayerService {
+
+    private static final int MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_IMPORT_ROWS = 500;
+
+    private final PlayerRepository playerRepo;
+    private final PlayerProfileRepository profileRepo;
+    private final ConsentRecordRepository consentRepo;
+    private final AuditService auditService;
+
+    PlayerService(
+            PlayerRepository playerRepo,
+            PlayerProfileRepository profileRepo,
+            ConsentRecordRepository consentRepo,
+            AuditService auditService
+    ) {
+        this.playerRepo = playerRepo;
+        this.profileRepo = profileRepo;
+        this.consentRepo = consentRepo;
+        this.auditService = auditService;
+    }
+
+    public record PlayerDto(
+            UUID id,
+            UUID organizationId,
+            String playerCode,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            String city,
+            String country,
+            String verificationStatus,
+            boolean minor,
+            boolean guardianConsentRecorded,
+            String guardianName,
+            String guardianPhone,
+            String playingHand,
+            String baiId,
+            int rankingPoints
+    ) {}
+
+    public record CreatePlayerRequest(
+            @NotBlank @Size(max = 140) String fullName,
+            @Size(max = 180) String email,
+            @Size(max = 32) String phone,
+            @NotBlank @Size(max = 24) String gender,
+            LocalDate dateOfBirth,
+            @Size(max = 160) String clubName,
+            @Size(max = 100) String city,
+            @Size(max = 80) String country,
+            @Size(max = 140) String guardianName,
+            @Size(max = 32) String guardianPhone,
+            @Size(max = 180) String guardianEmail,
+            String playingHand,
+            String baiId,
+            Integer rankingPoints,
+            Boolean allowDuplicate
+    ) {}
+
+    public record ConsentRequest(
+            @NotBlank @Size(max = 140) String guardianName,
+            @Size(max = 32) String guardianPhone,
+            @Size(max = 180) String guardianEmail
+    ) {}
+
+    public record ImportRowResultDto(
+            int rowNumber,
+            String fullName,
+            String email,
+            String gender,
+            String clubName,
+            String status,
+            String message
+    ) {}
+
+    public record ImportPreviewResponse(
+            int totalRows,
+            int validRows,
+            int errorRows,
+            List<ImportRowResultDto> rows
+    ) {}
+
+    @Transactional(readOnly = true)
+    public List<PlayerDto> listPlayers(UUID orgId, String search, String statusFilter) {
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        String st = statusFilter == null ? "" : statusFilter.trim().toUpperCase(Locale.ROOT);
+        return playerRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+                .filter(p -> st.isEmpty() || "ALL".equals(st) || st.equals(p.getVerificationStatus()))
+                .filter(p -> q.isEmpty()
+                        || p.getFullName().toLowerCase(Locale.ROOT).contains(q)
+                        || p.getPlayerCode().toLowerCase(Locale.ROOT).contains(q)
+                        || (p.getEmail() != null && p.getEmail().toLowerCase(Locale.ROOT).contains(q)))
+                .map(this::toDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PlayerDto getPlayer(UUID orgId, UUID playerId) {
+        return toDto(findOwned(orgId, playerId));
+    }
+
+    @Transactional(readOnly = true)
+    public void verifyPlayerReadyForRegistration(UUID orgId, UUID playerId) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        if (p.isMinor() && !consentRepo.existsByPlayerIdAndAcceptedTrue(p.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Minor player requires recorded guardian consent before registering: " + p.getFullName());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void verifyPlayerCategoryEligibility(UUID orgId, UUID playerId, String ageGroup, String discipline) {
+        verifyPlayerReadyForRegistration(orgId, playerId);
+        PlayerEntity p = findOwned(orgId, playerId);
+        String ag = ageGroup != null ? ageGroup.trim().toUpperCase(Locale.ROOT) : "";
+        String disc = discipline != null ? discipline.trim().toUpperCase(Locale.ROOT) : "";
+        boolean weightRunner45 = "WEIGHT_RUNNER".equals(ag)
+                || "45+".equals(ag)
+                || "AGE_45_PLUS".equals(ag)
+                || "WEIGHT_RUNNER".equals(disc)
+                || "WR".equals(disc);
+        if (weightRunner45) {
+            if (p.getDateOfBirth() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Weight Runner (Age > 45) category requires Date of Birth on file for player: " + p.getFullName());
+            }
+            int ageYears = java.time.Period.between(p.getDateOfBirth(), java.time.LocalDate.now()).getYears();
+            if (ageYears <= 45) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Weight Runner category requires participant age strictly greater than 45 (player "
+                                + p.getFullName() + " is " + ageYears + ").");
+            }
+        }
+    }
+
+    @Transactional
+    public PlayerDto create(UUID orgId, UUID actorUserId, CreatePlayerRequest req) {
+        String email = req.email() != null && !req.email().isBlank() ? req.email().trim().toLowerCase(Locale.ROOT) : null;
+        if (email != null && !Boolean.TRUE.equals(req.allowDuplicate())
+                && playerRepo.findFirstByOrganizationIdAndEmailIgnoreCase(orgId, email).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Duplicate player detected with email " + email + ". Confirm duplicate override or select existing player.");
+        }
+
+        boolean minor = computeIsMinor(req.dateOfBirth());
+        Instant now = Instant.now();
+        long seq = playerRepo.countByOrganizationId(orgId) + 1;
+        String code = String.format("PID-%04d-%03d", seq, Math.abs(UUID.randomUUID().hashCode() % 1000));
+
+        PlayerEntity saved = playerRepo.save(new PlayerEntity(
+                UUID.randomUUID(),
+                orgId,
+                code,
+                sanitizeText(req.fullName()),
+                email,
+                req.phone() != null ? req.phone().trim() : null,
+                req.gender().trim().toUpperCase(Locale.ROOT),
+                req.dateOfBirth(),
+                req.clubName() != null ? sanitizeText(req.clubName()) : null,
+                req.city() != null ? sanitizeText(req.city()) : null,
+                req.country() != null && !req.country().isBlank() ? req.country().trim() : "India",
+                minor,
+                req.guardianName() != null ? sanitizeText(req.guardianName()) : null,
+                req.guardianPhone() != null ? req.guardianPhone().trim() : null,
+                req.guardianEmail() != null ? req.guardianEmail().trim().toLowerCase(Locale.ROOT) : null,
+                now
+        ));
+
+        profileRepo.save(new PlayerProfileEntity(
+                UUID.randomUUID(),
+                saved.getId(),
+                req.playingHand() != null && !req.playingHand().isBlank() ? req.playingHand().trim().toUpperCase(Locale.ROOT) : "RIGHT",
+                req.baiId() != null ? req.baiId().trim() : null,
+                null,
+                req.rankingPoints() != null ? req.rankingPoints() : 0,
+                now
+        ));
+
+        if (minor && req.guardianName() != null && !req.guardianName().isBlank()) {
+            consentRepo.save(new ConsentRecordEntity(
+                    UUID.randomUUID(), orgId, saved.getId(),
+                    req.guardianName().trim(), req.guardianPhone(), req.guardianEmail(), null, now
+            ));
+        }
+
+        auditService.record(orgId, actorUserId, "PLAYER_CREATED", "PLAYER", saved.getId().toString(), null);
+        return toDto(saved);
+    }
+
+    @Transactional
+    public PlayerDto update(UUID orgId, UUID playerId, UUID actorUserId, CreatePlayerRequest req, String verificationStatus) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        boolean minor = computeIsMinor(req.dateOfBirth());
+        Instant now = Instant.now();
+        p.update(
+                sanitizeText(req.fullName()),
+                req.email() != null && !req.email().isBlank() ? req.email().trim().toLowerCase(Locale.ROOT) : null,
+                req.phone() != null ? req.phone().trim() : null,
+                req.gender().trim().toUpperCase(Locale.ROOT),
+                req.dateOfBirth(),
+                req.clubName() != null ? sanitizeText(req.clubName()) : null,
+                req.city() != null ? sanitizeText(req.city()) : null,
+                req.country() != null && !req.country().isBlank() ? req.country().trim() : p.getCountry(),
+                minor,
+                req.guardianName() != null ? sanitizeText(req.guardianName()) : p.getGuardianName(),
+                req.guardianPhone() != null ? req.guardianPhone().trim() : p.getGuardianPhone(),
+                req.guardianEmail() != null ? req.guardianEmail().trim().toLowerCase(Locale.ROOT) : p.getGuardianEmail(),
+                verificationStatus,
+                now
+        );
+        PlayerEntity saved = playerRepo.save(p);
+        profileRepo.findByPlayerId(playerId).ifPresent(prof -> {
+            prof.update(
+                    req.playingHand() != null && !req.playingHand().isBlank() ? req.playingHand().trim().toUpperCase(Locale.ROOT) : prof.getPlayingHand(),
+                    req.baiId() != null ? req.baiId().trim() : prof.getBaiId(),
+                    prof.getBwfId(),
+                    req.rankingPoints() != null ? req.rankingPoints() : prof.getRankingPoints(),
+                    prof.getEmergencyContactName(),
+                    prof.getEmergencyContactPhone(),
+                    prof.getNotes(),
+                    now
+            );
+            profileRepo.save(prof);
+        });
+        auditService.record(orgId, actorUserId, "PLAYER_UPDATED", "PLAYER", playerId.toString(), null);
+        return toDto(saved);
+    }
+
+    @Transactional
+    public PlayerDto recordConsent(UUID orgId, UUID playerId, UUID actorUserId, ConsentRequest req, String clientIp) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        Instant now = Instant.now();
+        consentRepo.save(new ConsentRecordEntity(
+                UUID.randomUUID(), orgId, playerId,
+                sanitizeText(req.guardianName()), req.guardianPhone(), req.guardianEmail(), clientIp, now
+        ));
+        p.update(
+                p.getFullName(), p.getEmail(), p.getPhone(), p.getGender(),
+                p.getDateOfBirth(), p.getClubName(), p.getCity(), p.getCountry(),
+                p.isMinor(), sanitizeText(req.guardianName()), req.guardianPhone(), req.guardianEmail(),
+                p.getVerificationStatus(), now
+        );
+        playerRepo.save(p);
+        auditService.record(orgId, actorUserId, "MINOR_CONSENT_RECORDED", "PLAYER", playerId.toString(), null);
+        return toDto(p);
+    }
+
+    @Transactional(readOnly = true)
+    public ImportPreviewResponse previewCsvImport(UUID orgId, byte[] csvBytes) {
+        List<ParsedCsvRow> parsed = parseAndValidateCsv(orgId, csvBytes);
+        int valid = (int) parsed.stream().filter(r -> "VALID".equals(r.status)).count();
+        List<ImportRowResultDto> results = parsed.stream()
+                .map(r -> new ImportRowResultDto(r.rowNumber, r.fullName, r.email, r.gender, r.clubName, r.status, r.message))
+                .toList();
+        return new ImportPreviewResponse(results.size(), valid, results.size() - valid, results);
+    }
+
+    @Transactional
+    public ImportPreviewResponse commitCsvImport(UUID orgId, UUID actorUserId, byte[] csvBytes) {
+        List<ParsedCsvRow> parsed = parseAndValidateCsv(orgId, csvBytes);
+        List<ImportRowResultDto> results = new ArrayList<>();
+        int imported = 0;
+        for (ParsedCsvRow row : parsed) {
+            if ("VALID".equals(row.status)) {
+                create(orgId, actorUserId, new CreatePlayerRequest(
+                        row.fullName, row.email, row.phone, row.gender,
+                        null, row.clubName, null, "India", null, null, null, "RIGHT", null, 0, true
+                ));
+                imported++;
+                results.add(new ImportRowResultDto(row.rowNumber, row.fullName, row.email, row.gender, row.clubName, "IMPORTED", "Created player"));
+            } else {
+                results.add(new ImportRowResultDto(row.rowNumber, row.fullName, row.email, row.gender, row.clubName, row.status, row.message));
+            }
+        }
+        auditService.record(orgId, actorUserId, "PLAYERS_BULK_IMPORTED", "PLAYER", orgId.toString(), "{\"imported\":" + imported + "}");
+        return new ImportPreviewResponse(results.size(), imported, results.size() - imported, results);
+    }
+
+    private List<ParsedCsvRow> parseAndValidateCsv(UUID orgId, byte[] csvBytes) {
+        if (csvBytes == null || csvBytes.length == 0 || csvBytes.length > MAX_IMPORT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CSV file must be between 1 byte and 2 MB.");
+        }
+        String text = new String(csvBytes, StandardCharsets.UTF_8);
+        String[] lines = text.split("\\r?\\n");
+        if (lines.length < 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CSV must include header row and at least one data row.");
+        }
+        if (lines.length - 1 > MAX_IMPORT_ROWS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CSV exceeds max 500 rows per import batch.");
+        }
+
+        Set<String> seenEmails = new HashSet<>();
+        List<ParsedCsvRow> rows = new ArrayList<>();
+        for (int i = 1; i < lines.length; i++) {
+            String raw = lines[i].trim();
+            if (raw.isEmpty()) continue;
+            String[] cols = raw.split(",", -1);
+            String fullName = cols.length > 0 ? cols[0].trim() : "";
+            String email = cols.length > 1 ? cols[1].trim().toLowerCase(Locale.ROOT) : "";
+            String phone = cols.length > 2 ? cols[2].trim() : "";
+            String gender = cols.length > 3 && !cols[3].trim().isEmpty() ? cols[3].trim().toUpperCase(Locale.ROOT) : "MALE";
+            String club = cols.length > 4 ? cols[4].trim() : "";
+
+            if (isDangerousCell(fullName) || isDangerousCell(email) || isDangerousPhone(phone) || isDangerousCell(club)) {
+                rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "ERROR", "Rejected formula/XSS injection payload."));
+                continue;
+            }
+            if (fullName.isBlank()) {
+                rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "ERROR", "Missing full_name."));
+                continue;
+            }
+            if (!Set.of("MALE", "FEMALE", "OTHER").contains(gender)) {
+                rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "ERROR", "Invalid gender (MALE/FEMALE/OTHER)."));
+                continue;
+            }
+            if (!email.isBlank() && (!seenEmails.add(email) || playerRepo.findFirstByOrganizationIdAndEmailIgnoreCase(orgId, email).isPresent())) {
+                rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "DUPLICATE", "Email already exists in organization or batch."));
+                continue;
+            }
+            rows.add(new ParsedCsvRow(i + 1, fullName, email.isBlank() ? null : email, phone.isBlank() ? null : phone, gender, club.isBlank() ? null : club, "VALID", "Ready to import"));
+        }
+        return rows;
+    }
+
+    private boolean isDangerousPhone(String val) {
+        if (val == null || val.isEmpty()) return false;
+        if (val.matches("^\\+?[0-9][0-9 \\-()]{4,24}$")) {
+            return false;
+        }
+        return isDangerousCell(val);
+    }
+
+    private boolean isDangerousCell(String val) {
+        if (val == null || val.isEmpty()) return false;
+        char first = val.charAt(0);
+        if (first == '=' || first == '+' || first == '@' || first == '\t' || first == '\r') {
+            return true;
+        }
+        if (first == '-' && !val.matches("^-[0-9]+$")) {
+            return true;
+        }
+        String lower = val.toLowerCase(Locale.ROOT);
+        return lower.contains("<script") || lower.contains("javascript:") || lower.contains("<img") || lower.contains("onerror=");
+    }
+
+    private String sanitizeText(String raw) {
+        return raw == null ? "" : raw.trim().replaceAll("<[^>]*>", "");
+    }
+
+    private boolean computeIsMinor(LocalDate dob) {
+        if (dob == null) return false;
+        return Period.between(dob, LocalDate.now()).getYears() < 18;
+    }
+
+    private PlayerEntity findOwned(UUID orgId, UUID playerId) {
+        return playerRepo.findByIdAndOrganizationId(playerId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found."));
+    }
+
+    private PlayerDto toDto(PlayerEntity p) {
+        var prof = profileRepo.findByPlayerId(p.getId()).orElse(null);
+        boolean hasConsent = consentRepo.existsByPlayerIdAndAcceptedTrue(p.getId());
+        return new PlayerDto(
+                p.getId(), p.getOrganizationId(), p.getPlayerCode(), p.getFullName(),
+                p.getEmail(), p.getPhone(), p.getGender(), p.getDateOfBirth(),
+                p.getClubName(), p.getCity(), p.getCountry(), p.getVerificationStatus(),
+                p.isMinor(), hasConsent, p.getGuardianName(), p.getGuardianPhone(),
+                prof != null ? prof.getPlayingHand() : "RIGHT",
+                prof != null ? prof.getBaiId() : null,
+                prof != null ? prof.getRankingPoints() : 0
+        );
+    }
+
+    private record ParsedCsvRow(int rowNumber, String fullName, String email, String phone, String gender, String clubName, String status, String message) {}
+}

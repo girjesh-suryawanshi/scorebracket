@@ -1,0 +1,47 @@
+# TournamentOS — Project Progress & Phase Status
+
+**Authoritative Specification:** [MASTER_DEVELOPMENT_PROMPT.md](../design/MASTER_DEVELOPMENT_PROMPT.md)  
+**Persistent Agent Rules:** [AGENTS.md](../design/AGENTS.md)  
+**Last Updated:** 2026-11-27
+
+## Overall Status
+
+| Phase | Title | Status | Gate Approval | Key Artifacts |
+|---|---|---|---|---|
+| 00 | Requirements, architecture and discovery | `VERIFIED` (Approved) | Approved | [phase-00-discovery-report.md](phases/phase-00-discovery-report.md), [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md), [ADRS.md](decisions/ADRS.md) |
+| 01 | Project foundation | `VERIFIED` (Approved; host Docker Hub TLS blocks local Redis image pull — verified via CI config) | Approved | [phase-01.md](phases/phase-01.md) |
+| 02 | UI/UX design system | `VERIFIED` (Approved; Playwright verified across 6 viewports) | Approved | [phase-02.md](phases/phase-02.md) |
+| 03 | Public SaaS website | `VERIFIED` (Approved; SSR prerender, SEO, live /contact API & Playwright verified) | Approved | [phase-03.md](phases/phase-03.md) |
+| 04 | Authentication and organization onboarding | `VERIFIED` (Approved; Testcontainers AuthIntegrationTest & Playwright Auth E2E passed) | Approved | [phase-04.md](phases/phase-04.md) |
+| 05 | Multi-tenancy, users and permissions | `VERIFIED` (Approved; RLS, cross-tenant API/file isolation & Playwright verified) | Approved | [phase-05.md](phases/phase-05.md) |
+| 06 | Subscription and entitlement foundation | `VERIFIED` (Approved; public & billing plans, quota enforcement, invoices & Playwright verified) | Approved | [phase-06.md](phases/phase-06.md) |
+| 07 | Organization administration | `VERIFIED` (Approved; scoped KPIs, settings, notifications, Cmd+K search, mobile overflow fix & Playwright verified) | Approved | [phase-07.md](phases/phase-07.md) |
+| 08 | Tournament management | `VERIFIED` (Approved; 7-step wizard, lifecycle publish validation, categories, rules, staff, clean duplication & Playwright verified) | Approved | [phase-08.md](phases/phase-08.md) |
+| 09 | Player and registration management | `VERIFIED` (Approved; concurrency row-locks, FIFO waitlist, CSV formula sanitization, minor consent, doubles & Playwright verified) | Approved | [phase-09.md](phases/phase-09.md) |
+| 10 | Payments and financial management | `VERIFIED` (Approved; HMAC gateway, webhook idempotency, over-refund cap, domain-isolated ledger, CSV safety & Playwright verified) | Approved | [phase-10.md](phases/phase-10.md) |
+| 11 | Draws and competition engine | `VERIFIED` (Approved; BWF mirrored knockout, round-robin, group-to-knockout, slot swap, SVG bracket & Playwright verified) | Approved | [phase-11.md](phases/phase-11.md) |
+| 12 | Venues, courts and scheduling | `VERIFIED` (Approved; GiST exclusion constraint, multi-category overlap, auto-scheduler, drag/drop & Playwright verified) | Approved | [phase-12.md](phases/phase-12.md) |
+| 13 | Match operations and command center | `IN_PROGRESS` | Approved | [phase-13.md](phases/phase-13.md) |
+| 14 | Web live scoring and realtime | `PLANNED` | — | [phase-14.md](phases/phase-14.md) |
+| 15 | Results, standings and certificates | `PLANNED` | — | [phase-15.md](phases/phase-15.md) |
+| 16 | Public tournament portal | `PLANNED` | — | [phase-16.md](phases/phase-16.md) |
+| 17 | Analytics, reports and notifications | `PLANNED` | — | [phase-17.md](phases/phase-17.md) |
+| 18 | Platform super administration | `PLANNED` | — | [phase-18.md](phases/phase-18.md) |
+| 19 | Production readiness and release | `PLANNED` | — | [phase-19.md](phases/phase-19.md) |
+
+## Status Definitions
+- `NOT_STARTED`: No work initiated.
+- `PLANNED`: Phase plan and scope defined; awaiting prior phase gate.
+- `IN_PROGRESS`: Active implementation under approved phase/work package.
+- `IMPLEMENTED_UNVERIFIED`: Artifacts produced; awaiting verification/gate approval.
+- `VERIFIED`: All tests, browser/responsive checks, security checks, and exit criteria passed and approved.
+- `BLOCKED`: Halted due to missing credentials, external dependency, or unresolved policy decision.
+
+## Open Release Blockers & Pending Decisions
+See [ADRS.md](decisions/ADRS.md) for provisional defaults and owner sign-off requirements:
+1. Landing page variant (`005` vs `051`) and multi-variant admin screen consolidation.
+2. SaaS plan tiers, pricing, trial policy, grace period, and entitlement quotas (Phase 06).
+3. Entry-fee Razorpay settlement model (Linked Account/Route vs Merchant-of-Record), commission, and refund policy (Phase 10 + Legal).
+4. Seeded official badminton ruleset configurations and third-place tie defaults (Phases 08, 11, 14).
+5. Minor consent workflow (DPDP compliance) and OAuth2/Magic Link credential provisioning (Phases 03, 04, 09, 16 + Legal).
+6. Production hosting topology, managed PostgreSQL/Redis/S3 choices, and formal NFR capacity approval (Phases 01, 19).

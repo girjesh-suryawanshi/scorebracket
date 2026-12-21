@@ -1,0 +1,412 @@
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { PaymentApiService } from '../../core/payments/payment.service';
+import {
+  PlayerDto,
+  PlayerRegistrationService,
+  RegistrationDto,
+} from '../../core/players/player-registration.service';
+import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
+import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
+import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
+import { StatusTone, TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
+import { TosToastService } from '../../shared/ui/tos-toast.component';
+
+@Component({
+  selector: 'app-tournament-registrations-page',
+  standalone: true,
+  imports: [
+    FormsModule,
+    ReactiveFormsModule,
+    RouterLink,
+    AdminLayoutComponent,
+    TosKpiCardComponent,
+    TosStatusBadgeComponent,
+    TosModalShellComponent,
+  ],
+  template: `
+    <app-admin-layout
+      headerTitle="Registrations"
+      [orgName]="auth.activeOrganization()?.name ?? 'Organization'"
+      [userName]="auth.user()?.fullName ?? 'User'"
+      [userRole]="auth.user()?.roleCode ?? 'Member'"
+      [userInitials]="(auth.user()?.fullName ?? 'TO').slice(0, 2).toUpperCase()"
+    >
+      @if (tournament(); as t) {
+        <div class="max-w-7xl mx-auto space-y-5">
+          <div class="rounded-2xl bg-gradient-to-r from-[#06182F] to-[#0B346D] text-white p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p class="text-xs text-[#00DCE5] font-semibold">{{ t.name }}</p>
+              <h1 class="text-2xl font-bold">Tournament Registrations</h1>
+              <p class="text-xs text-slate-300">Approve entries, confirm doubles partnerships, manage FIFO waitlists, and check in athletes.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
+                ← Overview
+              </a>
+              @if (t.status === 'REGISTRATION_CLOSED' || t.status === 'CHECK_IN_OPEN') {
+                <button type="button" class="rounded-lg bg-amber-500 hover:bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer" (click)="reopenRegistration()">
+                  ↺ Reopen Registration
+                </button>
+              }
+              <button type="button" class="rounded-lg bg-[#10B981] hover:bg-[#059669] px-4 py-2 text-xs font-semibold text-white cursor-pointer" (click)="openAddModal()">
+                + Add Registration
+              </button>
+            </div>
+          </div>
+
+          @if (t.status === 'REGISTRATION_CLOSED' || t.status === 'CHECK_IN_OPEN') {
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+              <span><strong>Registration is currently {{ t.status }}.</strong> Reopen registration if it was closed by mistake.</span>
+              <button type="button" class="rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer" (click)="reopenRegistration()">
+                ↺ Reopen Player Registration
+              </button>
+            </div>
+          }
+
+          <!-- KPI Strip matching 013-player-management-detail.png -->
+          <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <app-tos-kpi-card label="Total Entries" [value]="registrations().length" tone="blue"><span kpiIcon>📋</span></app-tos-kpi-card>
+            <app-tos-kpi-card label="Approved" [value]="countByStatus('APPROVED')" tone="green"><span kpiIcon>✓</span></app-tos-kpi-card>
+            <app-tos-kpi-card label="Reserved / Pending" [value]="countByStatus('RESERVED') + countByStatus('PENDING')" tone="amber"><span kpiIcon>🕒</span></app-tos-kpi-card>
+            <app-tos-kpi-card label="Waitlisted" [value]="countByStatus('WAITLISTED')" tone="purple"><span kpiIcon>⏳</span></app-tos-kpi-card>
+            <app-tos-kpi-card label="Singles" [value]="singlesCount()" tone="cyan"><span kpiIcon>🏸</span></app-tos-kpi-card>
+            <app-tos-kpi-card label="Doubles" [value]="doublesCount()" tone="green"><span kpiIcon>👥</span></app-tos-kpi-card>
+          </section>
+
+          <div class="grid gap-5 lg:grid-cols-12 items-start">
+            <!-- Left Table (8 cols) -->
+            <section class="min-w-0 lg:col-span-8 tos-card p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-2">
+                  @for (st of ['ALL', 'APPROVED', 'RESERVED', 'WAITLISTED', 'WITHDRAWN', 'REJECTED']; track st) {
+                    <button
+                      type="button"
+                      class="rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                      [class]="statusFilter() === st ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#475569]'"
+                      (click)="statusFilter.set(st); loadRegistrations()"
+                    >
+                      {{ st }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                  <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
+                    <tr>
+                      <th class="py-2.5 pr-3">Participant / Team</th>
+                      <th class="py-2.5 px-2">Category</th>
+                      <th class="py-2.5 px-2">Type</th>
+                      <th class="py-2.5 px-2">Status</th>
+                      <th class="py-2.5 pl-2 text-right">Select</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#F1F5F9]">
+                    @if (registrations().length === 0) {
+                      <tr>
+                        <td colspan="5" class="py-10 text-center text-sm text-[#64748B]">
+                          No entries match this filter yet. Click "+ Add Registration" to enroll a player or doubles pair.
+                        </td>
+                      </tr>
+                    } @else {
+                      @for (r of registrations(); track r.id) {
+                        <tr
+                          class="hover:bg-[#F8FAFC] cursor-pointer"
+                          [class.bg-[#EFF6FF]/60]="selected()?.id === r.id"
+                          (click)="selected.set(r)"
+                        >
+                          <td class="py-3 pr-3">
+                            <p class="font-semibold text-[#0F172A]">{{ r.displayParticipant }}</p>
+                            <p class="text-[11px] font-mono text-[#64748B]">{{ r.registrationCode }}</p>
+                          </td>
+                          <td class="py-3 px-2 text-xs text-[#334155]">{{ r.categoryName }} ({{ r.discipline }})</td>
+                          <td class="py-3 px-2 text-xs">{{ r.entryType }}</td>
+                          <td class="py-3 px-2">
+                            <app-tos-status-badge [label]="r.status" [tone]="statusTone(r.status)" />
+                          </td>
+                          <td class="py-3 pl-2 text-right">
+                            <button type="button" class="text-xs font-semibold text-[#0755FF] hover:underline cursor-pointer" (click)="selected.set(r); $event.stopPropagation()">
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- Right Detail & Actions Panel (4 cols) matching 013 -->
+            <aside class="min-w-0 lg:col-span-4 tos-card p-5 space-y-4">
+              @if (selected(); as sel) {
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-[#0F172A]">{{ sel.displayParticipant }}</h2>
+                    <app-tos-status-badge [label]="sel.status" [tone]="statusTone(sel.status)" />
+                  </div>
+                  <p class="text-xs font-mono text-[#64748B]">{{ sel.registrationCode }}</p>
+                </div>
+
+                <dl class="divide-y divide-[#F1F5F9] text-xs">
+                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Category</dt><dd class="font-semibold">{{ sel.categoryName }}</dd></div>
+                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Entry Fee</dt><dd class="font-semibold tabular-nums">{{ sel.currency }} {{ (sel.entryFeeMinor / 100).toFixed(0) }} · {{ sel.paymentStatus }}</dd></div>
+                  @if (sel.partnershipStatus) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Partner Status</dt><dd class="font-semibold">{{ sel.partnershipStatus }}</dd></div>
+                  }
+                  @if (sel.waitlistPosition) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Waitlist Position</dt><dd class="font-semibold">#{{ sel.waitlistPosition }}</dd></div>
+                  }
+                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Venue Check-In</dt><dd class="font-semibold">{{ sel.checkedIn ? 'Checked In' : 'Not Checked In' }}</dd></div>
+                </dl>
+
+                <div class="space-y-2 pt-2">
+                  @if (sel.paymentStatus === 'UNPAID' && sel.entryFeeMinor > 0 && sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
+                    <button type="button" class="tos-btn-primary w-full justify-center" (click)="collectFee(sel)">
+                      Collect Entry Fee Online →
+                    </button>
+                  }
+                  @if (sel.partnershipStatus === 'PENDING_PARTNER') {
+                    <button type="button" class="tos-btn-secondary w-full justify-center" (click)="action('confirm-partner', sel.id)">
+                      Confirm Doubles Partner
+                    </button>
+                  }
+                  @if (sel.status !== 'APPROVED' && sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
+                    <button type="button" class="tos-btn-primary w-full justify-center" (click)="action('approve', sel.id)">
+                      Approve Registration
+                    </button>
+                  }
+                  @if (sel.status === 'APPROVED' && !sel.checkedIn) {
+                    <button type="button" class="tos-btn-primary w-full justify-center" (click)="action('check-in', sel.id)">
+                      Check In Player
+                    </button>
+                  }
+                  @if (sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
+                    <div class="grid grid-cols-2 gap-2">
+                      <button type="button" class="tos-btn-secondary justify-center" (click)="action('withdraw', sel.id)">Withdraw</button>
+                      <button type="button" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-red-100 cursor-pointer" (click)="action('reject', sel.id)">Reject</button>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="text-sm text-[#64748B]">Select any registration row to inspect details, approve eligibility, confirm doubles partner, check in, or withdraw.</p>
+              }
+            </aside>
+          </div>
+        </div>
+      }
+    </app-admin-layout>
+
+    <app-tos-modal-shell
+      [open]="addOpen()"
+      title="Register Athlete / Doubles Pair"
+      subtitle="Transactional row-locked capacity check with automatic waitlist overflow"
+      (closed)="addOpen.set(false)"
+    >
+      <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-3">
+        <div>
+          <label for="reg-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category *</label>
+          <select id="reg-cat" class="tos-input" formControlName="categoryId">
+            @for (c of categories(); track c.id) {
+              <option [value]="c.id">{{ c.name }} ({{ c.matchFormat }} · Fee {{ c.currency }} {{ (c.entryFeeMinor / 100).toFixed(0) }})</option>
+            }
+          </select>
+        </div>
+        <div>
+          <label for="reg-player" class="block text-xs font-semibold text-[#334155] mb-1">Primary Player *</label>
+          <select id="reg-player" class="tos-input" formControlName="playerId">
+            @for (p of players(); track p.id) {
+              <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
+            }
+          </select>
+        </div>
+        @if (selectedCategoryIsDoubles()) {
+          <div>
+            <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
+            <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
+              <option value="">-- Select Partner --</option>
+              @for (p of players(); track p.id) {
+                <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
+              }
+            </select>
+          </div>
+        }
+        <div>
+          <label for="reg-coupon" class="block text-xs font-semibold text-[#334155] mb-1">Marketing Promo / Fee Waiver Coupon (Optional)</label>
+          <input id="reg-coupon" type="text" class="tos-input font-mono uppercase" formControlName="couponCode" placeholder="e.g. EXPLORE100" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="tos-btn-secondary" (click)="addOpen.set(false)">Cancel</button>
+          <button type="submit" class="tos-btn-primary" [disabled]="regForm.invalid">Submit Registration</button>
+        </div>
+      </form>
+    </app-tos-modal-shell>
+  `,
+})
+export class TournamentRegistrationsPage implements OnInit {
+  protected readonly auth = inject(AuthService);
+  private readonly regApi = inject(PlayerRegistrationService);
+  private readonly tourneyApi = inject(TournamentApiService);
+  private readonly payApi = inject(PaymentApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly fb = inject(FormBuilder);
+  private readonly toast = inject(TosToastService);
+
+  protected readonly tournament = signal<TournamentDetailDto | null>(null);
+  protected readonly categories = computed<CategoryDto[]>(() => this.tournament()?.categories ?? []);
+  protected readonly players = signal<PlayerDto[]>([]);
+  protected readonly registrations = signal<RegistrationDto[]>([]);
+  protected readonly selected = signal<RegistrationDto | null>(null);
+  protected readonly statusFilter = signal('ALL');
+  protected readonly addOpen = signal(false);
+
+  protected readonly regForm = this.fb.nonNullable.group({
+    categoryId: ['', Validators.required],
+    playerId: ['', Validators.required],
+    partnerPlayerId: [''],
+    couponCode: [''],
+  });
+
+  protected readonly singlesCount = computed(() => this.registrations().filter((r) => r.entryType === 'SINGLES').length);
+  protected readonly doublesCount = computed(() => this.registrations().filter((r) => r.entryType === 'DOUBLES').length);
+
+  protected selectedCategoryIsDoubles(): boolean {
+    const cid = this.regForm.controls.categoryId.value;
+    return this.categories().find((c) => c.id === cid)?.matchFormat === 'DOUBLES';
+  }
+
+  protected countByStatus(st: string): number {
+    return this.registrations().filter((r) => r.status === st).length;
+  }
+
+  ngOnInit(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.route.snapshot.paramMap.get('id');
+    if (orgId && id) {
+      this.tourneyApi.getTournament(orgId, id).subscribe((t) => {
+        this.tournament.set(t);
+        if (t.categories.length > 0) {
+          this.regForm.patchValue({ categoryId: t.categories[0].id });
+        }
+      });
+      this.regApi.listPlayers(orgId).subscribe((p) => {
+        this.players.set(p);
+        if (p.length > 0) {
+          this.regForm.patchValue({ playerId: p[0].id });
+        }
+      });
+      this.loadRegistrations();
+    }
+  }
+
+  protected loadRegistrations(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.route.snapshot.paramMap.get('id');
+    if (!orgId || !id) return;
+    this.regApi.listRegistrations(orgId, id, this.statusFilter()).subscribe((list) => {
+      this.registrations.set(list);
+      if (this.selected()) {
+        const refreshed = list.find((item) => item.id === this.selected()?.id) ?? null;
+        this.selected.set(refreshed);
+      } else if (list.length > 0) {
+        this.selected.set(list[0]);
+      }
+    });
+  }
+
+  protected openAddModal(): void {
+    this.addOpen.set(true);
+  }
+
+  protected reopenRegistration(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const t = this.tournament();
+    if (!orgId || !t) return;
+    this.tourneyApi.transitionTournament(orgId, t.id, 'REGISTRATION_OPEN', 'Reopened player registration').subscribe({
+      next: (updated) => {
+        this.tournament.set(updated);
+        this.toast.show({ title: 'Player registration reopened cleanly.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not reopen registration.', tone: 'error' }),
+    });
+  }
+
+  protected collectFee(sel: RegistrationDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId) return;
+    this.payApi.createEntryFeeOrder(orgId, sel.id, sel.displayParticipant).subscribe({
+      next: (order) => void this.router.navigate(['/app/checkout', order.id]),
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not initiate checkout.', tone: 'error' }),
+    });
+  }
+
+  protected submitRegistration(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid || this.regForm.invalid) return;
+    const v = this.regForm.getRawValue();
+    this.regApi
+      .createRegistration(orgId, tid, {
+        categoryId: v.categoryId,
+        playerId: v.playerId,
+        partnerPlayerId: v.partnerPlayerId ? v.partnerPlayerId : null,
+        autoConfirmPartner: true,
+        couponCode: v.couponCode?.trim() ? v.couponCode.trim() : null,
+      })
+      .subscribe({
+        next: (created) => {
+          this.addOpen.set(false);
+          this.selected.set(created);
+          this.toast.show({ title: `Registration created (${created.status}).`, tone: 'success' });
+          this.loadRegistrations();
+        },
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Registration blocked.', tone: 'error' }),
+      });
+  }
+
+  protected action(kind: 'approve' | 'reject' | 'withdraw' | 'confirm-partner' | 'check-in', regId: string): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    const obs =
+      kind === 'approve'
+        ? this.regApi.approveRegistration(orgId, tid, regId)
+        : kind === 'reject'
+          ? this.regApi.rejectRegistration(orgId, tid, regId)
+          : kind === 'withdraw'
+            ? this.regApi.withdrawRegistration(orgId, tid, regId)
+            : kind === 'confirm-partner'
+              ? this.regApi.confirmPartner(orgId, tid, regId)
+              : this.regApi.checkIn(orgId, tid, regId);
+    obs.subscribe({
+      next: (updated) => {
+        this.selected.set(updated);
+        this.toast.show({ title: `Updated: ${updated.status}`, tone: 'success' });
+        this.loadRegistrations();
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Action failed.', tone: 'error' }),
+    });
+  }
+
+  protected statusTone(status: string): StatusTone {
+    switch (status) {
+      case 'APPROVED':
+        return 'success';
+      case 'RESERVED':
+      case 'PENDING':
+      case 'WAITLISTED':
+        return 'warning';
+      case 'REJECTED':
+      case 'WITHDRAWN':
+        return 'danger';
+      default:
+        return 'neutral';
+    }
+  }
+}

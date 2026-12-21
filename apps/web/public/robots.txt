@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /solutions/
+Allow: /pricing
+Allow: /about
+Allow: /contact
+Allow: /faq
+Allow: /legal/
+Disallow: /app/
+Disallow: /admin/
+Disallow: /auth/
+Disallow: /umpire/
+Disallow: /design-system
+
+Sitemap: https://tournamentos.in/sitemap.xml

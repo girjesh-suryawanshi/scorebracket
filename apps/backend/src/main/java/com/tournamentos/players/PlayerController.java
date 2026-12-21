@@ -1,0 +1,133 @@
+package com.tournamentos.players;
+
+import com.tournamentos.shared.AuthenticatedPrincipal;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/organizations/{orgId}/players")
+@Tag(name = "Players", description = "Organization athlete directory, minor consent, and CSV bulk import")
+public class PlayerController {
+
+    private final PlayerService playerService;
+
+    public PlayerController(PlayerService playerService) {
+        this.playerService = playerService;
+    }
+
+    @GetMapping
+    @Operation(summary = "List players scoped to active organization")
+    public List<PlayerService.PlayerDto> listPlayers(
+            @PathVariable UUID orgId,
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "status", required = false) String status,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return playerService.listPlayers(orgId, q, status);
+    }
+
+    @GetMapping("/{playerId}")
+    @Operation(summary = "Get athlete profile and guardian consent status")
+    public PlayerService.PlayerDto getPlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return playerService.getPlayer(orgId, playerId);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Add player to organization directory")
+    public PlayerService.PlayerDto createPlayer(
+            @PathVariable UUID orgId,
+            @Valid @RequestBody PlayerService.CreatePlayerRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.create(orgId, principal.userId(), request);
+    }
+
+    @PatchMapping("/{playerId}")
+    @Operation(summary = "Update player profile or verification status")
+    public PlayerService.PlayerDto updatePlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @RequestParam(name = "verificationStatus", required = false) String verificationStatus,
+            @Valid @RequestBody PlayerService.CreatePlayerRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.update(orgId, playerId, principal.userId(), request, verificationStatus);
+    }
+
+    @PostMapping("/{playerId}/consent")
+    @Operation(summary = "Record minor guardian consent")
+    public PlayerService.PlayerDto recordConsent(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @Valid @RequestBody PlayerService.ConsentRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            HttpServletRequest httpRequest
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.recordConsent(orgId, playerId, principal.userId(), request, httpRequest.getRemoteAddr());
+    }
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Dry-run CSV bulk player import validation with formula/XSS sanitization")
+    public PlayerService.ImportPreviewResponse previewImport(
+            @PathVariable UUID orgId,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) throws IOException {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.previewCsvImport(orgId, file.getBytes());
+    }
+
+    @PostMapping(value = "/import/commit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Commit validated rows from CSV bulk player import")
+    public PlayerService.ImportPreviewResponse commitImport(
+            @PathVariable UUID orgId,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) throws IOException {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.commitCsvImport(orgId, principal.userId(), file.getBytes());
+    }
+
+    private void requireTenantMembership(AuthenticatedPrincipal principal, UUID orgId) {
+        if (principal == null || (!principal.platformAdmin() && !orgId.equals(principal.activeOrganizationId()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied for organization.");
+        }
+    }
+
+    private void requirePermission(AuthenticatedPrincipal principal, UUID orgId, String permission) {
+        requireTenantMembership(principal, orgId);
+        if (!principal.hasPermission(permission)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing permission: " + permission);
+        }
+    }
+}
