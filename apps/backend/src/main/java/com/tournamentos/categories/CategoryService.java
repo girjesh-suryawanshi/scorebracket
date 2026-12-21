@@ -58,6 +58,9 @@ public class CategoryService {
             String matchFormat,
             String gender,
             String ageGroup,
+            String subcategory,
+            String eligibilityRulesJson,
+            String customFieldsJson,
             String drawFormat,
             int maxEntries,
             long entryFeeMinor,
@@ -76,6 +79,9 @@ public class CategoryService {
             @NotBlank @Size(max = 16) String matchFormat,
             @NotBlank @Size(max = 24) String gender,
             @NotBlank @Size(max = 48) String ageGroup,
+            @Size(max = 80) String subcategory,
+            String eligibilityRulesJson,
+            String customFieldsJson,
             @Size(max = 48) String drawFormat,
             @Min(2) int maxEntries,
             @Min(0) long entryFeeMinor,
@@ -136,7 +142,7 @@ public class CategoryService {
 
         Instant now = Instant.now();
         int sortOrder = categoryRepo.findByTournamentIdOrderBySortOrderAscCreatedAtAsc(tournamentId).size() + 1;
-        TournamentCategoryEntity saved = categoryRepo.save(new TournamentCategoryEntity(
+        TournamentCategoryEntity catEntity = new TournamentCategoryEntity(
                 UUID.randomUUID(),
                 tournamentId,
                 code,
@@ -152,7 +158,13 @@ public class CategoryService {
                 req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase(Locale.ROOT) : "ACTIVE",
                 sortOrder,
                 now
-        ));
+        );
+        catEntity.setDynamicMetadata(
+                req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null,
+                req.eligibilityRulesJson(),
+                req.customFieldsJson()
+        );
+        TournamentCategoryEntity saved = categoryRepo.save(catEntity);
 
         UUID defaultRuleSetId = sportService.findDefaultBadmintonRuleSet().map(r -> r.id()).orElse(null);
         ruleSetRepo.save(new CategoryRuleSetEntity(
@@ -194,6 +206,11 @@ public class CategoryService {
                 req.currency() != null && !req.currency().isBlank() ? req.currency().trim().toUpperCase(Locale.ROOT) : entity.getCurrency(),
                 req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase(Locale.ROOT) : entity.getStatus(),
                 Instant.now()
+        );
+        entity.setDynamicMetadata(
+                req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null,
+                req.eligibilityRulesJson() != null ? req.eligibilityRulesJson() : entity.getEligibilityRulesJson(),
+                req.customFieldsJson() != null ? req.customFieldsJson() : entity.getCustomFieldsJson()
         );
         TournamentCategoryEntity saved = categoryRepo.save(entity);
         auditService.record(orgId, actorUserId, "TOURNAMENT_CATEGORY_UPDATED", "TOURNAMENT_CATEGORY", saved.getId().toString(), null);
@@ -239,7 +256,7 @@ public class CategoryService {
         Instant now = Instant.now();
         for (TournamentCategoryEntity src : categoryRepo.findByTournamentIdOrderBySortOrderAscCreatedAtAsc(sourceTournamentId)) {
             UUID newCatId = UUID.randomUUID();
-            categoryRepo.save(new TournamentCategoryEntity(
+            TournamentCategoryEntity copy = new TournamentCategoryEntity(
                     newCatId,
                     targetTournamentId,
                     src.getCode(),
@@ -255,7 +272,9 @@ public class CategoryService {
                     src.getStatus(),
                     src.getSortOrder(),
                     now
-            ));
+            );
+            copy.setDynamicMetadata(src.getSubcategory(), src.getEligibilityRulesJson(), src.getCustomFieldsJson());
+            categoryRepo.save(copy);
             ruleSetRepo.findByCategoryId(src.getId()).ifPresent(r -> ruleSetRepo.save(new CategoryRuleSetEntity(
                     UUID.randomUUID(),
                     newCatId,
@@ -294,6 +313,7 @@ public class CategoryService {
         return new CategoryDto(
                 e.getId(), e.getTournamentId(), e.getCode(), e.getName(),
                 e.getDiscipline(), e.getMatchFormat(), e.getGender(), e.getAgeGroup(),
+                e.getSubcategory(), e.getEligibilityRulesJson(), e.getCustomFieldsJson(),
                 e.getDrawFormat(), e.getMaxEntries(), e.getEntryFeeMinor(), e.getCurrency(),
                 e.getStatus(), e.getSortOrder(), registeredCount, ruleDto
         );

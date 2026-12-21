@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { CustomFieldsEditorComponent } from '../../shared/ui/custom-fields-editor.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
@@ -18,6 +19,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     AdminLayoutComponent,
     TosKpiCardComponent,
     TosStatusBadgeComponent,
+    CustomFieldsEditorComponent,
   ],
   template: `
     <app-admin-layout
@@ -36,6 +38,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               <p class="text-xs text-slate-300">Manage badminton event categories, age groups, entry fees, and capacities.</p>
             </div>
             <div class="flex items-center gap-2.5">
+              <a [routerLink]="['/app/tournaments', t.id, 'form-builder']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
+                Form Builder →
+              </a>
               <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
                 ← Tournament Overview
               </a>
@@ -94,7 +99,13 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <tr class="hover:bg-[#F8FAFC]">
                         <td class="py-3 pr-3">
                           <p class="font-semibold text-[#0F172A]">{{ cat.name }}</p>
-                          <p class="text-[11px] text-[#64748B]">{{ cat.gender }} · {{ cat.ageGroup }} · Best of {{ cat.rules.bestOfGames }}×{{ cat.rules.pointsToWin }}</p>
+                          <p class="text-[11px] text-[#64748B]">
+                            {{ cat.gender }} · {{ cat.ageGroup }}
+                            @if (cat.subcategory) {
+                              · <span class="text-[#0755FF] font-semibold">{{ cat.subcategory }}</span>
+                            }
+                            · Best of {{ cat.rules.bestOfGames }}×{{ cat.rules.pointsToWin }}
+                          </p>
                         </td>
                         <td class="py-3 px-2 font-mono text-xs text-[#0755FF] font-semibold">{{ cat.discipline }}</td>
                         <td class="py-3 px-2 text-xs text-[#334155]">{{ cat.matchFormat }}</td>
@@ -138,6 +149,10 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <label for="cat-name" class="block text-xs font-semibold text-[#334155] mb-1">Category Name *</label>
                   <input id="cat-name" type="text" class="tos-input" formControlName="name" placeholder="Men's Singles (U19)" />
                 </div>
+                <div>
+                  <label for="cat-subcat" class="block text-xs font-semibold text-[#334155] mb-1">Subcategory / Division (optional)</label>
+                  <input id="cat-subcat" type="text" class="tos-input" formControlName="subcategory" placeholder="e.g. Engineering Dept, Tier-1, Div A" />
+                </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label for="cat-disc" class="block text-xs font-semibold text-[#334155] mb-1">Discipline *</label>
@@ -150,7 +165,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <option value="BS">BS (Boys Singles)</option>
                       <option value="GS">GS (Girls Singles)</option>
                       <option value="WR">WR (Weight Runner 45+)</option>
+                      <option value="CUSTOM">Custom / Org-Specific…</option>
                     </select>
+                    @if (editorForm.controls.discipline.value === 'CUSTOM') {
+                      <input type="text" class="tos-input mt-1.5 font-mono" [(ngModel)]="customDisciplineCode" [ngModelOptions]="{ standalone: true }" placeholder="e.g. EMP_SINGLES" aria-label="Custom Discipline Code" />
+                    }
                   </div>
                   <div>
                     <label for="cat-fmt" class="block text-xs font-semibold text-[#334155] mb-1">Match Format</label>
@@ -167,10 +186,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <option value="MALE">Male</option>
                       <option value="FEMALE">Female</option>
                       <option value="MIXED">Mixed</option>
+                      <option value="OPEN">Open (Any)</option>
                     </select>
                   </div>
                   <div>
-                    <label for="cat-age" class="block text-xs font-semibold text-[#334155] mb-1">Age Group</label>
+                    <label for="cat-age" class="block text-xs font-semibold text-[#334155] mb-1">Age Group / Cohort</label>
                     <select id="cat-age" class="tos-input" formControlName="ageGroup">
                       <option value="OPEN">Open (18+)</option>
                       <option value="WEIGHT_RUNNER">Weight Runner (Age &gt; 45)</option>
@@ -178,9 +198,39 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <option value="U17">Under 17</option>
                       <option value="U15">Under 15</option>
                       <option value="U13">Under 13</option>
+                      <option value="CUSTOM">Custom Criteria…</option>
                     </select>
+                    @if (editorForm.controls.ageGroup.value === 'CUSTOM') {
+                      <input type="text" class="tos-input mt-1.5" [(ngModel)]="customAgeGroupText" [ngModelOptions]="{ standalone: true }" placeholder="e.g. Employee 35+ / Dept" aria-label="Custom Age Group" />
+                    }
                   </div>
                 </div>
+
+                <!-- Custom Eligibility Criteria -->
+                <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2 text-xs">
+                  <p class="font-bold text-[#0F172A]">Custom Eligibility Criteria (optional)</p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label for="cat-min-age" class="block text-[11px] font-semibold text-[#475569] mb-0.5">Min Age</label>
+                      <input id="cat-min-age" type="number" min="0" class="tos-input" [(ngModel)]="eligMinAge" [ngModelOptions]="{ standalone: true }" placeholder="Any" />
+                    </div>
+                    <div>
+                      <label for="cat-max-age" class="block text-[11px] font-semibold text-[#475569] mb-0.5">Max Age</label>
+                      <input id="cat-max-age" type="number" min="0" class="tos-input" [(ngModel)]="eligMaxAge" [ngModelOptions]="{ standalone: true }" placeholder="Any" />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="cat-elig-note" class="block text-[11px] font-semibold text-[#475569] mb-0.5">Eligibility Note / Custom Rule</label>
+                    <input id="cat-elig-note" type="text" class="tos-input" [(ngModel)]="eligNote" [ngModelOptions]="{ standalone: true }" placeholder="e.g. Full-time employees only" />
+                  </div>
+                </div>
+
+                <app-custom-fields-editor
+                  title="Category Custom Fields"
+                  idPrefix="cat_cf"
+                  [jsonValue]="categoryCustomFieldsJson"
+                  (jsonValueChange)="categoryCustomFieldsJson = $event"
+                />
                 <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 flex items-center justify-between gap-2">
                   <label for="cat-free" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
                     <input id="cat-free" type="checkbox" [checked]="editorForm.controls.feeInr.value === 0" (change)="toggleFreeEntry($event)" />
@@ -237,9 +287,16 @@ export class TournamentCategoriesPage implements OnInit {
   protected readonly formatFilter = signal<string>('ALL');
   protected readonly editingId = signal<string | null>(null);
   protected searchText = '';
+  protected customDisciplineCode = '';
+  protected customAgeGroupText = '';
+  protected eligMinAge: number | null = null;
+  protected eligMaxAge: number | null = null;
+  protected eligNote = '';
+  protected categoryCustomFieldsJson: string | null = null;
 
   protected readonly editorForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(140)]],
+    subcategory: [''],
     discipline: ['MS', Validators.required],
     matchFormat: ['SINGLES', Validators.required],
     gender: ['MALE', Validators.required],
@@ -301,12 +358,22 @@ export class TournamentCategoriesPage implements OnInit {
 
   protected editCategory(cat: CategoryDto): void {
     this.editingId.set(cat.id);
+    const knownDiscs = ['MS', 'WS', 'MD', 'WD', 'XD', 'BS', 'GS', 'WR'];
+    const isCustomDisc = !knownDiscs.includes(cat.discipline);
+    this.customDisciplineCode = isCustomDisc ? cat.discipline : '';
+    const knownAges = ['OPEN', 'WEIGHT_RUNNER', 'U19', 'U17', 'U15', 'U13'];
+    const isCustomAge = !knownAges.includes(cat.ageGroup);
+    this.customAgeGroupText = isCustomAge ? cat.ageGroup : '';
+    this.categoryCustomFieldsJson = cat.customFieldsJson ?? null;
+    this.parseEligibilityRules(cat.eligibilityRulesJson ?? null);
+
     this.editorForm.patchValue({
       name: cat.name,
-      discipline: cat.discipline,
+      subcategory: cat.subcategory ?? '',
+      discipline: isCustomDisc ? 'CUSTOM' : cat.discipline,
       matchFormat: cat.matchFormat,
       gender: cat.gender,
-      ageGroup: cat.ageGroup,
+      ageGroup: isCustomAge ? 'CUSTOM' : cat.ageGroup,
       drawFormat: cat.drawFormat,
       maxEntries: cat.maxEntries,
       feeInr: Math.round(cat.entryFeeMinor / 100),
@@ -316,8 +383,15 @@ export class TournamentCategoriesPage implements OnInit {
 
   protected resetEditor(): void {
     this.editingId.set(null);
+    this.customDisciplineCode = '';
+    this.customAgeGroupText = '';
+    this.eligMinAge = null;
+    this.eligMaxAge = null;
+    this.eligNote = '';
+    this.categoryCustomFieldsJson = null;
     this.editorForm.reset({
       name: '',
+      subcategory: '',
       discipline: 'MS',
       matchFormat: 'SINGLES',
       gender: 'MALE',
@@ -336,12 +410,21 @@ export class TournamentCategoriesPage implements OnInit {
       return;
     }
     const v = this.editorForm.getRawValue();
+    const discipline = v.discipline === 'CUSTOM'
+      ? (this.customDisciplineCode.trim().toUpperCase() || 'CUSTOM')
+      : v.discipline;
+    const ageGroup = v.ageGroup === 'CUSTOM'
+      ? (this.customAgeGroupText.trim().toUpperCase() || 'OPEN')
+      : v.ageGroup;
     const payload = {
       name: v.name.trim(),
-      discipline: v.discipline,
+      subcategory: v.subcategory.trim() || null,
+      discipline,
       matchFormat: v.matchFormat,
       gender: v.gender,
-      ageGroup: v.ageGroup,
+      ageGroup,
+      eligibilityRulesJson: this.buildEligibilityJson(),
+      customFieldsJson: this.categoryCustomFieldsJson,
       drawFormat: v.drawFormat,
       maxEntries: v.maxEntries,
       status: v.status,
@@ -398,5 +481,34 @@ export class TournamentCategoriesPage implements OnInit {
         this.reload();
       },
     });
+  }
+
+  private buildEligibilityJson(): string | null {
+    const obj: Record<string, unknown> = {};
+    if (this.eligMinAge !== null && !Number.isNaN(Number(this.eligMinAge))) {
+      obj['minAge'] = Number(this.eligMinAge);
+    }
+    if (this.eligMaxAge !== null && !Number.isNaN(Number(this.eligMaxAge))) {
+      obj['maxAge'] = Number(this.eligMaxAge);
+    }
+    if (this.eligNote.trim()) {
+      obj['customNote'] = this.eligNote.trim();
+    }
+    return Object.keys(obj).length > 0 ? JSON.stringify(obj) : null;
+  }
+
+  private parseEligibilityRules(raw: string | null): void {
+    this.eligMinAge = null;
+    this.eligMaxAge = null;
+    this.eligNote = '';
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof parsed['minAge'] === 'number') this.eligMinAge = parsed['minAge'];
+      if (typeof parsed['maxAge'] === 'number') this.eligMaxAge = parsed['maxAge'];
+      if (typeof parsed['customNote'] === 'string') this.eligNote = parsed['customNote'];
+    } catch {
+      // Ignore malformed legacy JSON
+    }
   }
 }

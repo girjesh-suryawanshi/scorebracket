@@ -31,6 +31,9 @@ export interface CategoryDto extends Record<string, unknown> {
   matchFormat: string;
   gender: string;
   ageGroup: string;
+  subcategory: string | null;
+  eligibilityRulesJson: string | null;
+  customFieldsJson: string | null;
   drawFormat: string;
   maxEntries: number;
   entryFeeMinor: number;
@@ -108,6 +111,8 @@ export interface TournamentDetailDto {
   currentWizardStep: number;
   status: string;
   publishedAt: string | null;
+  customFieldsJson: string | null;
+  duplicateRule: string;
   categories: CategoryDto[];
   staff: StaffMemberDto[];
   statusHistory: StatusHistoryDto[];
@@ -121,11 +126,37 @@ export interface CreateCategoryPayload {
   matchFormat: string;
   gender: string;
   ageGroup: string;
+  subcategory?: string | null;
+  eligibilityRulesJson?: string | null;
+  customFieldsJson?: string | null;
   drawFormat?: string;
   maxEntries: number;
   entryFeeMinor: number;
   currency?: string;
   status?: string;
+}
+
+export interface PublicAccessLinkDto {
+  id: string;
+  organizationId: string;
+  tournamentId: string;
+  linkType: 'REGISTRATION' | 'LIVE_SCORING' | string;
+  token: string;
+  active: boolean;
+  startsAt: string | null;
+  expiresAt: string | null;
+  closesAt: string | null;
+  accessCount: number;
+  createdAt: string;
+  updatedAt: string;
+  sharePath: string;
+}
+
+export interface UpdatePublicLinkConfigPayload {
+  active?: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  closesAt?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -258,5 +289,69 @@ export class TournamentApiService {
         this.http.delete<void>(`/api/v1/organizations/${orgId}/tournaments/${tournamentId}/staff/${staffId}`),
       ),
     );
+  }
+
+  listPublicLinks(orgId: string, tournamentId: string) {
+    return this.http.get<PublicAccessLinkDto[]>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links`,
+    );
+  }
+
+  ensurePublicLink(orgId: string, tournamentId: string, linkType: 'REGISTRATION' | 'LIVE_SCORING') {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<PublicAccessLinkDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links/${linkType}/ensure`,
+          {},
+        ),
+      ),
+    );
+  }
+
+  regeneratePublicLink(
+    orgId: string,
+    tournamentId: string,
+    linkType: 'REGISTRATION' | 'LIVE_SCORING',
+    config?: UpdatePublicLinkConfigPayload,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<PublicAccessLinkDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links/${linkType}/regenerate`,
+          config ?? { active: true },
+        ),
+      ),
+    );
+  }
+
+  updatePublicLinkConfig(
+    orgId: string,
+    tournamentId: string,
+    linkType: 'REGISTRATION' | 'LIVE_SCORING',
+    config: UpdatePublicLinkConfigPayload,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.patch<PublicAccessLinkDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links/${linkType}`,
+          config,
+        ),
+      ),
+    );
+  }
+
+  revokePublicLink(orgId: string, tournamentId: string, linkType: 'REGISTRATION' | 'LIVE_SCORING') {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<void>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links/${linkType}/revoke`,
+          {},
+        ),
+      ),
+    );
+  }
+
+  getPublicLinkQrUrl(orgId: string, tournamentId: string, linkType: 'REGISTRATION' | 'LIVE_SCORING', origin: string) {
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/public-links/${linkType}/qr.png?origin=${encodeURIComponent(origin)}`;
   }
 }

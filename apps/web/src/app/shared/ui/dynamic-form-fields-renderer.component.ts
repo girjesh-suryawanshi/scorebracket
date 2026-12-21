@@ -1,0 +1,206 @@
+import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { CustomValueInput, DynamicFormFieldDto } from '../../core/players/player-registration.service';
+
+export interface DynamicFileSelection {
+  fieldKey: string;
+  file: File;
+  maxFileMb?: number | null;
+}
+
+@Component({
+  selector: 'app-dynamic-form-fields-renderer',
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    @if (fields.length > 0) {
+      <div class="space-y-3 pt-1">
+        @for (f of fields; track f.id || f.fieldKey) {
+          <div class="space-y-1">
+            @if (f.fieldType !== 'CHECKBOX') {
+              <label [for]="idPrefix + f.fieldKey" class="block text-xs font-semibold text-[#334155]">
+                {{ f.label }}
+                @if (f.required) {
+                  <span class="text-[#DC2626]">*</span>
+                }
+              </label>
+            }
+
+            @switch (f.fieldType) {
+              @case ('TEXTAREA') {
+                <textarea
+                  [id]="idPrefix + f.fieldKey"
+                  rows="2"
+                  [placeholder]="f.placeholder || ''"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                ></textarea>
+              }
+              @case ('NUMBER') {
+                <input
+                  [id]="idPrefix + f.fieldKey"
+                  type="number"
+                  [placeholder]="f.placeholder || ''"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event === null || $event === undefined ? '' : '' + $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                />
+              }
+              @case ('DATE') {
+                <input
+                  [id]="idPrefix + f.fieldKey"
+                  type="date"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                />
+              }
+              @case ('DROPDOWN') {
+                <select
+                  [id]="idPrefix + f.fieldKey"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">Select {{ f.label }}…</option>
+                  @for (opt of parseOptions(f.optionsJson); track opt) {
+                    <option [value]="opt">{{ opt }}</option>
+                  }
+                </select>
+              }
+              @case ('RADIO') {
+                <div [id]="idPrefix + f.fieldKey" class="flex flex-wrap gap-3 pt-1">
+                  @for (opt of parseOptions(f.optionsJson); track opt; let idx = $index) {
+                    <label [for]="idPrefix + f.fieldKey + '_' + idx" class="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] cursor-pointer">
+                      <input
+                        [id]="idPrefix + f.fieldKey + '_' + idx"
+                        type="radio"
+                        [name]="idPrefix + f.fieldKey"
+                        [value]="opt"
+                        [checked]="getValue(f.fieldKey) === opt"
+                        (change)="onValueChange(f.fieldKey, opt)"
+                      />
+                      {{ opt }}
+                    </label>
+                  }
+                </div>
+              }
+              @case ('CHECKBOX') {
+                <label [for]="idPrefix + f.fieldKey" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer pt-1">
+                  <input
+                    [id]="idPrefix + f.fieldKey"
+                    type="checkbox"
+                    [checked]="getValue(f.fieldKey) === 'true'"
+                    (change)="onValueChange(f.fieldKey, $any($event.target).checked ? 'true' : 'false')"
+                  />
+                  <span>
+                    {{ f.label }}
+                    @if (f.required) {
+                      <span class="text-[#DC2626]">*</span>
+                    }
+                  </span>
+                </label>
+              }
+              @case ('FILE') {
+                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-1.5">
+                  <input
+                    [id]="idPrefix + f.fieldKey"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    (change)="onFileInput($event, f)"
+                    class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
+                  />
+                  @if (uploadingFieldKey === f.fieldKey) {
+                    <p class="text-[11px] font-semibold text-[#0755FF]">Uploading file…</p>
+                  } @else if (getAssetId(f.fieldKey)) {
+                    <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'File attached' }}</p>
+                  }
+                </div>
+              }
+              @default {
+                <input
+                  [id]="idPrefix + f.fieldKey"
+                  type="text"
+                  [placeholder]="f.placeholder || ''"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                />
+              }
+            }
+
+            @if (f.helpText) {
+              <p class="text-[11px] text-[#64748B]">{{ f.helpText }}</p>
+            }
+          </div>
+        }
+      </div>
+    }
+  `,
+})
+export class DynamicFormFieldsRendererComponent {
+  @Input() fields: DynamicFormFieldDto[] = [];
+  @Input() values: Record<string, CustomValueInput> = {};
+  @Input() idPrefix = 'dyn_';
+  @Input() uploadingFieldKey: string | null = null;
+  @Input() previewOnly = false;
+
+  @Output() valuesChange = new EventEmitter<Record<string, CustomValueInput>>();
+  @Output() fileSelected = new EventEmitter<DynamicFileSelection>();
+
+  protected getValue(fieldKey: string): string {
+    return this.values[fieldKey]?.valueText ?? '';
+  }
+
+  protected getAssetId(fieldKey: string): string | null {
+    return this.values[fieldKey]?.fileAssetId ?? null;
+  }
+
+  protected onValueChange(fieldKey: string, valueText: string): void {
+    const prev = this.values[fieldKey] ?? { fieldKey };
+    this.valuesChange.emit({
+      ...this.values,
+      [fieldKey]: { ...prev, fieldKey, valueText },
+    });
+  }
+
+  protected onFileInput(event: Event, f: DynamicFormFieldDto): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (this.previewOnly) {
+      this.valuesChange.emit({
+        ...this.values,
+        [f.fieldKey]: { fieldKey: f.fieldKey, valueText: file.name, fileAssetId: 'preview-file' },
+      });
+      return;
+    }
+    const rules = this.parseRules(f.validationJson);
+    const maxFileMb = typeof rules['maxFileMb'] === 'number' ? rules['maxFileMb'] : null;
+    this.fileSelected.emit({ fieldKey: f.fieldKey, file, maxFileMb });
+  }
+
+  protected parseOptions(optionsJson: string | null): string[] {
+    if (!optionsJson) return [];
+    try {
+      const arr = JSON.parse(optionsJson) as unknown[];
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .map((x) => (typeof x === 'string' ? x : typeof x === 'object' && x !== null && 'value' in x ? String((x as Record<string, unknown>)['value']) : ''))
+        .filter((s) => s.length > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  private parseRules(validationJson: string | null): Record<string, unknown> {
+    if (!validationJson) return {};
+    try {
+      const parsed = JSON.parse(validationJson) as unknown;
+      return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+}

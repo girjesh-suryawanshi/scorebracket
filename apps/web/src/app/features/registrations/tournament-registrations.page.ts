@@ -4,12 +4,19 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PaymentApiService } from '../../core/payments/payment.service';
 import {
+  CustomValueInput,
+  DynamicFormFieldDto,
   PlayerDto,
   PlayerRegistrationService,
   RegistrationDto,
 } from '../../core/players/player-registration.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import {
+  DynamicFileSelection,
+  DynamicFormFieldsRendererComponent,
+} from '../../shared/ui/dynamic-form-fields-renderer.component';
+import { PublicShareLinksCardComponent } from '../../shared/ui/public-share-links-card.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
 import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
 import { StatusTone, TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
@@ -26,6 +33,8 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosKpiCardComponent,
     TosStatusBadgeComponent,
     TosModalShellComponent,
+    DynamicFormFieldsRendererComponent,
+    PublicShareLinksCardComponent,
   ],
   template: `
     <app-admin-layout
@@ -46,6 +55,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <div class="flex flex-wrap items-center gap-2.5">
               <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
                 ← Overview
+              </a>
+              <a [routerLink]="['/app/tournaments', t.id, 'form-builder']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
+                ⚙ Form Builder
               </a>
               @if (t.status === 'REGISTRATION_CLOSED' || t.status === 'CHECK_IN_OPEN') {
                 <button type="button" class="rounded-lg bg-amber-500 hover:bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer" (click)="reopenRegistration()">
@@ -92,6 +104,33 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       {{ st }}
                     </button>
                   }
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select
+                    [(ngModel)]="categoryFilter"
+                    (ngModelChange)="loadRegistrations()"
+                    aria-label="Filter by category"
+                    class="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="">All Categories</option>
+                    @for (c of categories(); track c.id) {
+                      <option [value]="c.id">{{ c.name }}</option>
+                    }
+                  </select>
+                  <input
+                    type="search"
+                    [(ngModel)]="searchQuery"
+                    (ngModelChange)="loadRegistrations()"
+                    placeholder="Search name, code, email, custom field…"
+                    aria-label="Search registrations"
+                    class="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs w-56"
+                  />
+                  <a [href]="exportUrl('xlsx')" class="tos-btn-secondary text-xs px-2.5 py-1.5">
+                    Export Excel
+                  </a>
+                  <a [href]="exportUrl('csv')" class="tos-btn-secondary text-xs px-2.5 py-1.5">
+                    Export CSV
+                  </a>
                 </div>
               </div>
 
@@ -155,6 +194,12 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
                 <dl class="divide-y divide-[#F1F5F9] text-xs">
                   <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Category</dt><dd class="font-semibold">{{ sel.categoryName }}</dd></div>
+                  @if (sel.playerEmail) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Email</dt><dd class="font-mono text-[#0F172A]">{{ sel.playerEmail }}</dd></div>
+                  }
+                  @if (sel.playerPhone) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Phone</dt><dd class="font-mono text-[#0F172A]">{{ sel.playerPhone }}</dd></div>
+                  }
                   <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Entry Fee</dt><dd class="font-semibold tabular-nums">{{ sel.currency }} {{ (sel.entryFeeMinor / 100).toFixed(0) }} · {{ sel.paymentStatus }}</dd></div>
                   @if (sel.partnershipStatus) {
                     <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Partner Status</dt><dd class="font-semibold">{{ sel.partnershipStatus }}</dd></div>
@@ -164,6 +209,29 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   }
                   <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Venue Check-In</dt><dd class="font-semibold">{{ sel.checkedIn ? 'Checked In' : 'Not Checked In' }}</dd></div>
                 </dl>
+
+                @if (sel.customValues?.length) {
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1.5 text-xs">
+                    <p class="font-bold text-[#0755FF]">Submitted Custom Fields</p>
+                    @for (cv of sel.customValues ?? []; track cv.fieldKey) {
+                      <div class="flex items-center justify-between gap-2 py-0.5">
+                        <span class="text-[#64748B]">{{ cv.fieldLabel }}</span>
+                        @if (cv.fileAssetId) {
+                          <a
+                            [href]="customFileUrl(t.organizationId, t.id, cv.fileAssetId)"
+                            target="_blank"
+                            rel="noopener"
+                            class="font-semibold text-[#0755FF] hover:underline"
+                          >
+                            {{ cv.valueText || 'View File ↗' }}
+                          </a>
+                        } @else {
+                          <span class="font-semibold text-[#0F172A]">{{ cv.valueText || '—' }}</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
 
                 <div class="space-y-2 pt-2">
                   @if (sel.paymentStatus === 'UNPAID' && sel.entryFeeMinor > 0 && sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
@@ -198,6 +266,13 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               }
             </aside>
           </div>
+
+          <app-public-share-links-card
+            [orgId]="t.organizationId"
+            [tournamentId]="t.id"
+            mode="REGISTRATION"
+            title="Public Player Registration Link &amp; QR Code"
+          />
         </div>
       }
     </app-admin-layout>
@@ -240,6 +315,19 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           <label for="reg-coupon" class="block text-xs font-semibold text-[#334155] mb-1">Marketing Promo / Fee Waiver Coupon (Optional)</label>
           <input id="reg-coupon" type="text" class="tos-input font-mono uppercase" formControlName="couponCode" placeholder="e.g. EXPLORE100" />
         </div>
+        @if (modalDynamicFields().length > 0) {
+          <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+            <p class="text-xs font-bold text-[#0755FF]">Custom Registration Fields</p>
+            <app-dynamic-form-fields-renderer
+              [fields]="modalDynamicFields()"
+              [values]="modalCustomValues"
+              (valuesChange)="modalCustomValues = $event"
+              [uploadingFieldKey]="modalUploadingKey()"
+              (fileSelected)="uploadModalCustomFile($event)"
+              idPrefix="adm_reg_"
+            />
+          </div>
+        }
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="tos-btn-secondary" (click)="addOpen.set(false)">Cancel</button>
           <button type="submit" class="tos-btn-primary" [disabled]="regForm.invalid">Submit Registration</button>
@@ -265,6 +353,12 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly selected = signal<RegistrationDto | null>(null);
   protected readonly statusFilter = signal('ALL');
   protected readonly addOpen = signal(false);
+  protected readonly formFields = signal<DynamicFormFieldDto[]>([]);
+  protected readonly modalUploadingKey = signal<string | null>(null);
+
+  protected categoryFilter = '';
+  protected searchQuery = '';
+  protected modalCustomValues: Record<string, CustomValueInput> = {};
 
   protected readonly regForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
@@ -302,14 +396,59 @@ export class TournamentRegistrationsPage implements OnInit {
         }
       });
       this.loadRegistrations();
+      this.regApi.listFormFields(orgId, id, '', false).subscribe((f) => this.formFields.set(f));
     }
+  }
+
+  protected modalDynamicFields(): DynamicFormFieldDto[] {
+    const cid = this.regForm.controls.categoryId.value;
+    const byKey = new Map<string, DynamicFormFieldDto>();
+    for (const f of this.formFields()) {
+      if (!f.categoryId) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    for (const f of this.formFields()) {
+      if (cid && f.categoryId === cid) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    return [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  protected exportUrl(format: 'xlsx' | 'csv'): string {
+    const orgId = this.auth.activeOrganization()?.id ?? '';
+    const tid = this.tournament()?.id ?? '';
+    return this.regApi.getExportUrl(orgId, tid, format, this.statusFilter(), this.categoryFilter, this.searchQuery);
+  }
+
+  protected customFileUrl(orgId: string, tid: string, assetId: string): string {
+    return this.regApi.getRegistrationFileUrl(orgId, tid, assetId);
+  }
+
+  protected uploadModalCustomFile(sel: DynamicFileSelection): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    this.modalUploadingKey.set(sel.fieldKey);
+    this.regApi.uploadRegistrationFile(orgId, tid, sel.file, sel.maxFileMb).subscribe({
+      next: (up) => {
+        this.modalCustomValues = {
+          ...this.modalCustomValues,
+          [sel.fieldKey]: { fieldKey: sel.fieldKey, valueText: up.filename, fileAssetId: up.assetId },
+        };
+        this.modalUploadingKey.set(null);
+      },
+      error: (err) => {
+        this.modalUploadingKey.set(null);
+        this.toast.show({ title: err?.error?.detail ?? 'File upload failed.', tone: 'error' });
+      },
+    });
   }
 
   protected loadRegistrations(): void {
     const orgId = this.auth.activeOrganization()?.id;
     const id = this.route.snapshot.paramMap.get('id');
     if (!orgId || !id) return;
-    this.regApi.listRegistrations(orgId, id, this.statusFilter()).subscribe((list) => {
+    this.regApi
+      .listRegistrations(orgId, id, this.statusFilter(), this.categoryFilter, this.searchQuery)
+      .subscribe((list) => {
       this.registrations.set(list);
       if (this.selected()) {
         const refreshed = list.find((item) => item.id === this.selected()?.id) ?? null;
@@ -358,10 +497,12 @@ export class TournamentRegistrationsPage implements OnInit {
         partnerPlayerId: v.partnerPlayerId ? v.partnerPlayerId : null,
         autoConfirmPartner: true,
         couponCode: v.couponCode?.trim() ? v.couponCode.trim() : null,
+        customValues: Object.values(this.modalCustomValues),
       })
       .subscribe({
         next: (created) => {
           this.addOpen.set(false);
+          this.modalCustomValues = {};
           this.selected.set(created);
           this.toast.show({ title: `Registration created (${created.status}).`, tone: 'success' });
           this.loadRegistrations();

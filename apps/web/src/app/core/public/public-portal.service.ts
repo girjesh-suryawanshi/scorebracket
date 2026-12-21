@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import { CustomValueInput, DynamicFormFieldDto, UploadedAssetDto } from '../players/player-registration.service';
 
 export interface PublicCategoryDto {
   id: string;
@@ -7,6 +8,10 @@ export interface PublicCategoryDto {
   name: string;
   discipline: string;
   matchFormat: string;
+  ageGroup: string;
+  subcategory: string | null;
+  eligibilityRulesJson: string | null;
+  customFieldsJson: string | null;
   drawFormat: string;
   entryFeeMinor: number;
   currency: string;
@@ -27,7 +32,24 @@ export interface PublicTournamentDetailDto {
   startDate: string | null;
   endDate: string | null;
   status: string;
+  customFieldsJson: string | null;
+  duplicateRule: string;
+  registrationOpensAt: string | null;
+  registrationClosesAt: string | null;
   categories: PublicCategoryDto[];
+  formFields: DynamicFormFieldDto[];
+}
+
+export interface PublicTournamentSummaryDto {
+  slug: string;
+  name: string;
+  organizationName: string;
+  level: string;
+  venueName: string | null;
+  city: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
 }
 
 export interface PublicMatchDto {
@@ -70,6 +92,25 @@ export interface PublicStandingDto {
   matchesLost: number;
 }
 
+export interface PublicRegistrationRequestPayload {
+  categoryId: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  gender: string;
+  dateOfBirth?: string | null;
+  clubName?: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  partnerFullName?: string;
+  partnerEmail?: string;
+  partnerPhone?: string;
+  partnerGender?: string;
+  partnerDateOfBirth?: string | null;
+  couponCode?: string;
+  customValues?: CustomValueInput[];
+}
+
 export interface PublicRegistrationResponse {
   registrationCode: string;
   status: string;
@@ -90,6 +131,27 @@ export interface PublicPortalLookupDto {
   paymentStatus: string;
   matches: PublicMatchDto[];
   certificateCodes: string[];
+}
+
+export interface TokenizedRegistrationPortalDto {
+  accessible: boolean;
+  blockCode: string | null;
+  blockMessage: string | null;
+  startsAt: string | null;
+  expiresAt: string | null;
+  closesAt: string | null;
+  tournament: PublicTournamentDetailDto | null;
+}
+
+export interface TokenizedLiveScoringDto {
+  accessible: boolean;
+  blockCode: string | null;
+  blockMessage: string | null;
+  startsAt: string | null;
+  expiresAt: string | null;
+  tournament: PublicTournamentSummaryDto | null;
+  liveMatches: PublicLiveMatchDto[];
+  matches: PublicMatchDto[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -116,19 +178,7 @@ export class PublicPortalApiService {
     return this.http.get<PublicStandingDto[]>(`/api/v1/public/tournaments/${slug}/results`);
   }
 
-  registerPlayer(
-    slug: string,
-    payload: {
-      categoryId: string;
-      fullName: string;
-      email: string;
-      phone?: string;
-      gender: string;
-      clubName?: string;
-      guardianName?: string;
-      guardianPhone?: string;
-    },
-  ) {
+  registerPlayer(slug: string, payload: PublicRegistrationRequestPayload) {
     return this.http.post<PublicRegistrationResponse>(`/api/v1/public/tournaments/${slug}/register`, payload);
   }
 
@@ -144,6 +194,45 @@ export class PublicPortalApiService {
       `/api/v1/public/tournaments/${slug}/checkout/${orderId}/confirm`,
       { gatewayPaymentId, signature, paymentMethod: 'UPI' },
     );
+  }
+
+  getTokenizedRegistration(token: string) {
+    return this.http.get<TokenizedRegistrationPortalDto>(`/api/v1/public/links/registration/${token}`);
+  }
+
+  uploadTokenizedFile(token: string, file: File, maxFileMb?: number | null) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const params: Record<string, string> = {};
+    if (maxFileMb != null) params['maxFileMb'] = String(maxFileMb);
+    return this.http.post<UploadedAssetDto>(`/api/v1/public/links/registration/${token}/upload`, fd, { params });
+  }
+
+  submitTokenizedRegistration(token: string, payload: PublicRegistrationRequestPayload) {
+    return this.http.post<PublicRegistrationResponse>(`/api/v1/public/links/registration/${token}/submit`, payload);
+  }
+
+  confirmTokenizedCheckout(token: string, orderId: string, gatewayPaymentId: string, signature: string) {
+    return this.http.post<{ status: string }>(
+      `/api/v1/public/links/registration/${token}/checkout/${orderId}/confirm`,
+      { gatewayPaymentId, signature, paymentMethod: 'UPI' },
+    );
+  }
+
+  getTokenizedLiveScoring(token: string) {
+    return this.http.get<TokenizedLiveScoringDto>(`/api/v1/public/links/live-scoring/${token}`);
+  }
+
+  getTokenizedLiveScoringStreamUrl(token: string) {
+    return `/api/v1/public/links/live-scoring/${token}/stream`;
+  }
+
+  getRegistrationQrUrl(token: string, publicBaseUrl: string) {
+    return `/api/v1/public/links/registration/${token}/qr.png?publicBaseUrl=${encodeURIComponent(publicBaseUrl)}`;
+  }
+
+  getLiveScoringQrUrl(token: string, publicBaseUrl: string) {
+    return `/api/v1/public/links/live-scoring/${token}/qr.png?publicBaseUrl=${encodeURIComponent(publicBaseUrl)}`;
   }
 
   lookupPortal(registrationCode: string, email: string) {

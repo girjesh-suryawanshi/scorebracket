@@ -1,9 +1,6 @@
 package com.tournamentos.certificates;
 
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.client.j2se.MatrixToImageWriter;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
+import com.tournamentos.shared.QrCodeUtil;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -103,14 +100,7 @@ public final class CertificatePdfGenerator {
     }
 
     public static byte[] generateQrPng(String content, int size) {
-        try {
-            BitMatrix matrix = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size);
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            MatrixToImageWriter.writeToStream(matrix, "PNG", baos);
-            return baos.toByteArray();
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to generate certificate QR image.", ex);
-        }
+        return QrCodeUtil.generatePng(content, size);
     }
 
     private static void drawCentered(

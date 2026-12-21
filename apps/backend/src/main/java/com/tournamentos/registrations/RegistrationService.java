@@ -31,6 +31,7 @@ public class RegistrationService {
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
     private final MarketingCouponHelper couponHelper;
+    private final DynamicRegistrationFormService dynamicFormService;
 
     RegistrationService(
             RegistrationRepository regRepo,
@@ -42,7 +43,8 @@ public class RegistrationService {
             TeamService teamService,
             AuditService auditService,
             JdbcTemplate jdbcTemplate,
-            MarketingCouponHelper couponHelper
+            MarketingCouponHelper couponHelper,
+            DynamicRegistrationFormService dynamicFormService
     ) {
         this.regRepo = regRepo;
         this.participantRepo = participantRepo;
@@ -54,6 +56,7 @@ public class RegistrationService {
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
         this.couponHelper = couponHelper;
+        this.dynamicFormService = dynamicFormService;
     }
 
     public record RegistrationDto(
@@ -66,6 +69,8 @@ public class RegistrationService {
             String registrationCode,
             String entryType,
             String displayParticipant,
+            String playerEmail,
+            String playerPhone,
             UUID teamId,
             String partnershipStatus,
             String status,
@@ -75,7 +80,8 @@ public class RegistrationService {
             boolean checkedIn,
             Long waitlistPosition,
             Instant reservationExpiresAt,
-            Instant createdAt
+            Instant createdAt,
+            List<DynamicRegistrationFormService.SubmittedCustomValueDto> customValues
     ) {}
 
     public record CreateRegistrationRequest(
@@ -83,21 +89,35 @@ public class RegistrationService {
             @NotNull UUID playerId,
             UUID partnerPlayerId,
             Boolean autoConfirmPartner,
-            String couponCode
+            String couponCode,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
     ) {
         public CreateRegistrationRequest(UUID categoryId, UUID playerId, UUID partnerPlayerId, Boolean autoConfirmPartner) {
-            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, null);
+            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, null, null);
+        }
+
+        public CreateRegistrationRequest(UUID categoryId, UUID playerId, UUID partnerPlayerId, Boolean autoConfirmPartner, String couponCode) {
+            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, couponCode, null);
         }
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationDto> listForTournament(UUID orgId, UUID tournamentId, String statusFilter, UUID categoryId) {
+        return listForTournament(orgId, tournamentId, statusFilter, categoryId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RegistrationDto> listForTournament(UUID orgId, UUID tournamentId, String statusFilter, UUID categoryId, String query) {
         String st = statusFilter == null ? "" : statusFilter.trim().toUpperCase(Locale.ROOT);
+        String qLower = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        Map<UUID, List<DynamicRegistrationFormService.SubmittedCustomValueDto>> customMap =
+                dynamicFormService.loadValuesByRegistrationIds(orgId, tournamentId);
         return regRepo.findByTournamentIdOrderByCreatedAtDesc(tournamentId).stream()
                 .filter(r -> orgId.equals(r.getOrganizationId()))
                 .filter(r -> st.isEmpty() || "ALL".equals(st) || st.equals(r.getStatus()))
                 .filter(r -> categoryId == null || categoryId.equals(r.getCategoryId()))
-                .map(this::toDto)
+                .map(r -> toDto(r, customMap.getOrDefault(r.getId(), List.of())))
+                .filter(dto -> qLower.isEmpty() || matchesSearch(dto, qLower))
                 .toList();
     }
 
@@ -117,7 +137,8 @@ public class RegistrationService {
         try {
             catRow = jdbcTemplate.queryForMap(
                     """
-                    SELECT c.id, c.name, c.discipline, c.age_group, c.match_format, c.max_entries, c.entry_fee_minor, c.currency, c.status, t.allow_waitlist
+                    SELECT c.id, c.name, c.discipline, c.age_group, c.match_format, c.max_entries, c.entry_fee_minor, c.currency, c.status,
+                           c.eligibility_rules_json, t.allow_waitlist, t.duplicate_rule
                     FROM tournament_categories c
                     JOIN tournaments t ON t.id = c.tournament_id
                     WHERE c.id = ? AND c.tournament_id = ? AND t.organization_id = ?
@@ -139,14 +160,16 @@ public class RegistrationService {
         String discipline = String.valueOf(catRow.get("discipline"));
         String ageGroup = String.valueOf(catRow.get("age_group"));
         String matchFormat = String.valueOf(catRow.get("match_format"));
+        String eligibilityRulesJson = catRow.get("eligibility_rules_json") != null ? String.valueOf(catRow.get("eligibility_rules_json")) : null;
         int maxEntries = ((Number) catRow.get("max_entries")).intValue();
         long feeMinor = ((Number) catRow.get("entry_fee_minor")).longValue();
         boolean allowWaitlist = Boolean.TRUE.equals(catRow.get("allow_waitlist"));
+        String duplicateRule = catRow.get("duplicate_rule") != null ? String.valueOf(catRow.get("duplicate_rule")) : "PLAYER_CATEGORY";
 
         playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline);
-        if (participantRepo.existsByCategoryIdAndPlayerIdAndActiveFlagTrue(req.categoryId(), req.playerId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Player already has an active registration in this category.");
-        }
+        var p1Dto = playerService.getPlayer(orgId, req.playerId());
+        dynamicFormService.verifyCustomEligibilityRules(p1Dto.gender(), p1Dto.dateOfBirth(), eligibilityRulesJson);
+        enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.playerId(), duplicateRule, "Player");
 
         UUID teamId = null;
         if ("DOUBLES".equals(matchFormat)) {
@@ -154,9 +177,9 @@ public class RegistrationService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Doubles category requires partnerPlayerId.");
             }
             playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline);
-            if (participantRepo.existsByCategoryIdAndPlayerIdAndActiveFlagTrue(req.categoryId(), req.partnerPlayerId())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Partner player already registered in this category.");
-            }
+            var p2Dto = playerService.getPlayer(orgId, req.partnerPlayerId());
+            dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson);
+            enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), duplicateRule, "Partner player");
             var team = teamService.createDoublesPair(
                     orgId, tournamentId, req.categoryId(),
                     req.playerId(), req.partnerPlayerId(),
@@ -245,6 +268,8 @@ public class RegistrationService {
                     UUID.randomUUID(), req.categoryId(), saved.getId(), nextSeq, now
             ));
         }
+
+        dynamicFormService.validateAndSaveSubmission(orgId, tournamentId, req.categoryId(), saved.getId(), req.playerId(), req.customValues());
 
         auditService.record(orgId, actorUserId, "REGISTRATION_" + initialStatus, "REGISTRATION", saved.getId().toString(), null);
         return toDto(saved);
@@ -371,11 +396,92 @@ public class RegistrationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration not found."));
     }
 
+    private void enforceDuplicateRule(UUID orgId, UUID tournamentId, UUID categoryId, UUID playerId, String duplicateRule, String subjectLabel) {
+        String rule = duplicateRule == null ? "PLAYER_CATEGORY" : duplicateRule.trim().toUpperCase(Locale.ROOT);
+        if ("ALLOW_MULTIPLE".equals(rule)) {
+            return;
+        }
+        if ("EMAIL_TOURNAMENT".equals(rule)) {
+            var player = playerService.getPlayer(orgId, playerId);
+            Integer count = jdbcTemplate.queryForObject(
+                    """
+                    SELECT COUNT(*) FROM registration_participants rp
+                    JOIN registrations r ON r.id = rp.registration_id
+                    JOIN players p ON p.id = rp.player_id
+                    WHERE r.tournament_id = ?
+                      AND rp.active_flag = TRUE
+                      AND (rp.player_id = ? OR (? IS NOT NULL AND TRIM(?) <> '' AND LOWER(TRIM(p.email)) = LOWER(TRIM(?))))
+                    """,
+                    Integer.class,
+                    tournamentId, playerId, player.email(), player.email(), player.email()
+            );
+            if (count != null && count > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, subjectLabel + " already has an active registration in this tournament.");
+            }
+            return;
+        }
+        if (participantRepo.existsByCategoryIdAndPlayerIdAndActiveFlagTrue(categoryId, playerId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, subjectLabel + " already has an active registration in this category.");
+        }
+        if ("EMAIL_CATEGORY".equals(rule)) {
+            var player = playerService.getPlayer(orgId, playerId);
+            if (player.email() != null && !player.email().isBlank()) {
+                Integer emailCount = jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*) FROM registration_participants rp
+                        JOIN players p ON p.id = rp.player_id
+                        WHERE rp.category_id = ?
+                          AND rp.active_flag = TRUE
+                          AND LOWER(TRIM(p.email)) = LOWER(TRIM(?))
+                        """,
+                        Integer.class,
+                        categoryId, player.email()
+                );
+                if (emailCount != null && emailCount > 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, subjectLabel + " email already registered in this category.");
+                }
+            }
+        }
+    }
+
+    private boolean matchesSearch(RegistrationDto dto, String qLower) {
+        if (contains(dto.registrationCode(), qLower)
+                || contains(dto.displayParticipant(), qLower)
+                || contains(dto.playerEmail(), qLower)
+                || contains(dto.playerPhone(), qLower)
+                || contains(dto.categoryName(), qLower)
+                || contains(dto.status(), qLower)) {
+            return true;
+        }
+        if (dto.customValues() != null) {
+            for (var v : dto.customValues()) {
+                if (contains(v.valueText(), qLower) || contains(v.fieldLabel(), qLower)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean contains(String haystack, String needle) {
+        return haystack != null && haystack.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
     private RegistrationDto toDto(RegistrationEntity r) {
+        List<DynamicRegistrationFormService.SubmittedCustomValueDto> customValues =
+                dynamicFormService.loadValuesByRegistrationIds(r.getOrganizationId(), r.getTournamentId())
+                        .getOrDefault(r.getId(), List.of());
+        return toDto(r, customValues);
+    }
+
+    private RegistrationDto toDto(RegistrationEntity r, List<DynamicRegistrationFormService.SubmittedCustomValueDto> customValues) {
         var catInfo = jdbcTemplate.queryForMap(
                 "SELECT name, discipline, entry_fee_minor, currency FROM tournament_categories WHERE id = ?",
                 r.getCategoryId()
         );
+        var parts = participantRepo.findByRegistrationId(r.getId());
+        var primaryPlayer = parts.isEmpty() ? null : playerService.getPlayer(r.getOrganizationId(), parts.get(0).getPlayerId());
+
         String displayName;
         String partnershipStatus = null;
         if (r.getTeamId() != null) {
@@ -383,9 +489,7 @@ public class RegistrationService {
             displayName = team.displayName();
             partnershipStatus = team.partnershipStatus();
         } else {
-            var parts = participantRepo.findByRegistrationId(r.getId());
-            displayName = parts.isEmpty() ? r.getRegistrationCode()
-                    : playerService.getPlayer(r.getOrganizationId(), parts.get(0).getPlayerId()).fullName();
+            displayName = primaryPlayer == null ? r.getRegistrationCode() : primaryPlayer.fullName();
         }
         Long waitlistPos = waitlistRepo.findByRegistrationId(r.getId())
                 .map(WaitlistEntryEntity::getPositionSeq)
@@ -398,6 +502,8 @@ public class RegistrationService {
                 r.getRegistrationCode(),
                 r.getEntryType(),
                 displayName,
+                primaryPlayer != null ? primaryPlayer.email() : null,
+                primaryPlayer != null ? primaryPlayer.phone() : null,
                 r.getTeamId(),
                 partnershipStatus,
                 r.getStatus(),
@@ -407,7 +513,8 @@ public class RegistrationService {
                 checkInRepo.existsByRegistrationId(r.getId()),
                 waitlistPos,
                 r.getReservationExpiresAt(),
-                r.getCreatedAt()
+                r.getCreatedAt(),
+                customValues
         );
     }
 

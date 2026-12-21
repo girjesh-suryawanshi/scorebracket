@@ -5,6 +5,7 @@ import com.tournamentos.categories.CategoryService;
 import com.tournamentos.entitlements.EntitlementService;
 import com.tournamentos.organizations.OrganizationAssetService;
 import com.tournamentos.organizations.OrganizationService;
+import com.tournamentos.shared.PublicLinkSupport;
 import com.tournamentos.sports.SportService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -51,6 +52,7 @@ public class TournamentService {
     private final CategoryService categoryService;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final PublicLinkSupport publicLinkSupport;
 
     TournamentService(
             TournamentRepository tournamentRepo,
@@ -62,7 +64,8 @@ public class TournamentService {
             EntitlementService entitlementService,
             CategoryService categoryService,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate
+            JdbcTemplate jdbcTemplate,
+            PublicLinkSupport publicLinkSupport
     ) {
         this.tournamentRepo = tournamentRepo;
         this.staffRepo = staffRepo;
@@ -74,6 +77,7 @@ public class TournamentService {
         this.categoryService = categoryService;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.publicLinkSupport = publicLinkSupport;
     }
 
     public record StaffMemberDto(UUID id, UUID userId, String fullName, String email, String staffRole, Instant createdAt) {}
@@ -111,6 +115,8 @@ public class TournamentService {
             String level,
             String tournamentType,
             String tagsJson,
+            String customFieldsJson,
+            String duplicateRule,
             String venueName,
             String city,
             String country,
@@ -140,6 +146,8 @@ public class TournamentService {
             String level,
             String tournamentType,
             String tagsJson,
+            String customFieldsJson,
+            String duplicateRule,
             String venueName,
             String city,
             String country,
@@ -162,6 +170,8 @@ public class TournamentService {
             String level,
             String tournamentType,
             String tagsJson,
+            String customFieldsJson,
+            String duplicateRule,
             String venueName,
             String city,
             String country,
@@ -215,7 +225,7 @@ public class TournamentService {
         }
 
         Instant now = Instant.now();
-        TournamentEntity entity = tournamentRepo.save(new TournamentEntity(
+        TournamentEntity rawEntity = new TournamentEntity(
                 UUID.randomUUID(),
                 orgId,
                 sport.id(),
@@ -242,7 +252,12 @@ public class TournamentService {
                         : 1,
                 actorUserId,
                 now
-        ));
+        );
+        rawEntity.setCustomFieldsJson(req.customFieldsJson());
+        if (req.duplicateRule() != null && !req.duplicateRule().isBlank()) {
+            rawEntity.setDuplicateRule(req.duplicateRule().trim().toUpperCase(Locale.ROOT));
+        }
+        TournamentEntity entity = tournamentRepo.save(rawEntity);
 
         historyRepo.save(new TournamentStatusHistoryEntity(
                 UUID.randomUUID(), entity.getId(), null, "DRAFT", actorUserId, "Initial draft created", now
@@ -273,6 +288,10 @@ public class TournamentService {
         if (req.level() != null && !req.level().isBlank()) entity.setLevel(req.level().trim().toUpperCase(Locale.ROOT));
         if (req.tournamentType() != null && !req.tournamentType().isBlank()) entity.setTournamentType(req.tournamentType().trim().toUpperCase(Locale.ROOT));
         if (req.tagsJson() != null) entity.setTagsJson(req.tagsJson());
+        if (req.customFieldsJson() != null) entity.setCustomFieldsJson(req.customFieldsJson());
+        if (req.duplicateRule() != null && !req.duplicateRule().isBlank()) {
+            entity.setDuplicateRule(req.duplicateRule().trim().toUpperCase(Locale.ROOT));
+        }
         if (req.venueName() != null) entity.setVenueName(req.venueName());
         if (req.city() != null) entity.setCity(req.city());
         if (req.country() != null && !req.country().isBlank()) entity.setCountry(req.country().trim());
@@ -328,6 +347,9 @@ public class TournamentService {
         String auditAction = "REGISTRATION_OPEN".equals(target) && ("REGISTRATION_CLOSED".equals(from) || "CHECK_IN_OPEN".equals(from))
                 ? "TOURNAMENT_REGISTRATION_REOPENED"
                 : "TOURNAMENT_STATUS_" + target;
+        if ("REGISTRATION_OPEN".equals(target)) {
+            publicLinkSupport.ensureActiveLink(orgId, tournamentId, PublicLinkSupport.TYPE_REGISTRATION, actorUserId);
+        }
         auditService.record(orgId, actorUserId, auditAction, "TOURNAMENT", tournamentId.toString(), null);
         return toDetailDto(entity);
     }
@@ -370,7 +392,27 @@ public class TournamentService {
                 now
         ));
 
+        copy.setCustomFieldsJson(src.getCustomFieldsJson());
+        copy.setDuplicateRule(src.getDuplicateRule());
+        tournamentRepo.save(copy);
+
         categoryService.duplicateCategoriesForTournament(src.getId(), copy.getId());
+        jdbcTemplate.update(
+                """
+                INSERT INTO registration_form_fields (
+                    id, organization_id, tournament_id, category_id, field_key, label, field_type,
+                    placeholder, help_text, is_required, options_json, validation_json, sort_order, is_active, created_at, updated_at
+                )
+                SELECT gen_random_uuid(), ?, ?, target_cat.id, f.field_key, f.label, f.field_type,
+                       f.placeholder, f.help_text, f.is_required, f.options_json, f.validation_json, f.sort_order, f.is_active, NOW(), NOW()
+                FROM registration_form_fields f
+                LEFT JOIN tournament_categories src_cat ON src_cat.id = f.category_id
+                LEFT JOIN tournament_categories target_cat ON target_cat.tournament_id = ? AND target_cat.code = src_cat.code
+                WHERE f.tournament_id = ?
+                  AND (f.category_id IS NULL OR target_cat.id IS NOT NULL)
+                """,
+                orgId, copy.getId(), copy.getId(), src.getId()
+        );
         historyRepo.save(new TournamentStatusHistoryEntity(
                 UUID.randomUUID(), copy.getId(), null, "DRAFT", actorUserId,
                 "Duplicated from tournament " + src.getId(), now
@@ -480,7 +522,7 @@ public class TournamentService {
         return new TournamentDetailDto(
                 e.getId(), e.getOrganizationId(), e.getSportId(), e.getRuleSetId(),
                 e.getName(), e.getSlug(), e.getDescription(), e.getLevel(), e.getTournamentType(),
-                e.getTagsJson(), e.getVenueName(), e.getCity(), e.getCountry(), e.getTimezone(),
+                e.getTagsJson(), e.getCustomFieldsJson(), e.getDuplicateRule(), e.getVenueName(), e.getCity(), e.getCountry(), e.getTimezone(),
                 e.getStartDate(), e.getEndDate(), e.getRegistrationOpensAt(), e.getRegistrationClosesAt(),
                 e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.getBannerAssetId(),
                 e.getLogoAssetId(), e.getCurrentWizardStep(), e.getStatus(), e.getPublishedAt(),

@@ -10,6 +10,7 @@ import {
   TournamentDetailDto,
 } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { CustomFieldsEditorComponent } from '../../shared/ui/custom-fields-editor.component';
 import { TosFileUploadComponent } from '../../shared/ui/tos-file-upload.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { StepItem, TosStepperComponent } from '../../shared/ui/tos-stepper.component';
@@ -25,6 +26,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStepperComponent,
     TosStatusBadgeComponent,
     TosFileUploadComponent,
+    CustomFieldsEditorComponent,
   ],
   template: `
     <app-admin-layout
@@ -88,6 +90,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <option value="STATE">State</option>
                         <option value="NATIONAL">National</option>
                         <option value="UNIVERSITY">University</option>
+                        <option value="CORPORATE">Corporate / Organization</option>
                       </select>
                     </div>
                     <div>
@@ -96,7 +99,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <option value="OPEN">Open Tournament</option>
                         <option value="INVITATIONAL">Invitational</option>
                         <option value="INTER_CLUB">Inter-Club League</option>
+                        <option value="INTERNAL_EVENT">Employee / Internal Event</option>
                       </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                      <app-custom-fields-editor
+                        title="Custom Tournament Configuration Fields (Optional)"
+                        idPrefix="wiz_tcf"
+                        [jsonValue]="form.customFieldsJson"
+                        (jsonValueChange)="form.customFieldsJson = $event"
+                      />
                     </div>
                     <div class="sm:col-span-2">
                       <label for="w-slug" class="block text-xs font-semibold text-[#334155] mb-1">Public Slug (optional auto-generated)</label>
@@ -178,6 +190,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <option value="WD">WD · Women's Doubles</option>
                           <option value="XD">XD · Mixed Doubles</option>
                           <option value="WR">WR · Weight Runner (Age &gt; 45)</option>
+                          <option value="CUSTOM">Custom Organization Category…</option>
                         </select>
                       </div>
                       <div>
@@ -194,6 +207,25 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         </button>
                       </div>
                     </div>
+                    @if (quickCategory.discipline === 'CUSTOM') {
+                      <div class="grid gap-3 sm:grid-cols-3 pt-1">
+                        <div>
+                          <label for="wc-cdisc" class="block text-[11px] font-semibold text-[#334155] mb-1">Custom Discipline Code</label>
+                          <input id="wc-cdisc" type="text" class="tos-input font-mono" [(ngModel)]="quickCustomDiscipline" placeholder="EMP_SINGLES" />
+                        </div>
+                        <div>
+                          <label for="wc-csub" class="block text-[11px] font-semibold text-[#334155] mb-1">Subcategory / Division</label>
+                          <input id="wc-csub" type="text" class="tos-input" [(ngModel)]="quickCategory.subcategory" placeholder="Department Singles" />
+                        </div>
+                        <div>
+                          <label for="wc-cfmt" class="block text-[11px] font-semibold text-[#334155] mb-1">Format</label>
+                          <select id="wc-cfmt" class="tos-input" [(ngModel)]="quickCategory.matchFormat">
+                            <option value="SINGLES">Singles</option>
+                            <option value="DOUBLES">Doubles</option>
+                          </select>
+                        </div>
+                      </div>
+                    }
                     <label for="wc-free" class="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
                       <input id="wc-free" type="checkbox" [checked]="quickCategory.entryFeeMinor === 0" (change)="toggleQuickFree($event)" />
                       <span>Free Match / No Entry Fee (&#8377;0 &mdash; immediate auto-approval)</span>
@@ -246,7 +278,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <label for="w-maxp" class="block text-xs font-semibold text-[#334155] mb-1">Overall Max Players (optional)</label>
                       <input id="w-maxp" type="number" min="2" class="tos-input" [(ngModel)]="form.maxPlayers" placeholder="256" />
                     </div>
-                    <div class="flex flex-col justify-end gap-2 pt-2">
+                    <div>
+                      <label for="w-duprule" class="block text-xs font-semibold text-[#334155] mb-1">Duplicate Submission Policy</label>
+                      <select id="w-duprule" class="tos-input" [(ngModel)]="form.duplicateRule">
+                        <option value="PLAYER_CATEGORY">1 Entry per Player per Category (Default)</option>
+                        <option value="EMAIL_CATEGORY">1 Entry per Email per Category</option>
+                        <option value="EMAIL_TOURNAMENT">1 Entry per Email per Tournament</option>
+                        <option value="ALLOW_MULTIPLE">Allow Multiple Entries</option>
+                      </select>
+                    </div>
+                    <div class="sm:col-span-2 flex flex-col justify-end gap-2 pt-1">
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
                         <input type="checkbox" [(ngModel)]="form.allowWaitlist" />
                         <span>Enable FIFO waitlist when a category is full</span>
@@ -255,6 +296,13 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <input type="checkbox" [(ngModel)]="form.publicTournament" />
                         <span>List on public tournament portal when published</span>
                       </label>
+                      @if (tournamentId()) {
+                        <div class="pt-2">
+                          <a [routerLink]="['/app/tournaments', tournamentId(), 'form-builder']" class="tos-btn-secondary text-xs px-3.5 py-2 inline-flex">
+                            Configure Dynamic Player Registration Form Fields →
+                          </a>
+                        </div>
+                      }
                     </div>
                   </div>
                 </div>
@@ -425,11 +473,15 @@ export class TournamentWizardPage implements OnInit {
     allowWaitlist: true,
     publicTournament: true,
     ruleSetId: '' as string,
+    customFieldsJson: null as string | null,
+    duplicateRule: 'PLAYER_CATEGORY',
   };
 
+  protected quickCustomDiscipline = '';
   protected quickCategory = {
     name: "Men's Singles (Open)",
     discipline: 'MS',
+    subcategory: '',
     matchFormat: 'SINGLES',
     gender: 'MALE',
     ageGroup: 'OPEN',
@@ -562,6 +614,8 @@ export class TournamentWizardPage implements OnInit {
       allowWaitlist: this.form.allowWaitlist,
       publicTournament: this.form.publicTournament,
       ruleSetId: this.form.ruleSetId || null,
+      customFieldsJson: this.form.customFieldsJson,
+      duplicateRule: this.form.duplicateRule,
       currentWizardStep: nextStep,
     };
 
@@ -590,7 +644,16 @@ export class TournamentWizardPage implements OnInit {
     const orgId = this.auth.activeOrganization()?.id;
     const id = this.tournamentId();
     if (!orgId || !id) return;
-    this.api.createCategory(orgId, id, { ...this.quickCategory }).subscribe({
+    const discipline = this.quickCategory.discipline === 'CUSTOM'
+      ? (this.quickCustomDiscipline.trim().toUpperCase() || 'CUSTOM')
+      : this.quickCategory.discipline;
+    this.api
+      .createCategory(orgId, id, {
+        ...this.quickCategory,
+        discipline,
+        subcategory: this.quickCategory.subcategory.trim() || null,
+      })
+      .subscribe({
       next: () => {
         this.toast.show({ title: 'Category added.', tone: 'success' });
         this.api.getTournament(orgId, id).subscribe((d) => this.detail.set(d));
@@ -669,6 +732,8 @@ export class TournamentWizardPage implements OnInit {
       allowWaitlist: d.allowWaitlist,
       publicTournament: d.publicTournament,
       ruleSetId: d.ruleSetId ?? this.form.ruleSetId,
+      customFieldsJson: d.customFieldsJson ?? null,
+      duplicateRule: d.duplicateRule ?? 'PLAYER_CATEGORY',
     };
   }
 }

@@ -42,6 +42,62 @@ export interface ImportPreviewResponse {
   rows: ImportRowResultDto[];
 }
 
+export interface SubmittedCustomValueDto {
+  fieldId: string | null;
+  fieldKey: string;
+  fieldLabel: string;
+  valueText: string | null;
+  fileAssetId: string | null;
+}
+
+export interface CustomValueInput {
+  fieldKey: string;
+  valueText?: string | null;
+  fileAssetId?: string | null;
+}
+
+export type DynamicFieldType = 'TEXT' | 'NUMBER' | 'DROPDOWN' | 'RADIO' | 'CHECKBOX' | 'DATE' | 'TEXTAREA' | 'FILE';
+
+export interface DynamicFormFieldDto {
+  id: string;
+  organizationId: string;
+  tournamentId: string;
+  categoryId: string | null;
+  fieldKey: string;
+  label: string;
+  fieldType: DynamicFieldType | string;
+  placeholder: string | null;
+  helpText: string | null;
+  required: boolean;
+  optionsJson: string | null;
+  validationJson: string | null;
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertFormFieldPayload {
+  categoryId?: string | null;
+  fieldKey?: string | null;
+  label: string;
+  fieldType: DynamicFieldType | string;
+  placeholder?: string | null;
+  helpText?: string | null;
+  required: boolean;
+  optionsJson?: string | null;
+  validationJson?: string | null;
+  sortOrder?: number | null;
+  active?: boolean;
+}
+
+export interface UploadedAssetDto {
+  assetId: string;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+}
+
 export interface RegistrationDto extends Record<string, unknown> {
   id: string;
   organizationId: string;
@@ -52,6 +108,8 @@ export interface RegistrationDto extends Record<string, unknown> {
   registrationCode: string;
   entryType: string;
   displayParticipant: string;
+  playerEmail: string | null;
+  playerPhone: string | null;
   teamId: string | null;
   partnershipStatus: string | null;
   status: string;
@@ -62,6 +120,7 @@ export interface RegistrationDto extends Record<string, unknown> {
   waitlistPosition: number | null;
   reservationExpiresAt: string | null;
   createdAt: string;
+  customValues?: SubmittedCustomValueDto[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -124,10 +183,11 @@ export class PlayerRegistrationService {
     );
   }
 
-  listRegistrations(orgId: string, tournamentId: string, status = '', categoryId = '') {
+  listRegistrations(orgId: string, tournamentId: string, status = '', categoryId = '', q = '') {
     let params = new HttpParams();
     if (status) params = params.set('status', status);
     if (categoryId) params = params.set('categoryId', categoryId);
+    if (q.trim()) params = params.set('q', q.trim());
     return this.http.get<RegistrationDto[]>(
       `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations`,
       { params },
@@ -143,6 +203,7 @@ export class PlayerRegistrationService {
       partnerPlayerId?: string | null;
       autoConfirmPartner?: boolean;
       couponCode?: string | null;
+      customValues?: CustomValueInput[];
     },
   ) {
     return this.auth.refreshCsrf().pipe(
@@ -208,5 +269,85 @@ export class PlayerRegistrationService {
         ),
       ),
     );
+  }
+
+  listFormFields(orgId: string, tournamentId: string, categoryId = '', includeInactive = true) {
+    let params = new HttpParams().set('includeInactive', String(includeInactive));
+    if (categoryId) params = params.set('categoryId', categoryId);
+    return this.http.get<DynamicFormFieldDto[]>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields`,
+      { params },
+    );
+  }
+
+  createFormField(orgId: string, tournamentId: string, payload: UpsertFormFieldPayload) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DynamicFormFieldDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  updateFormField(orgId: string, tournamentId: string, fieldId: string, payload: UpsertFormFieldPayload) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.put<DynamicFormFieldDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/${fieldId}`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  deleteFormField(orgId: string, tournamentId: string, fieldId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.delete<void>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/${fieldId}`,
+        ),
+      ),
+    );
+  }
+
+  reorderFormFields(orgId: string, tournamentId: string, fieldIds: string[], categoryId?: string | null) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.put<DynamicFormFieldDto[]>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/reorder`,
+          { categoryId: categoryId ?? null, fieldIds },
+        ),
+      ),
+    );
+  }
+
+  uploadRegistrationFile(orgId: string, tournamentId: string, file: File, maxFileMb?: number | null) {
+    const fd = new FormData();
+    fd.append('file', file);
+    let params = new HttpParams();
+    if (maxFileMb != null) params = params.set('maxFileMb', String(maxFileMb));
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<UploadedAssetDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/upload`,
+          fd,
+          { params },
+        ),
+      ),
+    );
+  }
+
+  getRegistrationFileUrl(orgId: string, tournamentId: string, assetId: string) {
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/files/${assetId}`;
+  }
+
+  getExportUrl(orgId: string, tournamentId: string, format: 'xlsx' | 'csv', status = '', categoryId = '', q = '') {
+    const sp = new URLSearchParams({ format });
+    if (status) sp.set('status', status);
+    if (categoryId) sp.set('categoryId', categoryId);
+    if (q.trim()) sp.set('q', q.trim());
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/export?${sp.toString()}`;
   }
 }

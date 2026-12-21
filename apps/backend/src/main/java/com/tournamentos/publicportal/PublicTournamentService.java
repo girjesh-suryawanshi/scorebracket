@@ -2,13 +2,20 @@ package com.tournamentos.publicportal;
 
 import com.tournamentos.payments.PaymentService;
 import com.tournamentos.players.PlayerService;
+import com.tournamentos.registrations.DynamicRegistrationFormService;
 import com.tournamentos.registrations.RegistrationService;
+import com.tournamentos.scoring.ScoringStreamService;
+import com.tournamentos.shared.PublicFileAssetHelper;
+import com.tournamentos.shared.PublicLinkSupport;
+import com.tournamentos.shared.QrCodeUtil;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -23,18 +30,30 @@ public class PublicTournamentService {
     private final JdbcTemplate jdbcTemplate;
     private final PlayerService playerService;
     private final RegistrationService registrationService;
+    private final DynamicRegistrationFormService dynamicFormService;
     private final PaymentService paymentService;
+    private final PublicLinkSupport publicLinkSupport;
+    private final PublicFileAssetHelper fileAssetHelper;
+    private final ScoringStreamService scoringStreamService;
 
     public PublicTournamentService(
             JdbcTemplate jdbcTemplate,
             PlayerService playerService,
             RegistrationService registrationService,
-            PaymentService paymentService
+            DynamicRegistrationFormService dynamicFormService,
+            PaymentService paymentService,
+            PublicLinkSupport publicLinkSupport,
+            PublicFileAssetHelper fileAssetHelper,
+            ScoringStreamService scoringStreamService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.playerService = playerService;
         this.registrationService = registrationService;
+        this.dynamicFormService = dynamicFormService;
         this.paymentService = paymentService;
+        this.publicLinkSupport = publicLinkSupport;
+        this.fileAssetHelper = fileAssetHelper;
+        this.scoringStreamService = scoringStreamService;
     }
 
     public record PublicTournamentSummaryDto(
@@ -55,6 +74,10 @@ public class PublicTournamentService {
             String name,
             String discipline,
             String matchFormat,
+            String ageGroup,
+            String subcategory,
+            String eligibilityRulesJson,
+            String customFieldsJson,
             String drawFormat,
             long entryFeeMinor,
             String currency,
@@ -75,7 +98,12 @@ public class PublicTournamentService {
             LocalDate startDate,
             LocalDate endDate,
             String status,
-            List<PublicCategoryDto> categories
+            String customFieldsJson,
+            String duplicateRule,
+            Instant registrationOpensAt,
+            Instant registrationClosesAt,
+            List<PublicCategoryDto> categories,
+            List<DynamicRegistrationFormService.FormFieldDto> formFields
     ) {}
 
     public record PublicMatchDto(
@@ -130,8 +158,21 @@ public class PublicTournamentService {
             String guardianPhone,
             String partnerFullName,
             String partnerEmail,
-            String partnerGender
-    ) {}
+            String partnerPhone,
+            String partnerGender,
+            LocalDate partnerDateOfBirth,
+            String couponCode,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
+    ) {
+        public PublicRegistrationRequest(
+                UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
+                String clubName, String guardianName, String guardianPhone, String partnerFullName,
+                String partnerEmail, String partnerGender
+        ) {
+            this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
+                    partnerFullName, partnerEmail, null, partnerGender, null, null, null);
+        }
+    }
 
     public record PublicRegistrationResponse(
             String registrationCode,
@@ -153,6 +194,27 @@ public class PublicTournamentService {
             String paymentStatus,
             List<PublicMatchDto> matches,
             List<String> certificateCodes
+    ) {}
+
+    public record TokenizedRegistrationPortalDto(
+            boolean accessible,
+            String blockCode,
+            String blockMessage,
+            Instant startsAt,
+            Instant expiresAt,
+            Instant closesAt,
+            PublicTournamentDetailDto tournament
+    ) {}
+
+    public record TokenizedLiveScoringDto(
+            boolean accessible,
+            String blockCode,
+            String blockMessage,
+            Instant startsAt,
+            Instant expiresAt,
+            PublicTournamentSummaryDto tournament,
+            List<PublicLiveMatchDto> liveMatches,
+            List<PublicMatchDto> matches
     ) {}
 
     @Transactional(readOnly = true)
@@ -180,43 +242,7 @@ public class PublicTournamentService {
     @Transactional(readOnly = true)
     public PublicTournamentDetailDto getPublicTournament(String slug) {
         Map<String, Object> t = requirePublishedTournament(slug);
-        UUID tid = (UUID) t.get("id");
-
-        List<PublicCategoryDto> cats = jdbcTemplate.query("""
-                SELECT c.id, c.code, c.name, c.discipline, c.match_format, c.draw_format,
-                       c.entry_fee_minor, c.currency, c.max_entries,
-                       (SELECT COUNT(*) FROM registrations r WHERE r.category_id = c.id AND r.status IN ('APPROVED', 'RESERVED')) AS reg_count
-                FROM tournament_categories c
-                WHERE c.tournament_id = ?
-                ORDER BY c.sort_order ASC, c.name ASC
-                """, (rs, idx) -> new PublicCategoryDto(
-                rs.getObject("id", UUID.class),
-                rs.getString("code"),
-                rs.getString("name"),
-                rs.getString("discipline"),
-                rs.getString("match_format"),
-                rs.getString("draw_format"),
-                rs.getLong("entry_fee_minor"),
-                rs.getString("currency"),
-                rs.getInt("max_entries"),
-                rs.getLong("reg_count")
-        ), tid);
-
-        return new PublicTournamentDetailDto(
-                (String) t.get("slug"),
-                (String) t.get("name"),
-                (String) t.get("description"),
-                (String) t.get("org_name"),
-                (String) t.get("level"),
-                (String) t.get("venue_name"),
-                (String) t.get("city"),
-                (String) t.get("country"),
-                (String) t.get("timezone"),
-                t.get("start_date") != null ? LocalDate.parse(t.get("start_date").toString()) : null,
-                t.get("end_date") != null ? LocalDate.parse(t.get("end_date").toString()) : null,
-                (String) t.get("status"),
-                cats
-        );
+        return buildTournamentDetailDto(t);
     }
 
     @Transactional(readOnly = true)
@@ -237,37 +263,7 @@ public class PublicTournamentService {
     public List<PublicLiveMatchDto> getLiveScores(String slug) {
         Map<String, Object> t = requirePublishedTournament(slug);
         UUID tid = (UUID) t.get("id");
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT ss.match_id, m.match_code, c.name AS cat_name, m.round_name,
-                       ct.name AS court_name, ss.current_game, ss.status, m.score_summary,
-                       COALESCE(mg.side1_points, 0) AS s1_pts, COALESCE(mg.side2_points, 0) AS s2_pts
-                FROM scoring_sessions ss
-                JOIN matches m ON m.id = ss.match_id
-                JOIN tournament_categories c ON c.id = m.category_id
-                LEFT JOIN match_operations mo ON mo.match_id = m.id
-                LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
-                LEFT JOIN courts ct ON ct.id = COALESCE(mo.court_id, ms.court_id)
-                LEFT JOIN match_games mg ON mg.match_id = ss.match_id AND mg.game_number = ss.current_game
-                WHERE ss.tournament_id = ?
-                ORDER BY CASE WHEN ss.status = 'IN_PROGRESS' THEN 0 ELSE 1 END, ss.updated_at DESC
-                """, tid);
-
-        Map<UUID, List<String>> names = loadParticipantNames(tid);
-        List<PublicLiveMatchDto> list = new ArrayList<>();
-        for (Map<String, Object> r : rows) {
-            UUID mid = (UUID) r.get("match_id");
-            List<String> ps = names.getOrDefault(mid, List.of("Player 1", "Player 2"));
-            list.add(new PublicLiveMatchDto(
-                    mid, (String) r.get("match_code"), (String) r.get("cat_name"), (String) r.get("round_name"),
-                    (String) r.get("court_name"), ps.size() >= 1 ? ps.get(0) : "Player 1", ps.size() >= 2 ? ps.get(1) : "Player 2",
-                    ((Number) r.get("current_game")).intValue(),
-                    ((Number) r.get("s1_pts")).intValue(),
-                    ((Number) r.get("s2_pts")).intValue(),
-                    (String) r.get("score_summary"),
-                    (String) r.get("status")
-            ));
-        }
-        return list;
+        return loadLiveScores(tid);
     }
 
     @Transactional(readOnly = true)
@@ -290,40 +286,139 @@ public class PublicTournamentService {
     @Transactional
     public PublicRegistrationResponse registerPublicPlayer(String slug, PublicRegistrationRequest req) {
         Map<String, Object> t = requirePublishedTournament(slug);
-        UUID orgId = (UUID) t.get("organization_id");
-        UUID tid = (UUID) t.get("id");
-        if (req == null || req.categoryId() == null || req.fullName() == null || req.fullName().isBlank()
-                || req.email() == null || req.email().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId, fullName, and email are required.");
+        requireRegistrationOpenWindow(t);
+        return performPublicRegistration(t, req);
+    }
+
+    @Transactional
+    public TokenizedRegistrationPortalDto getTokenizedRegistrationPortal(String token) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, true);
+        if (resolved.tournamentId() == null) {
+            return new TokenizedRegistrationPortalDto(false, resolved.blockCode(), resolved.blockMessage(),
+                    resolved.startsAt(), resolved.expiresAt(), resolved.closesAt(), null);
         }
 
-        UUID player1Id = findOrCreatePlayer(orgId, req.fullName(), req.email(), req.phone(), req.gender(),
-                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone());
-
-        UUID partnerId = null;
-        if (req.partnerFullName() != null && !req.partnerFullName().isBlank()) {
-            partnerId = findOrCreatePlayer(orgId, req.partnerFullName(), req.partnerEmail(), null,
-                    req.partnerGender() != null ? req.partnerGender() : req.gender(), null, req.clubName(), null, null);
+        Map<String, Object> t = findTournamentMapById(resolved.tournamentId());
+        if (t == null) {
+            return new TokenizedRegistrationPortalDto(false, "NOT_FOUND", "Tournament not found.",
+                    resolved.startsAt(), resolved.expiresAt(), resolved.closesAt(), null);
         }
 
-        var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
-                req.categoryId(), player1Id, partnerId, true
-        ));
-
-        UUID paymentOrderId = null;
-        String gatewayOrderId = null;
-        if (reg.entryFeeMinor() > 0) {
-            var order = paymentService.createEntryFeeOrder(orgId, null, new PaymentService.CreateEntryFeeOrderRequest(
-                    reg.id(), req.fullName().trim(), req.email().trim().toLowerCase()
-            ));
-            paymentOrderId = order.id();
-            gatewayOrderId = order.gatewayOrderId();
+        PublicTournamentDetailDto detail = buildTournamentDetailDto(t);
+        if (!resolved.accessible()) {
+            return new TokenizedRegistrationPortalDto(false, resolved.blockCode(), resolved.blockMessage(),
+                    resolved.startsAt(), resolved.expiresAt(), resolved.closesAt(), detail);
         }
 
-        return new PublicRegistrationResponse(
-                reg.registrationCode(), reg.status(), reg.paymentStatus(),
-                paymentOrderId, gatewayOrderId, reg.entryFeeMinor(), reg.currency()
+        String regBlock = checkRegistrationOpenBlockReason(t);
+        if (regBlock != null) {
+            return new TokenizedRegistrationPortalDto(false, "REGISTRATION_CLOSED", regBlock,
+                    resolved.startsAt(), resolved.expiresAt(), resolved.closesAt(), detail);
+        }
+
+        return new TokenizedRegistrationPortalDto(true, null, null,
+                resolved.startsAt(), resolved.expiresAt(), resolved.closesAt(), detail);
+    }
+
+    @Transactional
+    public PublicFileAssetHelper.UploadedAssetDto uploadTokenizedRegistrationFile(
+            String token,
+            Integer maxFileMb,
+            String originalFilename,
+            String mimeType,
+            byte[] content
+    ) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        Map<String, Object> t = findTournamentMapById(resolved.tournamentId());
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+        requireRegistrationOpenWindow(t);
+        return fileAssetHelper.storeUpload(resolved.organizationId(), "PUBLIC_REG_FILE", resolved.tournamentId(),
+                originalFilename, mimeType, content, maxFileMb);
+    }
+
+    @Transactional
+    public PublicRegistrationResponse submitTokenizedRegistration(String token, PublicRegistrationRequest req) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        Map<String, Object> t = findTournamentMapById(resolved.tournamentId());
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+        requireRegistrationOpenWindow(t);
+        return performPublicRegistration(t, req);
+    }
+
+    @Transactional
+    public PaymentService.PaymentOrderDto confirmTokenizedCheckout(String token, UUID orderId, PaymentService.VerifyPaymentRequest req) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        return paymentService.verifyCheckout(resolved.organizationId(), orderId, null, req);
+    }
+
+    @Transactional
+    public TokenizedLiveScoringDto getTokenizedLiveScoring(String token) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_LIVE_SCORING, true);
+        if (!resolved.accessible() || resolved.tournamentId() == null) {
+            return new TokenizedLiveScoringDto(false, resolved.blockCode(), resolved.blockMessage(),
+                    resolved.startsAt(), resolved.expiresAt(), null, List.of(), List.of());
+        }
+
+        Map<String, Object> t = findTournamentMapById(resolved.tournamentId());
+        if (t == null) {
+            return new TokenizedLiveScoringDto(false, "NOT_FOUND", "Tournament not found.",
+                    resolved.startsAt(), resolved.expiresAt(), null, List.of(), List.of());
+        }
+        String tStatus = String.valueOf(t.get("status"));
+        if ("CANCELLED".equals(tStatus) || "ARCHIVED".equals(tStatus)) {
+            return new TokenizedLiveScoringDto(false, "UNAVAILABLE", "This tournament scoreboard is no longer active.",
+                    resolved.startsAt(), resolved.expiresAt(), null, List.of(), List.of());
+        }
+
+        PublicTournamentSummaryDto summary = new PublicTournamentSummaryDto(
+                (String) t.get("slug"),
+                (String) t.get("name"),
+                (String) t.get("org_name"),
+                (String) t.get("level"),
+                (String) t.get("venue_name"),
+                (String) t.get("city"),
+                toLocalDate(t.get("start_date")),
+                toLocalDate(t.get("end_date")),
+                tStatus
         );
+        UUID tid = (UUID) t.get("id");
+        List<PublicLiveMatchDto> liveMatches = loadLiveScores(tid);
+        List<PublicMatchDto> matches = loadMatches(tid, false, false);
+        return new TokenizedLiveScoringDto(true, null, null,
+                resolved.startsAt(), resolved.expiresAt(), summary, liveMatches, matches);
+    }
+
+    public SseEmitter streamTokenizedLiveScoring(String token) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_LIVE_SCORING, false);
+        if (!resolved.accessible() || resolved.tournamentSlug() == null) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        return scoringStreamService.subscribePublicStream(resolved.tournamentSlug());
+    }
+
+    public byte[] generatePublicLinkQrPng(String rawType, String token, String publicBaseUrl) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, rawType, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        String base = sanitizeBaseUrl(publicBaseUrl);
+        String route = PublicLinkSupport.TYPE_LIVE_SCORING.equalsIgnoreCase(rawType)
+                ? "/p/live/" + resolved.token()
+                : "/p/register/" + resolved.token();
+        return QrCodeUtil.generatePng(base + route, 320);
     }
 
     @Transactional
@@ -378,6 +473,131 @@ public class PublicTournamentService {
         );
     }
 
+    private PublicRegistrationResponse performPublicRegistration(Map<String, Object> t, PublicRegistrationRequest req) {
+        UUID orgId = (UUID) t.get("organization_id");
+        UUID tid = (UUID) t.get("id");
+        if (req == null || req.categoryId() == null || req.fullName() == null || req.fullName().isBlank()
+                || req.email() == null || req.email().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId, fullName, and email are required.");
+        }
+
+        UUID player1Id = findOrCreatePlayer(orgId, req.fullName(), req.email(), req.phone(), req.gender(),
+                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone());
+
+        UUID partnerId = null;
+        if (req.partnerFullName() != null && !req.partnerFullName().isBlank()) {
+            partnerId = findOrCreatePlayer(orgId, req.partnerFullName(), req.partnerEmail(), req.partnerPhone(),
+                    req.partnerGender() != null ? req.partnerGender() : req.gender(), req.partnerDateOfBirth(),
+                    req.clubName(), null, null);
+        }
+
+        var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
+                req.categoryId(), player1Id, partnerId, true, req.couponCode(), req.customValues()
+        ));
+
+        UUID paymentOrderId = null;
+        String gatewayOrderId = null;
+        if (reg.entryFeeMinor() > 0 && !"WAIVED_BY_COUPON".equals(reg.paymentStatus()) && !"NOT_REQUIRED".equals(reg.paymentStatus())) {
+            var order = paymentService.createEntryFeeOrder(orgId, null, new PaymentService.CreateEntryFeeOrderRequest(
+                    reg.id(), req.fullName().trim(), req.email().trim().toLowerCase()
+            ));
+            paymentOrderId = order.id();
+            gatewayOrderId = order.gatewayOrderId();
+        }
+
+        return new PublicRegistrationResponse(
+                reg.registrationCode(), reg.status(), reg.paymentStatus(),
+                paymentOrderId, gatewayOrderId, reg.entryFeeMinor(), reg.currency()
+        );
+    }
+
+    private PublicTournamentDetailDto buildTournamentDetailDto(Map<String, Object> t) {
+        UUID orgId = (UUID) t.get("organization_id");
+        UUID tid = (UUID) t.get("id");
+
+        List<PublicCategoryDto> cats = jdbcTemplate.query("""
+                SELECT c.id, c.code, c.name, c.discipline, c.match_format, c.age_group,
+                       c.subcategory, c.eligibility_rules_json, c.custom_fields_json,
+                       c.draw_format, c.entry_fee_minor, c.currency, c.max_entries,
+                       (SELECT COUNT(*) FROM registrations r WHERE r.category_id = c.id AND r.status IN ('APPROVED', 'RESERVED')) AS reg_count
+                FROM tournament_categories c
+                WHERE c.tournament_id = ? AND c.status = 'ACTIVE'
+                ORDER BY c.sort_order ASC, c.name ASC
+                """, (rs, idx) -> new PublicCategoryDto(
+                rs.getObject("id", UUID.class),
+                rs.getString("code"),
+                rs.getString("name"),
+                rs.getString("discipline"),
+                rs.getString("match_format"),
+                rs.getString("age_group"),
+                rs.getString("subcategory"),
+                rs.getString("eligibility_rules_json"),
+                rs.getString("custom_fields_json"),
+                rs.getString("draw_format"),
+                rs.getLong("entry_fee_minor"),
+                rs.getString("currency"),
+                rs.getInt("max_entries"),
+                rs.getLong("reg_count")
+        ), tid);
+
+        List<DynamicRegistrationFormService.FormFieldDto> formFields = dynamicFormService.listFields(orgId, tid, null, false);
+
+        return new PublicTournamentDetailDto(
+                (String) t.get("slug"),
+                (String) t.get("name"),
+                (String) t.get("description"),
+                (String) t.get("org_name"),
+                (String) t.get("level"),
+                (String) t.get("venue_name"),
+                (String) t.get("city"),
+                (String) t.get("country"),
+                (String) t.get("timezone"),
+                toLocalDate(t.get("start_date")),
+                toLocalDate(t.get("end_date")),
+                (String) t.get("status"),
+                (String) t.get("custom_fields_json"),
+                t.get("duplicate_rule") != null ? String.valueOf(t.get("duplicate_rule")) : "PLAYER_CATEGORY",
+                toInstant(t.get("registration_opens_at")),
+                toInstant(t.get("registration_closes_at")),
+                cats,
+                formFields
+        );
+    }
+
+    private List<PublicLiveMatchDto> loadLiveScores(UUID tid) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT ss.match_id, m.match_code, c.name AS cat_name, m.round_name,
+                       ct.name AS court_name, ss.current_game, ss.status, m.score_summary,
+                       COALESCE(mg.side1_points, 0) AS s1_pts, COALESCE(mg.side2_points, 0) AS s2_pts
+                FROM scoring_sessions ss
+                JOIN matches m ON m.id = ss.match_id
+                JOIN tournament_categories c ON c.id = m.category_id
+                LEFT JOIN match_operations mo ON mo.match_id = m.id
+                LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
+                LEFT JOIN courts ct ON ct.id = COALESCE(mo.court_id, ms.court_id)
+                LEFT JOIN match_games mg ON mg.match_id = ss.match_id AND mg.game_number = ss.current_game
+                WHERE ss.tournament_id = ?
+                ORDER BY CASE WHEN ss.status = 'IN_PROGRESS' THEN 0 ELSE 1 END, ss.updated_at DESC
+                """, tid);
+
+        Map<UUID, List<String>> names = loadParticipantNames(tid);
+        List<PublicLiveMatchDto> list = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            UUID mid = (UUID) r.get("match_id");
+            List<String> ps = names.getOrDefault(mid, List.of("Player 1", "Player 2"));
+            list.add(new PublicLiveMatchDto(
+                    mid, (String) r.get("match_code"), (String) r.get("cat_name"), (String) r.get("round_name"),
+                    (String) r.get("court_name"), ps.size() >= 1 ? ps.get(0) : "Player 1", ps.size() >= 2 ? ps.get(1) : "Player 2",
+                    ((Number) r.get("current_game")).intValue(),
+                    ((Number) r.get("s1_pts")).intValue(),
+                    ((Number) r.get("s2_pts")).intValue(),
+                    (String) r.get("score_summary"),
+                    (String) r.get("status")
+            ));
+        }
+        return list;
+    }
+
     private UUID findOrCreatePlayer(
             UUID orgId, String fullName, String email, String phone, String gender,
             LocalDate dob, String clubName, String guardianName, String guardianPhone
@@ -386,7 +606,9 @@ public class PublicTournamentService {
             List<UUID> found = jdbcTemplate.queryForList(
                     "SELECT id FROM players WHERE organization_id = ? AND LOWER(email) = LOWER(?) LIMIT 1",
                     UUID.class, orgId, email.trim());
-            if (!found.isEmpty()) return found.get(0);
+            if (!found.isEmpty()) {
+                return found.get(0);
+            }
         }
         var created = playerService.create(orgId, null, new PlayerService.CreatePlayerRequest(
                 fullName, email, phone, gender != null && !gender.isBlank() ? gender : "OPEN",
@@ -432,7 +654,7 @@ public class PublicTournamentService {
                     ps.size() >= 1 ? ps.get(0) : "TBD", ps.size() >= 2 ? ps.get(1) : "TBD",
                     (String) r.get("status"), (String) r.get("score_summary"),
                     (String) r.get("court_name"),
-                    r.get("scheduled_start") != null ? ((java.sql.Timestamp) r.get("scheduled_start")).toInstant() : null
+                    toInstant(r.get("scheduled_start"))
             ));
         }
         return list;
@@ -456,7 +678,8 @@ public class PublicTournamentService {
     private Map<String, Object> requirePublishedTournament(String slug) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT t.id, t.organization_id, t.slug, t.name, t.description, o.name AS org_name,
-                       t.level, t.venue_name, t.city, t.country, t.timezone, t.start_date, t.end_date, t.status
+                       t.level, t.venue_name, t.city, t.country, t.timezone, t.start_date, t.end_date, t.status,
+                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at
                 FROM tournaments t
                 JOIN organizations o ON o.id = t.organization_id
                 WHERE t.slug = ? AND t.is_public = TRUE AND t.status NOT IN ('DRAFT', 'CANCELLED', 'ARCHIVED')
@@ -465,5 +688,66 @@ public class PublicTournamentService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Published tournament not found.");
         }
         return rows.get(0);
+    }
+
+    private Map<String, Object> findTournamentMapById(UUID tournamentId) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT t.id, t.organization_id, t.slug, t.name, t.description, o.name AS org_name,
+                       t.level, t.venue_name, t.city, t.country, t.timezone, t.start_date, t.end_date, t.status,
+                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at
+                FROM tournaments t
+                JOIN organizations o ON o.id = t.organization_id
+                WHERE t.id = ?
+                """, tournamentId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private void requireRegistrationOpenWindow(Map<String, Object> t) {
+        String reason = checkRegistrationOpenBlockReason(t);
+        if (reason != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, reason);
+        }
+    }
+
+    private String checkRegistrationOpenBlockReason(Map<String, Object> t) {
+        String status = String.valueOf(t.get("status"));
+        if (!"REGISTRATION_OPEN".equals(status) && !"PUBLISHED".equals(status)) {
+            return "Player registration is currently closed (" + status + ").";
+        }
+        Instant now = Instant.now();
+        Instant opensAt = toInstant(t.get("registration_opens_at"));
+        Instant closesAt = toInstant(t.get("registration_closes_at"));
+        if (opensAt != null && now.isBefore(opensAt)) {
+            return "Player registration opens at " + opensAt + ".";
+        }
+        if (closesAt != null && now.isAfter(closesAt)) {
+            return "Player registration closed at " + closesAt + ".";
+        }
+        return null;
+    }
+
+    private LocalDate toLocalDate(Object val) {
+        return val == null ? null : LocalDate.parse(val.toString());
+    }
+
+    private Instant toInstant(Object val) {
+        if (val == null) {
+            return null;
+        }
+        if (val instanceof Timestamp ts) {
+            return ts.toInstant();
+        }
+        if (val instanceof Instant inst) {
+            return inst;
+        }
+        return Instant.parse(val.toString());
+    }
+
+    private String sanitizeBaseUrl(String raw) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed.replaceAll("/+$", "");
+        }
+        return "http://localhost:4201";
     }
 }

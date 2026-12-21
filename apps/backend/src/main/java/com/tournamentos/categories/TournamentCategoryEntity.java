@@ -36,6 +36,15 @@ class TournamentCategoryEntity {
     @Column(name = "age_group", nullable = false, length = 48)
     private String ageGroup;
 
+    @Column(length = 80)
+    private String subcategory;
+
+    @Column(name = "eligibility_rules_json", columnDefinition = "TEXT")
+    private String eligibilityRulesJson;
+
+    @Column(name = "custom_fields_json", columnDefinition = "TEXT")
+    private String customFieldsJson;
+
     @Column(name = "draw_format", nullable = false, length = 48)
     private String drawFormat;
 
@@ -106,6 +115,9 @@ class TournamentCategoryEntity {
     String getMatchFormat() { return matchFormat; }
     String getGender() { return gender; }
     String getAgeGroup() { return ageGroup; }
+    String getSubcategory() { return subcategory; }
+    String getEligibilityRulesJson() { return eligibilityRulesJson; }
+    String getCustomFieldsJson() { return customFieldsJson; }
     String getDrawFormat() { return drawFormat; }
     int getMaxEntries() { return maxEntries; }
     long getEntryFeeMinor() { return entryFeeMinor; }
@@ -137,5 +149,11 @@ class TournamentCategoryEntity {
         this.currency = currency;
         this.status = status;
         this.updatedAt = now;
+    }
+
+    void setDynamicMetadata(String subcategory, String eligibilityRulesJson, String customFieldsJson) {
+        this.subcategory = subcategory;
+        this.eligibilityRulesJson = eligibilityRulesJson;
+        this.customFieldsJson = customFieldsJson;
     }
 }

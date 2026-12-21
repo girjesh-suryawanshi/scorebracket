@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { LiveOverviewDto, ScoringApiService } from '../../core/scoring/scoring.service';
 import { TournamentApiService, TournamentSummaryDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { PublicShareLinksCardComponent } from '../../shared/ui/public-share-links-card.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
@@ -18,6 +19,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     AdminLayoutComponent,
     TosStatusBadgeComponent,
     TosStatePanelComponent,
+    PublicShareLinksCardComponent,
   ],
   template: `
     <app-admin-layout
@@ -46,6 +48,15 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </select>
           }
         </section>
+
+        @if (selectedTournamentId && auth.activeOrganization()?.id) {
+          <app-public-share-links-card
+            [orgId]="auth.activeOrganization()!.id"
+            [tournamentId]="selectedTournamentId"
+            mode="LIVE_SCORING"
+            title="Public Live Scoring Link &amp; QR Code"
+          />
+        }
 
         @if (overview(); as ov) {
           <div class="grid gap-4 lg:grid-cols-12 items-start">

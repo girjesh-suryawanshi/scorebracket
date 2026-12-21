@@ -158,6 +158,14 @@ export const routes: Routes = [
       import('./features/registrations/tournament-registrations.page').then((m) => m.TournamentRegistrationsPage),
   },
   {
+    path: 'app/tournaments/:id/form-builder',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/registrations/registration-form-builder.page').then(
+        (m) => m.RegistrationFormBuilderPage,
+      ),
+  },
+  {
     path: 'app/tournaments/:id/draws',
     canActivate: [authGuard],
     loadComponent: () =>
@@ -345,6 +353,20 @@ export const routes: Routes = [
     data: { section: 'results' },
     loadComponent: () =>
       import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'p/register/:token',
+    loadComponent: () =>
+      import('./features/public-portal/public-tokenized-register.page').then(
+        (m) => m.PublicTokenizedRegisterPage,
+      ),
+  },
+  {
+    path: 'p/live/:token',
+    loadComponent: () =>
+      import('./features/public-portal/public-live-scoring.page').then(
+        (m) => m.PublicLiveScoringPage,
+      ),
   },
   {
     path: 'app/venues',

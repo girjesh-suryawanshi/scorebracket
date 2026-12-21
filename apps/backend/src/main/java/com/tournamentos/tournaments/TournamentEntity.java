@@ -43,6 +43,12 @@ class TournamentEntity {
     @Column(name = "tags_json", columnDefinition = "TEXT")
     private String tagsJson;
 
+    @Column(name = "custom_fields_json", columnDefinition = "TEXT")
+    private String customFieldsJson;
+
+    @Column(name = "duplicate_rule", nullable = false, length = 32)
+    private String duplicateRule = "PLAYER_CATEGORY";
+
     @Column(name = "venue_name", length = 180)
     private String venueName;
 
@@ -167,6 +173,8 @@ class TournamentEntity {
     String getLevel() { return level; }
     String getTournamentType() { return tournamentType; }
     String getTagsJson() { return tagsJson; }
+    String getCustomFieldsJson() { return customFieldsJson; }
+    String getDuplicateRule() { return duplicateRule; }
     String getVenueName() { return venueName; }
     String getCity() { return city; }
     String getCountry() { return country; }
@@ -193,6 +201,8 @@ class TournamentEntity {
     void setTournamentType(String tournamentType) { this.tournamentType = tournamentType; }
     void setRuleSetId(UUID ruleSetId) { this.ruleSetId = ruleSetId; }
     void setTagsJson(String tagsJson) { this.tagsJson = tagsJson; }
+    void setCustomFieldsJson(String customFieldsJson) { this.customFieldsJson = customFieldsJson; }
+    void setDuplicateRule(String duplicateRule) { this.duplicateRule = duplicateRule; }
     void setVenueName(String venueName) { this.venueName = venueName; }
     void setCity(String city) { this.city = city; }
     void setCountry(String country) { this.country = country; }

@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { PublicShareLinksCardComponent } from '../../shared/ui/public-share-links-card.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
 import { StepItem, TosStepperComponent } from '../../shared/ui/tos-stepper.component';
 import { StatusTone, TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
@@ -17,6 +18,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStatusBadgeComponent,
     TosStepperComponent,
     TosKpiCardComponent,
+    PublicShareLinksCardComponent,
   ],
   template: `
     <app-admin-layout
@@ -65,6 +67,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <nav class="flex flex-wrap gap-2 pt-2 border-t border-white/15 text-xs font-semibold">
               <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white text-[#06182F] px-3 py-1.5">Overview</a>
               <a [routerLink]="['/app/tournaments', t.id, 'registrations']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Registrations</a>
+              <a [routerLink]="['/app/tournaments', t.id, 'form-builder']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Form Builder</a>
               <a [routerLink]="['/app/tournaments', t.id, 'categories']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Categories ({{ t.categories.length }})</a>
               <a [routerLink]="['/app/tournaments', t.id, 'draws']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Draws &amp; Fixtures</a>
               <a [routerLink]="['/app/tournaments', t.id, 'scheduling']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Scheduling</a>
@@ -110,6 +113,8 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <app-tos-kpi-card label="Assigned Staff" [value]="t.staff.length" tone="purple"><span kpiIcon>🛡</span></app-tos-kpi-card>
             <app-tos-kpi-card label="Total Registered" [value]="totalRegistered()" tone="cyan"><span kpiIcon>🏸</span></app-tos-kpi-card>
           </section>
+
+          <app-public-share-links-card [orgId]="t.organizationId" [tournamentId]="t.id" [tournamentStatus]="t.status" mode="BOTH" />
 
           <!-- Category Summary + Staff + History -->
           <div class="grid gap-4 lg:grid-cols-12">

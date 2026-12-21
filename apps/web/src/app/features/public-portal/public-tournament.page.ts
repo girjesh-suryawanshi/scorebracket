@@ -4,6 +4,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  CustomValueInput,
+  DynamicFormFieldDto,
+} from '../../core/players/player-registration.service';
+import {
   PublicLiveMatchDto,
   PublicMatchDto,
   PublicPortalApiService,
@@ -11,13 +15,14 @@ import {
   PublicStandingDto,
   PublicTournamentDetailDto,
 } from '../../core/public/public-portal.service';
+import { DynamicFormFieldsRendererComponent } from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-tournament-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent],
+  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent],
   template: `
     <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
       <!-- Top Bar -->
@@ -116,7 +121,37 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                     <label for="pub-reg-club" class="block text-xs font-semibold text-[#334155] mb-1">Club / Academy</label>
                     <input id="pub-reg-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
                   </div>
+                  <div>
+                    <label for="pub-reg-phone" class="block text-xs font-semibold text-[#334155] mb-1">Mobile Number</label>
+                    <input id="pub-reg-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                  </div>
+                  <div>
+                    <label for="pub-reg-dob" class="block text-xs font-semibold text-[#334155] mb-1">Date of Birth</label>
+                    <input id="pub-reg-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+                  </div>
                 </div>
+                @if (selectedCatFormat() === 'DOUBLES') {
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label for="pub-reg-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name</label>
+                      <input id="pub-reg-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email</label>
+                      <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                }
+                @if (visibleDynamicFields().length > 0) {
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <app-dynamic-form-fields-renderer
+                      [fields]="visibleDynamicFields()"
+                      [values]="customValues"
+                      (valuesChange)="customValues = $event"
+                      idPrefix="slugdyn_"
+                    />
+                  </div>
+                }
                 @if (regError()) {
                   <p class="text-xs font-semibold text-red-600">{{ regError() }}</p>
                 }
@@ -259,14 +294,30 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected readonly regError = signal('');
   protected readonly regResult = signal<PublicRegistrationResponse | null>(null);
   private es?: EventSource;
+  protected customValues: Record<string, CustomValueInput> = {};
 
   protected readonly regForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
     fullName: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
+    phone: [''],
+    dateOfBirth: [''],
     gender: ['MALE', Validators.required],
     clubName: [''],
+    partnerFullName: [''],
+    partnerEmail: [''],
   });
+
+  protected selectedCatFormat(): string {
+    const cid = this.regForm.controls.categoryId.value;
+    return this.detail()?.categories.find((c) => c.id === cid)?.matchFormat ?? 'SINGLES';
+  }
+
+  protected visibleDynamicFields(): DynamicFormFieldDto[] {
+    const fields = this.detail()?.formFields ?? [];
+    const cid = this.regForm.controls.categoryId.value;
+    return fields.filter((f) => (!f.categoryId || f.categoryId === cid) && f.fieldType !== 'FILE');
+  }
 
   ngOnInit(): void {
     const slug = this.route.snapshot.paramMap.get('slug') ?? '';
@@ -315,7 +366,16 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     if (!t || this.regForm.invalid) return;
     this.regBusy.set(true);
     this.regError.set('');
-    this.api.registerPlayer(t.slug, this.regForm.getRawValue()).subscribe({
+    const raw = this.regForm.getRawValue();
+    this.api
+      .registerPlayer(t.slug, {
+        ...raw,
+        dateOfBirth: raw.dateOfBirth || null,
+        partnerFullName: raw.partnerFullName || undefined,
+        partnerEmail: raw.partnerEmail || undefined,
+        customValues: Object.values(this.customValues),
+      })
+      .subscribe({
       next: (res) => {
         this.regResult.set(res);
         this.regBusy.set(false);
