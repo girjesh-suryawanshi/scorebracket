@@ -126,4 +126,47 @@ public class SeedingService {
         );
         return result;
     }
+
+    /**
+     * Loads normalized club or custom-field affiliation per registration for draw separation.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> loadAffiliationsByRegistration(UUID categoryId, String separationFieldKey) {
+        Map<UUID, String> result = new HashMap<>();
+        if (separationFieldKey != null && !separationFieldKey.isBlank()) {
+            jdbcTemplate.query(
+                    """
+                    SELECT r.id AS registration_id, rcv.value_text AS val
+                    FROM registrations r
+                    JOIN registration_custom_values rcv ON rcv.registration_id = r.id
+                    WHERE r.category_id = ? AND LOWER(rcv.field_key) = LOWER(?)
+                    """,
+                    rs -> {
+                        String val = rs.getString("val");
+                        if (val != null && !val.isBlank()) {
+                            result.put(UUID.fromString(rs.getString("registration_id")), val.trim().toLowerCase());
+                        }
+                    },
+                    categoryId, separationFieldKey.trim()
+            );
+            return result;
+        }
+        jdbcTemplate.query(
+                """
+                SELECT rp.registration_id, MAX(p.club_name) AS club_name
+                FROM registration_participants rp
+                JOIN players p ON p.id = rp.player_id
+                WHERE rp.category_id = ? AND rp.active_flag = TRUE
+                GROUP BY rp.registration_id
+                """,
+                rs -> {
+                    String club = rs.getString("club_name");
+                    if (club != null && !club.isBlank()) {
+                        result.put(UUID.fromString(rs.getString("registration_id")), club.trim().toLowerCase());
+                    }
+                },
+                categoryId
+        );
+        return result;
+    }
 }

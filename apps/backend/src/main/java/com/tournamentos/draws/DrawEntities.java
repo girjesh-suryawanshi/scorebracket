@@ -203,6 +203,97 @@ class DrawEntity {
         this.publishedAt = at;
         this.updatedAt = at;
     }
+
+    void unlock(Instant at) {
+        this.status = "DRAFT";
+        this.updatedAt = at;
+    }
+}
+
+@Entity
+@Table(name = "draw_revisions")
+class DrawRevisionEntity {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "organization_id", nullable = false)
+    private UUID organizationId;
+
+    @Column(name = "tournament_id", nullable = false)
+    private UUID tournamentId;
+
+    @Column(name = "category_id", nullable = false)
+    private UUID categoryId;
+
+    @Column(name = "draw_id", nullable = false)
+    private UUID drawId;
+
+    @Column(name = "revision_number", nullable = false)
+    private int revisionNumber;
+
+    @Column(nullable = false, length = 48)
+    private String action;
+
+    @Column(name = "was_published", nullable = false)
+    private boolean wasPublished;
+
+    @Column(columnDefinition = "TEXT")
+    private String reason;
+
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+
+    @Column(name = "snapshot_json", columnDefinition = "TEXT")
+    private String snapshotJson;
+
+    @Column(name = "actor_user_id")
+    private UUID actorUserId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    protected DrawRevisionEntity() {
+    }
+
+    DrawRevisionEntity(
+            UUID id,
+            UUID organizationId,
+            UUID tournamentId,
+            UUID categoryId,
+            UUID drawId,
+            int revisionNumber,
+            String action,
+            boolean wasPublished,
+            String reason,
+            String summary,
+            String snapshotJson,
+            UUID actorUserId,
+            Instant createdAt
+    ) {
+        this.id = id;
+        this.organizationId = organizationId;
+        this.tournamentId = tournamentId;
+        this.categoryId = categoryId;
+        this.drawId = drawId;
+        this.revisionNumber = revisionNumber;
+        this.action = action;
+        this.wasPublished = wasPublished;
+        this.reason = reason;
+        this.summary = summary;
+        this.snapshotJson = snapshotJson;
+        this.actorUserId = actorUserId;
+        this.createdAt = createdAt;
+    }
+
+    UUID getId() { return id; }
+    int getRevisionNumber() { return revisionNumber; }
+    String getAction() { return action; }
+    boolean isWasPublished() { return wasPublished; }
+    String getReason() { return reason; }
+    String getSummary() { return summary; }
+    UUID getActorUserId() { return actorUserId; }
+    Instant getCreatedAt() { return createdAt; }
 }
 
 @Entity
@@ -303,6 +394,9 @@ class MatchEntity {
     @Column(name = "winner_slot")
     private Integer winnerSlot;
 
+    @Column(name = "bracket_stage", nullable = false, length = 24)
+    private String bracketStage = "MAIN";
+
     @Column(name = "winner_registration_id")
     private UUID winnerRegistrationId;
 
@@ -356,7 +450,12 @@ class MatchEntity {
     Integer getWinnerSlot() { return winnerSlot; }
     UUID getWinnerRegistrationId() { return winnerRegistrationId; }
     String getScoreSummary() { return scoreSummary; }
+    String getBracketStage() { return bracketStage; }
     boolean isBye() { return bye; }
+
+    void setBracketStage(String bracketStage) {
+        this.bracketStage = bracketStage != null ? bracketStage : "MAIN";
+    }
 
     void complete(Integer winnerSlot, UUID winnerRegId, String scoreSummary, Instant at) {
         this.status = "COMPLETED";
@@ -372,6 +471,16 @@ class MatchEntity {
             this.status = "READY";
             this.updatedAt = at;
         }
+    }
+
+    void resetForDraftEdit(boolean bye, String nextStatus, Instant at) {
+        this.bye = bye;
+        this.status = nextStatus;
+        this.winnerSlot = null;
+        this.winnerRegistrationId = null;
+        this.scoreSummary = null;
+        this.completedAt = null;
+        this.updatedAt = at;
     }
 }
 
@@ -467,4 +576,5 @@ class MatchDependencyEntity {
     int getTargetSlot() { return targetSlot; }
     Instant getPropagatedAt() { return propagatedAt; }
     void markPropagated(Instant at) { this.propagatedAt = at; }
+    void clearPropagated() { this.propagatedAt = null; }
 }

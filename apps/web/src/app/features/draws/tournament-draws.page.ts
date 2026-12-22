@@ -1,13 +1,17 @@
+import { DragDropModule, CdkDragDrop } from '@angular/cdk/drag-drop';
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   DrawMatchDto,
+  DrawRevisionDto,
   DrawsApiService,
   DrawViewDto,
   SeedingEntryDto,
 } from '../../core/draws/draws.service';
+import { TeamTieApiService, TeamTieDto } from '../../core/teamties/team-tie.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
@@ -27,6 +31,8 @@ interface SvgMatchBox {
   selector: 'app-tournament-draws-page',
   standalone: true,
   imports: [
+    DatePipe,
+    DragDropModule,
     FormsModule,
     RouterLink,
     AdminLayoutComponent,
@@ -51,6 +57,14 @@ interface SvgMatchBox {
                 <h1 class="text-2xl font-bold">Draws &amp; Competition Bracket Engine</h1>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <a
+                  [href]="whatsappShareDrawUrl(t)"
+                  target="_blank"
+                  rel="noopener"
+                  class="rounded-lg bg-emerald-500 hover:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  WhatsApp Share Draw ↗
+                </a>
                 <button type="button" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold cursor-pointer" (click)="printBracket()">
                   Print Draw
                 </button>
@@ -129,22 +143,64 @@ interface SvgMatchBox {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                  <select class="tos-input w-40" [(ngModel)]="drawFormat" aria-label="Draw format">
+                  <select class="tos-input w-36" [(ngModel)]="drawFormat" aria-label="Draw format">
                     <option value="KNOCKOUT">Knockout</option>
                     <option value="ROUND_ROBIN">Round Robin</option>
                     <option value="GROUP_TO_KNOCKOUT">Group + Knockout</option>
                   </select>
-                  <button type="button" class="tos-btn-primary" [disabled]="generating() || entrants().length < 2" (click)="generateDraw()">
+                  <select class="tos-input w-40" [(ngModel)]="separationMode" aria-label="Separation mode">
+                    <option value="NONE">No Club Separation</option>
+                    <option value="FIRST_ROUND">Separate Same Club / Dept (R1)</option>
+                  </select>
+                  <button type="button" class="tos-btn-primary cursor-pointer" [disabled]="generating() || entrants().length < 2" (click)="generateDraw()">
                     {{ generating() ? 'Generating...' : 'Generate Draw' }}
                   </button>
+                  <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="generating() || entrants().length < 2" (click)="createManualDraw(false)" title="Create editable draft in custom seed/list order">
+                    Manual Draw
+                  </button>
+                  <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="generating()" (click)="createManualDraw(true)" title="Create empty bracket slots and drag entrants manually">
+                    Blank Bracket
+                  </button>
+                  @if (draw()?.format === 'KNOCKOUT') {
+                    <button type="button" class="tos-btn-secondary cursor-pointer" (click)="generatePlate()">
+                      Generate Plate Bracket
+                    </button>
+                  }
                   @if (draw()?.status === 'DRAFT') {
-                    <button type="button" class="tos-btn-secondary" (click)="publishDraw()">Publish Draw</button>
+                    <button type="button" class="tos-btn-secondary cursor-pointer" (click)="publishDraw()">Publish Draw</button>
+                  } @else if (draw()?.status === 'PUBLISHED') {
+                    <button type="button" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 cursor-pointer" (click)="showUnlockPanel.set(!showUnlockPanel())">
+                      🔓 Unlock Published Draw
+                    </button>
                   }
                 </div>
               </div>
 
+              @if (showUnlockPanel() && draw()?.status === 'PUBLISHED') {
+                <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5 text-xs">
+                  <p class="font-bold text-amber-900">
+                    Warning: Unlocking a published draw reopens editing and logs an audit revision. Started or completed matches remain protected.
+                  </p>
+                  <div class="flex flex-wrap gap-2">
+                    <input type="text" [(ngModel)]="unlockReason" placeholder="Reason for unlocking draw (required)..." class="tos-input flex-1" aria-label="Unlock draw reason" />
+                    <button type="button" class="tos-btn-primary cursor-pointer" (click)="unlockPublishedDraw()">Confirm Unlock</button>
+                    <button type="button" class="tos-btn-secondary cursor-pointer" (click)="showUnlockPanel.set(false)">Cancel</button>
+                  </div>
+                </div>
+              }
+
               @switch (activeTab()) {
                 @case ('draw') {
+                  @if (draw()?.format === 'KNOCKOUT' && plateMatchCount() > 0) {
+                    <div class="flex gap-2 pb-1">
+                      <button type="button" class="rounded-lg px-3 py-1 text-xs font-bold cursor-pointer"
+                        [class]="bracketStageFilter() === 'MAIN' ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#334155]'"
+                        (click)="bracketStageFilter.set('MAIN')">Main Bracket</button>
+                      <button type="button" class="rounded-lg px-3 py-1 text-xs font-bold cursor-pointer"
+                        [class]="bracketStageFilter() === 'PLATE' ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#334155]'"
+                        (click)="bracketStageFilter.set('PLATE')">Plate / Consolation ({{ plateMatchCount() }})</button>
+                    </div>
+                  }
                   @if (!draw()) {
                     <app-tos-state-panel
                       variant="empty"
@@ -236,19 +292,161 @@ interface SvgMatchBox {
                   @if ((draw()?.groups?.length ?? 0) === 0) {
                     <p class="text-sm text-[#64748B]">Switch format to Group + Knockout and generate a draw to view group tables.</p>
                   } @else {
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <p class="text-xs text-[#64748B]">
+                      Drag players between groups (or pick a target group) to rebalance group pools cleanly before matches start.
+                    </p>
+                    <div class="grid gap-4 sm:grid-cols-2" cdkDropListGroup>
                       @for (g of draw()?.groups ?? []; track g.id) {
-                        <div class="rounded-xl border border-[#E2E8F0] p-4 space-y-2 bg-[#F8FAFC]">
-                          <h3 class="text-sm font-bold text-[#0F172A]">{{ g.name }} (Top {{ g.advancingTop }} advance)</h3>
-                          <ul class="text-xs space-y-1">
-                            @for (member of g.members; track member) {
-                              <li class="bg-white rounded px-2.5 py-1.5 border border-[#E2E8F0]">{{ member }}</li>
+                        <div
+                          class="rounded-xl border border-[#E2E8F0] p-4 space-y-2.5 bg-[#F8FAFC] min-h-[140px]"
+                          cdkDropList
+                          [cdkDropListData]="g.id"
+                          (cdkDropListDropped)="onGroupDrop($event)"
+                        >
+                          <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-[#0F172A]">{{ g.name }} (Top {{ g.advancingTop }} advance)</h3>
+                            <span class="text-[11px] font-semibold text-[#64748B]">{{ g.members.length }} players</span>
+                          </div>
+                          <ul class="text-xs space-y-1.5">
+                            @for (item of (g.memberItems?.length ? g.memberItems : []); track item.registrationId) {
+                              <li
+                                cdkDrag
+                                [cdkDragData]="item"
+                                [cdkDragDisabled]="draw()?.status === 'PUBLISHED'"
+                                class="bg-white rounded-lg px-2.5 py-2 border border-[#CBD5E1] flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
+                              >
+                                <span class="font-semibold text-[#0F172A]">⋮⋮ {{ item.displayName }}</span>
+                                @if (draw()?.status === 'DRAFT' && (draw()?.groups?.length ?? 0) > 1) {
+                                  <select
+                                    class="rounded border border-[#CBD5E1] px-1.5 py-0.5 text-[10px]"
+                                    aria-label="Move player to group"
+                                    [ngModel]="g.id"
+                                    (ngModelChange)="moveMemberToGroup(item.registrationId, $event)"
+                                  >
+                                    @for (tg of draw()?.groups ?? []; track tg.id) {
+                                      <option [value]="tg.id">{{ tg.name }}</option>
+                                    }
+                                  </select>
+                                }
+                              </li>
+                            }
+                            @if (!g.memberItems?.length) {
+                              @for (member of g.members; track member) {
+                                <li class="bg-white rounded px-2.5 py-1.5 border border-[#E2E8F0]">{{ member }}</li>
+                              }
                             }
                           </ul>
                         </div>
                       }
                     </div>
                   }
+                }
+
+                @case ('editor') {
+                  @if (!draw()) {
+                    <p class="text-xs text-[#64748B]">Generate a draw or click Blank Bracket above to arrange slots with drag-and-drop.</p>
+                  } @else {
+                    <div class="space-y-4">
+                      <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-[#1E3A8A]">
+                        <strong>Drag &amp; Drop Manual Editor:</strong> Drag any participant card onto another match slot to swap or place them, assign BYEs manually, or place unplaced entrants below.
+                        @if (draw()?.status === 'PUBLISHED') {
+                          <span class="block mt-1 font-bold text-amber-800">Draw is Published &mdash; click "Unlock Published Draw" above to edit slots with an audit reason.</span>
+                        }
+                      </div>
+
+                      @if (unplacedEntrants().length > 0) {
+                        <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
+                          <p class="text-xs font-bold text-[#0F172A]">Unplaced Approved Entrants ({{ unplacedEntrants().length }})</p>
+                          <div class="flex flex-wrap gap-2">
+                            @for (u of unplacedEntrants(); track u.registrationId) {
+                              <span class="rounded-lg bg-white border border-[#CBD5E1] px-2.5 py-1 text-xs font-semibold text-[#0F172A]">
+                                {{ u.displayParticipant }}
+                              </span>
+                            }
+                          </div>
+                        </div>
+                      }
+
+                      <div class="space-y-3" cdkDropListGroup>
+                        @for (m of editableMatches(); track m.id) {
+                          <div class="rounded-xl border border-[#CBD5E1] bg-white p-3.5 space-y-2.5">
+                            <div class="flex items-center justify-between text-xs">
+                              <span class="font-bold text-[#0755FF]">{{ m.matchCode }} · {{ m.roundName }}</span>
+                              <app-tos-status-badge [label]="m.status" [tone]="m.bye ? 'neutral' : 'info'" />
+                            </div>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                              @for (slot of m.participants; track slot.slotNumber) {
+                                <div
+                                  class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5 space-y-2"
+                                  cdkDropList
+                                  [cdkDropListData]="{ matchId: m.id, slotNumber: slot.slotNumber }"
+                                  (cdkDropListDropped)="onSlotDrop($event)"
+                                >
+                                  <div
+                                    cdkDrag
+                                    [cdkDragData]="{ matchId: m.id, slotNumber: slot.slotNumber }"
+                                    [cdkDragDisabled]="draw()?.status === 'PUBLISHED'"
+                                    class="rounded bg-white border border-[#E2E8F0] px-2.5 py-2 flex items-center justify-between gap-2 text-xs cursor-grab active:cursor-grabbing"
+                                  >
+                                    <span [class]="slot.bye ? 'italic text-[#94A3B8]' : 'font-bold text-[#0F172A]'">
+                                      ⋮⋮ Slot {{ slot.slotNumber }}: {{ slot.displayName }}
+                                    </span>
+                                    @if (draw()?.status === 'DRAFT' && !slot.bye && slot.registrationId) {
+                                      <button type="button" class="text-[11px] font-semibold text-[#DC2626] hover:underline cursor-pointer" (click)="removeFromSlot(m.id, slot.slotNumber)">
+                                        Set BYE
+                                      </button>
+                                    }
+                                  </div>
+                                  @if (draw()?.status === 'DRAFT' && unplacedEntrants().length > 0 && (slot.bye || !slot.registrationId)) {
+                                    <select
+                                      class="w-full rounded border border-[#CBD5E1] bg-white px-2 py-1 text-[11px]"
+                                      aria-label="Place unplaced entrant"
+                                      (change)="placeEntrantInSlot(m.id, slot.slotNumber, $any($event.target).value)"
+                                    >
+                                      <option value="">+ Place entrant into Slot {{ slot.slotNumber }}…</option>
+                                      @for (u of unplacedEntrants(); track u.registrationId) {
+                                        <option [value]="u.registrationId">{{ u.displayParticipant }}</option>
+                                      }
+                                    </select>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                }
+
+                @case ('revisions') {
+                  <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                      <p class="text-xs text-[#64748B]">Audit trail of all automatic generations, manual drag-and-drop edits, and publish unlocks.</p>
+                      <button type="button" class="tos-btn-secondary text-xs px-3 py-1 cursor-pointer" (click)="loadRevisions()">Refresh</button>
+                    </div>
+                    @if (revisions().length === 0) {
+                      <p class="text-xs text-[#64748B]">No revision records recorded yet.</p>
+                    } @else {
+                      <ul class="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl text-xs">
+                        @for (rev of revisions(); track rev.id) {
+                          <li class="p-3 flex flex-wrap items-center justify-between gap-2 bg-white">
+                            <div class="space-y-0.5">
+                              <div class="flex items-center gap-2">
+                                <span class="font-mono font-bold text-[#0755FF]">Rev #{{ rev.revisionNumber }}</span>
+                                <app-tos-status-badge [label]="rev.action" [tone]="rev.wasPublished ? 'warning' : 'info'" />
+                              </div>
+                              <p class="font-semibold text-[#0F172A]">{{ rev.summary }}</p>
+                              @if (rev.reason) {
+                                <p class="text-[11px] text-[#B45309]">Reason: {{ rev.reason }}</p>
+                              }
+                            </div>
+                            <span class="text-[11px] text-[#64748B]">{{ rev.createdAt | date:'short' }}</span>
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </div>
                 }
 
                 @case ('fixtures') {
@@ -294,6 +492,66 @@ interface SvgMatchBox {
                     </ul>
                   </div>
                 }
+
+                @case ('teamties') {
+                  <div class="space-y-4">
+                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-wrap items-end justify-between gap-3 text-xs">
+                      <div class="flex flex-wrap items-center gap-3">
+                        <div>
+                          <label for="tie-fmt" class="block font-semibold text-[#334155] mb-1">Team Tie Format</label>
+                          <select id="tie-fmt" [(ngModel)]="tieFormat" class="tos-input w-44">
+                            <option value="3S_2D">5 Rubbers (MS1, WS1, MD1, WD1, XD1)</option>
+                            <option value="3_SINGLES">3 Singles (MS1, MS2, MS3)</option>
+                            <option value="SUDHIRMAN_5">Sudirman 5 (MS, WS, MD, WD, XD)</option>
+                          </select>
+                        </div>
+                        <button type="button" class="tos-btn-secondary self-end cursor-pointer" (click)="saveTieConfig()">Save Format</button>
+                      </div>
+                      <button type="button" class="tos-btn-primary cursor-pointer" (click)="generateTeamTies()">
+                        Generate Team Ties
+                      </button>
+                    </div>
+
+                    @if (teamTies().length === 0) {
+                      <p class="text-xs text-[#64748B]">No team ties generated yet for this category. Save format and click Generate Team Ties.</p>
+                    } @else {
+                      <div class="space-y-3">
+                        @for (tie of teamTies(); track tie.id) {
+                          <div class="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span class="text-xs font-bold text-[#0755FF]">{{ tie.tieCode }} · {{ tie.roundName }}</span>
+                                <h3 class="text-sm font-bold text-[#0F172A]">{{ tie.team1Name }} ({{ tie.team1Score }}) vs {{ tie.team2Name }} ({{ tie.team2Score }})</h3>
+                              </div>
+                              <app-tos-status-badge [label]="tie.status" [tone]="tie.status === 'COMPLETED' ? 'success' : 'live'" />
+                            </div>
+                            <div class="divide-y divide-[#F1F5F9] text-xs">
+                              @for (rub of tie.rubbers; track rub.id) {
+                                <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                                  <span class="font-mono font-bold text-[#334155]">{{ rub.rubberCode }} ({{ rub.rubberType }})</span>
+                                  @if (rub.status === 'COMPLETED') {
+                                    <span class="font-semibold text-emerald-700">
+                                      Side {{ rub.winnerSide }} Won · {{ rub.scoreSummary || 'Completed' }}
+                                    </span>
+                                  } @else {
+                                    <div class="flex items-center gap-1.5">
+                                      <button type="button" class="rounded bg-[#0755FF] text-white px-2.5 py-1 font-semibold cursor-pointer" (click)="scoreTeamRubber(tie.id, rub.id, 1)">
+                                        Side 1 Win
+                                      </button>
+                                      <button type="button" class="rounded bg-[#0F172A] text-white px-2.5 py-1 font-semibold cursor-pointer" (click)="scoreTeamRubber(tie.id, rub.id, 2)">
+                                        Side 2 Win
+                                      </button>
+                                    </div>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
               }
             </section>
 
@@ -319,6 +577,7 @@ export class TournamentDrawsPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly tourneyApi = inject(TournamentApiService);
   private readonly drawsApi = inject(DrawsApiService);
+  private readonly teamTieApi = inject(TeamTieApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(TosToastService);
 
@@ -330,18 +589,56 @@ export class TournamentDrawsPage implements OnInit {
   );
   protected readonly entrants = signal<SeedingEntryDto[]>([]);
   protected readonly draw = signal<DrawViewDto | null>(null);
-  protected readonly activeTab = signal<'draw' | 'groups' | 'fixtures' | 'seeding'>('draw');
+  protected readonly revisions = signal<DrawRevisionDto[]>([]);
+  protected readonly teamTies = signal<TeamTieDto[]>([]);
+  protected readonly activeTab = signal<'draw' | 'editor' | 'groups' | 'fixtures' | 'seeding' | 'teamties' | 'revisions'>('draw');
+  protected readonly bracketStageFilter = signal<'MAIN' | 'PLATE'>('MAIN');
   protected readonly generating = signal(false);
+  protected readonly showUnlockPanel = signal(false);
   protected readonly swapSelection = signal<{ matchId: string; slotNumber: number } | null>(null);
 
   protected drawFormat = 'KNOCKOUT';
+  protected separationMode = 'NONE';
+  protected tieFormat = '3S_2D';
+  protected unlockReason = '';
 
-  protected readonly tabs: { key: 'draw' | 'groups' | 'fixtures' | 'seeding'; label: string }[] = [
+  protected readonly tabs: { key: 'draw' | 'editor' | 'groups' | 'fixtures' | 'seeding' | 'teamties' | 'revisions'; label: string }[] = [
     { key: 'draw', label: 'Draw View' },
+    { key: 'editor', label: 'Manual Editor (Drag & Drop)' },
     { key: 'groups', label: 'Group Stage' },
     { key: 'fixtures', label: 'Fixtures List' },
     { key: 'seeding', label: 'Seeding' },
+    { key: 'teamties', label: 'Team Ties' },
+    { key: 'revisions', label: 'Revision History' },
   ];
+
+  protected readonly editableMatches = computed(() => {
+    const d = this.draw();
+    if (!d) return [];
+    if (d.format === 'KNOCKOUT') {
+      return d.matches.filter((m) => (m.bracketStage || 'MAIN') === 'MAIN' && m.roundNumber === 1);
+    }
+    return d.matches;
+  });
+
+  protected readonly unplacedEntrants = computed(() => {
+    const d = this.draw();
+    if (!d) return this.entrants();
+    const placed = new Set<string>();
+    const matchesToCheck = d.format === 'KNOCKOUT'
+      ? d.matches.filter((m) => m.roundNumber === 1)
+      : d.matches;
+    for (const m of matchesToCheck) {
+      for (const p of m.participants) {
+        if (p.registrationId) placed.add(p.registrationId);
+      }
+    }
+    return this.entrants().filter((e) => !placed.has(e.registrationId));
+  });
+
+  protected readonly plateMatchCount = computed(
+    () => (this.draw()?.matches ?? []).filter((m) => m.bracketStage === 'PLATE').length,
+  );
 
   protected readonly byeMatchCount = computed(
     () => (this.draw()?.matches ?? []).filter((m) => m.bye).length,
@@ -349,7 +646,9 @@ export class TournamentDrawsPage implements OnInit {
 
   protected readonly svgBoxes = computed<SvgMatchBox[]>(() => {
     const d = this.draw();
-    if (!d || d.format !== 'KNOCKOUT' || d.matches.length === 0) return [];
+    const stage = this.bracketStageFilter();
+    const stageMatches = (d?.matches ?? []).filter((m) => (m.bracketStage || 'MAIN') === stage);
+    if (!d || d.format !== 'KNOCKOUT' || stageMatches.length === 0) return [];
 
     const colWidth = 220;
     const colGap = 44;
@@ -357,11 +656,11 @@ export class TournamentDrawsPage implements OnInit {
     const boxH = 56;
     const baseGap = 86;
 
-    const maxRound = Math.max(...d.matches.map((m) => m.roundNumber));
+    const maxRound = Math.max(...stageMatches.map((m) => m.roundNumber));
     const coords = new Map<string, { x: number; y: number }>();
 
     for (let r = 1; r <= maxRound; r++) {
-      const roundMatches = d.matches
+      const roundMatches = stageMatches
         .filter((m) => m.roundNumber === r)
         .sort((a, b) => a.matchOrder - b.matchOrder);
       const stepY = baseGap * Math.pow(2, r - 1);
@@ -372,7 +671,7 @@ export class TournamentDrawsPage implements OnInit {
       });
     }
 
-    return d.matches.map((m) => {
+    return stageMatches.map((m) => {
       const pos = coords.get(m.id)!;
       let connectorPath: string | undefined;
       if (m.nextMatchId && coords.has(m.nextMatchId)) {
@@ -423,8 +722,149 @@ export class TournamentDrawsPage implements OnInit {
 
     this.drawsApi.listSeedings(orgId, tid, categoryId).subscribe((list) => this.entrants.set(list));
     this.drawsApi.getDraw(orgId, tid, categoryId).subscribe({
-      next: (d) => this.draw.set(d),
-      error: () => this.draw.set(null),
+      next: (d) => {
+        this.draw.set(d);
+        this.loadRevisions();
+      },
+      error: () => {
+        this.draw.set(null);
+        this.revisions.set([]);
+      },
+    });
+    this.teamTieApi.listTies(orgId, tid, categoryId).subscribe({
+      next: (ties) => this.teamTies.set(ties),
+      error: () => this.teamTies.set([]),
+    });
+  }
+
+  protected loadRevisions(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.drawsApi.listRevisions(orgId, tid, cid).subscribe({
+      next: (list) => this.revisions.set(list),
+      error: () => this.revisions.set([]),
+    });
+  }
+
+  protected createManualDraw(startBlank: boolean): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.generating.set(true);
+    this.drawsApi
+      .createManualDraw(orgId, tid, cid, {
+        format: this.drawFormat,
+        startBlank,
+        slotCount: Math.max(4, this.entrants().length),
+      })
+      .subscribe({
+        next: (d) => {
+          this.draw.set(d);
+          this.generating.set(false);
+          this.activeTab.set('editor');
+          this.loadRevisions();
+          this.toast.show({
+            title: startBlank ? 'Blank bracket ready for manual placement.' : 'Manual draft draw created.',
+            tone: 'success',
+          });
+        },
+        error: (err) => {
+          this.generating.set(false);
+          this.toast.show({ title: err?.error?.detail ?? 'Manual draw failed.', tone: 'error' });
+        },
+      });
+  }
+
+  protected unlockPublishedDraw(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid || !this.unlockReason.trim()) {
+      this.toast.show({ title: 'Enter an audit reason to unlock the published draw.', tone: 'warning' });
+      return;
+    }
+    this.drawsApi.unlockDraw(orgId, tid, cid, this.unlockReason.trim()).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.unlockReason = '';
+        this.showUnlockPanel.set(false);
+        this.loadRevisions();
+        this.toast.show({ title: 'Draw unlocked for controlled editing.', tone: 'warning' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unlock failed.', tone: 'error' }),
+    });
+  }
+
+  protected onSlotDrop(event: CdkDragDrop<{ matchId: string; slotNumber: number }, { matchId: string; slotNumber: number }>): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    const from = event.item.data;
+    const to = event.container.data;
+    if (!from || !to || (from.matchId === to.matchId && from.slotNumber === to.slotNumber)) return;
+    this.drawsApi.swapSlots(orgId, tid, cid, from.matchId, from.slotNumber, to.matchId, to.slotNumber).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.loadRevisions();
+        this.toast.show({ title: 'Bracket slot updated via drag & drop.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Slot move failed.', tone: 'error' }),
+    });
+  }
+
+  protected removeFromSlot(matchId: string, slotNumber: number): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.drawsApi.assignBye(orgId, tid, cid, matchId, slotNumber).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.loadRevisions();
+        this.toast.show({ title: 'Slot converted to BYE cleanly.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unable to assign BYE.', tone: 'error' }),
+    });
+  }
+
+  protected placeEntrantInSlot(matchId: string, slotNumber: number, registrationId: string): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid || !registrationId) return;
+    this.drawsApi.addParticipantToSlot(orgId, tid, cid, matchId, slotNumber, registrationId).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.loadRevisions();
+        this.toast.show({ title: 'Entrant placed into bracket slot.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unable to place entrant.', tone: 'error' }),
+    });
+  }
+
+  protected onGroupDrop(event: CdkDragDrop<string, string, { registrationId: string }>): void {
+    const item = event.item.data;
+    const targetGroupId = event.container.data;
+    if (!item || !targetGroupId || event.previousContainer.data === targetGroupId) return;
+    this.moveMemberToGroup(item.registrationId, targetGroupId);
+  }
+
+  protected moveMemberToGroup(registrationId: string, targetGroupId: string): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.drawsApi.reassignGroupMember(orgId, tid, cid, registrationId, targetGroupId).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.loadRevisions();
+        this.toast.show({ title: 'Participant moved & group fixtures updated.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Group update failed.', tone: 'error' }),
     });
   }
 
@@ -435,9 +875,10 @@ export class TournamentDrawsPage implements OnInit {
     if (!orgId || !tid || !cid) return;
 
     this.generating.set(true);
-    this.drawsApi.generateDraw(orgId, tid, cid, this.drawFormat).subscribe({
+    this.drawsApi.generateDraw(orgId, tid, cid, this.drawFormat, undefined, this.separationMode).subscribe({
       next: (d) => {
         this.draw.set(d);
+        this.bracketStageFilter.set('MAIN');
         this.generating.set(false);
         this.toast.show({ title: `Draw generated (v${d.versionNumber}).`, tone: 'success' });
       },
@@ -446,6 +887,74 @@ export class TournamentDrawsPage implements OnInit {
         this.toast.show({ title: err?.error?.detail ?? 'Draw generation failed.', tone: 'error' });
       },
     });
+  }
+
+  protected generatePlate(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.drawsApi.generatePlateBracket(orgId, tid, cid).subscribe({
+      next: (d) => {
+        this.draw.set(d);
+        this.bracketStageFilter.set('PLATE');
+        this.toast.show({ title: 'Plate / Consolation bracket generated.', tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unable to generate Plate bracket.', tone: 'error' }),
+    });
+  }
+
+  protected saveTieConfig(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    const templates =
+      this.tieFormat === '3_SINGLES'
+        ? ['MS1', 'MS2', 'MS3']
+        : this.tieFormat === 'SUDHIRMAN_5'
+          ? ['MS', 'WS', 'MD', 'WD', 'XD']
+          : ['MS1', 'WS1', 'MD1', 'WD1', 'XD1'];
+    this.teamTieApi
+      .configure(orgId, tid, cid, { tieFormat: this.tieFormat, bestOfRubbers: templates.length, rubberTemplates: templates })
+      .subscribe({
+        next: () => this.toast.show({ title: 'Team Tie format saved.', tone: 'success' }),
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Save failed.', tone: 'error' }),
+      });
+  }
+
+  protected generateTeamTies(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.teamTieApi.generateTies(orgId, tid, cid).subscribe({
+      next: (list) => {
+        this.teamTies.set(list);
+        this.toast.show({ title: `Generated ${list.length} team tie fixture(s).`, tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Team tie generation failed.', tone: 'error' }),
+    });
+  }
+
+  protected scoreTeamRubber(tieId: string, rubberId: string, winnerSide: number): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    this.teamTieApi.scoreRubber(orgId, tid, tieId, rubberId, winnerSide, '21-15, 21-17').subscribe({
+      next: (updatedTie) => {
+        this.teamTies.update((list) => list.map((t) => (t.id === updatedTie.id ? updatedTie : t)));
+        this.toast.show({ title: `Rubber scored — ${updatedTie.team1Score}:${updatedTie.team2Score}`, tone: 'success' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Scoring failed.', tone: 'error' }),
+    });
+  }
+
+  protected whatsappShareDrawUrl(t: TournamentDetailDto): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4201';
+    const cat = this.selectedCategory()?.name ?? 'Draws';
+    const msg = `Draws & Fixtures Published for ${t.name} (${cat})! Check brackets and live schedule at ${origin}/t/${t.slug}/draws`;
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   }
 
   protected autoSeed(): void {

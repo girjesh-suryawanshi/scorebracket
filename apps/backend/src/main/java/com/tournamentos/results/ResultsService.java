@@ -74,7 +74,8 @@ public class ResultsService {
             int totalMatches,
             int completedMatches,
             List<ResultMatchRowDto> matches,
-            List<StandingDto> standings
+            List<StandingDto> standings,
+            List<StandingDto> plateStandings
     ) {}
 
     public record TournamentResultsDto(
@@ -131,7 +132,8 @@ public class ResultsService {
 
             catDtos.add(new CategoryResultsDto(
                     cid, (String) c.get("code"), (String) c.get("name"), (String) c.get("discipline"),
-                    fmt, locked, fin != null ? fin.getFinalizedAt() : null, total, completed, matchRows, standingDtos
+                    fmt, locked, fin != null ? fin.getFinalizedAt() : null, total, completed, matchRows, standingDtos,
+                    computePlateStandings(orgId, cid)
             ));
         }
 
@@ -180,6 +182,76 @@ public class ResultsService {
         auditService.record(orgId, actorUserId, "CATEGORY_RESULTS_UNFINALIZED", "Category", categoryId.toString(),
                 "{\"reason\":\"" + reason.trim().replace("\"", "'") + "\"}");
         return getTournamentResults(orgId, tournamentId);
+    }
+
+    @Transactional
+    public Map<String, Object> applyEloForCategory(UUID orgId, UUID tournamentId, UUID categoryId, UUID actorUserId) {
+        List<Map<String, Object>> completed = jdbcTemplate.queryForList("""
+                SELECT m.id AS match_id, m.winner_registration_id
+                FROM matches m
+                WHERE m.tournament_id = ? AND m.category_id = ? AND m.organization_id = ?
+                  AND m.is_bye = FALSE AND m.status = 'COMPLETED' AND m.winner_registration_id IS NOT NULL
+                ORDER BY m.round_number ASC, m.match_order ASC
+                """, tournamentId, categoryId, orgId);
+
+        int appliedMatches = 0;
+        for (Map<String, Object> m : completed) {
+            UUID matchId = (UUID) m.get("match_id");
+            UUID winnerRegId = (UUID) m.get("winner_registration_id");
+            List<Map<String, Object>> parts = jdbcTemplate.queryForList("""
+                    SELECT mp.registration_id, rp.player_id, p.elo_rating
+                    FROM match_participants mp
+                    JOIN registration_participants rp ON rp.registration_id = mp.registration_id AND rp.active_flag = TRUE
+                    JOIN players p ON p.id = rp.player_id
+                    WHERE mp.match_id = ? AND mp.registration_id IS NOT NULL
+                    ORDER BY mp.slot_number ASC
+                    """, matchId);
+
+            List<Map<String, Object>> winPlayers = parts.stream().filter(p -> winnerRegId.equals(p.get("registration_id"))).toList();
+            List<Map<String, Object>> losePlayers = parts.stream().filter(p -> !winnerRegId.equals(p.get("registration_id"))).toList();
+            if (winPlayers.isEmpty() || losePlayers.isEmpty()) continue;
+
+            double avgWin = winPlayers.stream().mapToInt(p -> ((Number) p.get("elo_rating")).intValue()).average().orElse(1200);
+            double avgLose = losePlayers.stream().mapToInt(p -> ((Number) p.get("elo_rating")).intValue()).average().orElse(1200);
+            double expWin = 1.0 / (1.0 + Math.pow(10.0, (avgLose - avgWin) / 400.0));
+            int delta = Math.max(1, (int) Math.round(32.0 * (1.0 - expWin)));
+
+            boolean anyInserted = false;
+            for (Map<String, Object> wp : winPlayers) {
+                UUID pid = (UUID) wp.get("player_id");
+                int oldElo = ((Number) wp.get("elo_rating")).intValue();
+                int inserted = jdbcTemplate.update("""
+                        INSERT INTO player_rating_history (id, organization_id, tournament_id, category_id, player_id, match_id, old_elo, new_elo, delta, created_at)
+                        VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                        ON CONFLICT (player_id, match_id) DO NOTHING
+                        """, orgId, tournamentId, categoryId, pid, matchId, oldElo, oldElo + delta, delta);
+                if (inserted > 0) {
+                    anyInserted = true;
+                    jdbcTemplate.update(
+                            "UPDATE players SET elo_rating = elo_rating + ?, matches_played = matches_played + 1, matches_won = matches_won + 1 WHERE id = ?",
+                            delta, pid);
+                }
+            }
+            for (Map<String, Object> lp : losePlayers) {
+                UUID pid = (UUID) lp.get("player_id");
+                int oldElo = ((Number) lp.get("elo_rating")).intValue();
+                int inserted = jdbcTemplate.update("""
+                        INSERT INTO player_rating_history (id, organization_id, tournament_id, category_id, player_id, match_id, old_elo, new_elo, delta, created_at)
+                        VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                        ON CONFLICT (player_id, match_id) DO NOTHING
+                        """, orgId, tournamentId, categoryId, pid, matchId, oldElo, Math.max(100, oldElo - delta), -delta);
+                if (inserted > 0) {
+                    anyInserted = true;
+                    jdbcTemplate.update(
+                            "UPDATE players SET elo_rating = GREATEST(100, elo_rating - ?), matches_played = matches_played + 1 WHERE id = ?",
+                            delta, pid);
+                }
+            }
+            if (anyInserted) appliedMatches++;
+        }
+        auditService.record(orgId, actorUserId, "ELO_RATINGS_SYNCED", "Category", categoryId.toString(),
+                "{\"appliedMatches\":" + appliedMatches + "}");
+        return Map.of("categoryId", categoryId.toString(), "appliedMatches", appliedMatches);
     }
 
     @Transactional(readOnly = true)
@@ -264,7 +336,7 @@ public class ResultsService {
         List<Map<String, Object>> mRows = jdbcTemplate.queryForList("""
                 SELECT m.id, m.round_number, m.winner_registration_id, m.is_bye
                 FROM matches m
-                WHERE m.category_id = ? AND m.organization_id = ?
+                WHERE m.category_id = ? AND m.organization_id = ? AND COALESCE(m.bracket_stage, 'MAIN') = 'MAIN'
                 """, categoryId, orgId);
         int maxRound = mRows.stream().mapToInt(r -> ((Number) r.get("round_number")).intValue()).max().orElse(1);
 
@@ -322,6 +394,69 @@ public class ResultsService {
         }
 
         return StandingsCalculator.compute(drawFormat, inputs, entrants);
+    }
+
+    private List<StandingDto> computePlateStandings(UUID orgId, UUID categoryId) {
+        List<Map<String, Object>> plateRows = jdbcTemplate.queryForList("""
+                SELECT m.id, m.round_number, m.winner_registration_id, m.is_bye
+                FROM matches m
+                WHERE m.category_id = ? AND m.organization_id = ? AND m.bracket_stage = 'PLATE'
+                """, categoryId, orgId);
+        if (plateRows.isEmpty()) {
+            return List.of();
+        }
+        int maxRound = plateRows.stream().mapToInt(r -> ((Number) r.get("round_number")).intValue()).max().orElse(1);
+        Map<UUID, String> plateEntrants = new LinkedHashMap<>();
+        jdbcTemplate.query("""
+                SELECT DISTINCT mp.registration_id, mp.display_name
+                FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                WHERE m.category_id = ? AND m.organization_id = ? AND m.bracket_stage = 'PLATE' AND mp.registration_id IS NOT NULL
+                """, rs -> {
+                    plateEntrants.put(rs.getObject("registration_id", UUID.class), rs.getString("display_name"));
+                }, categoryId, orgId);
+
+        Map<UUID, List<Map<String, Object>>> partsByMatch = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT mp.match_id, mp.slot_number, mp.registration_id, mp.display_name
+                FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                WHERE m.category_id = ? AND m.organization_id = ? AND m.bracket_stage = 'PLATE'
+                ORDER BY mp.slot_number ASC
+                """, rs -> {
+            UUID mid = rs.getObject("match_id", UUID.class);
+            Map<String, Object> row = new HashMap<>();
+            row.put("regId", rs.getObject("registration_id", UUID.class));
+            row.put("name", rs.getString("display_name"));
+            partsByMatch.computeIfAbsent(mid, k -> new ArrayList<>()).add(row);
+        }, categoryId, orgId);
+
+        List<StandingsCalculator.MatchStatInput> inputs = new ArrayList<>();
+        for (Map<String, Object> m : plateRows) {
+            UUID mid = (UUID) m.get("id");
+            var parts = partsByMatch.getOrDefault(mid, List.of());
+            UUID r1 = parts.size() >= 1 ? (UUID) parts.get(0).get("regId") : null;
+            String n1 = parts.size() >= 1 ? (String) parts.get(0).get("name") : "TBD";
+            UUID r2 = parts.size() >= 2 ? (UUID) parts.get(1).get("regId") : null;
+            String n2 = parts.size() >= 2 ? (String) parts.get(1).get("name") : "TBD";
+            UUID winId = (UUID) m.get("winner_registration_id");
+            inputs.add(new StandingsCalculator.MatchStatInput(
+                    r1, n1, r2, n2, winId,
+                    winId != null && winId.equals(r1) ? 2 : 0,
+                    winId != null && winId.equals(r2) ? 2 : 0,
+                    0, 0,
+                    ((Number) m.get("round_number")).intValue(), maxRound, Boolean.TRUE.equals(m.get("is_bye"))
+            ));
+        }
+
+        return StandingsCalculator.compute("KNOCKOUT", inputs, plateEntrants).stream()
+                .map(r -> new StandingDto(
+                        r.registrationId(), r.participantName(), r.rankPosition(),
+                        "Plate " + r.awardLabel(), r.matchesPlayed(), r.matchesWon(), r.matchesLost(),
+                        r.gamesWon(), r.gamesLost(), r.gamesWon() - r.gamesLost(),
+                        r.pointsFor(), r.pointsAgainst(), r.pointsFor() - r.pointsAgainst()
+                ))
+                .toList();
     }
 
     private List<ResultMatchRowDto> loadMatchRows(UUID orgId, UUID categoryId) {

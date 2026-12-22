@@ -156,6 +156,12 @@ type LinkKind = 'REGISTRATION' | 'LIVE_SCORING';
                 <a [href]="fullShareUrl(ll)" target="_blank" rel="noopener" class="tos-btn-secondary text-xs px-3 py-1.5">
                   Open Live Board ↗
                 </a>
+                <a [href]="fullShareUrl(ll) + '/tv'" target="_blank" rel="noopener" class="tos-btn-secondary text-xs px-3 py-1.5">
+                  Arena TV ↗
+                </a>
+                <a [href]="fullShareUrl(ll) + '/overlay'" target="_blank" rel="noopener" class="tos-btn-secondary text-xs px-3 py-1.5">
+                  OBS Overlay ↗
+                </a>
                 <a [href]="qrUrl('LIVE_SCORING')" download="live-scoring-qr.png" class="tos-btn-secondary text-xs px-3 py-1.5">
                   Download QR PNG
                 </a>

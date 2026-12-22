@@ -9,6 +9,7 @@ import {
   PlayerDto,
   PlayerRegistrationService,
   RegistrationDto,
+  WithdrawalRequestDto,
 } from '../../core/players/player-registration.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
@@ -267,6 +268,91 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </aside>
           </div>
 
+          <section class="grid gap-4 lg:grid-cols-12 items-start">
+            <div class="tos-card p-4 lg:col-span-5 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-bold uppercase tracking-wider text-[#0755FF]">Quick Venue QR / Code Check-In</p>
+                <a [routerLink]="['/app/tournaments', t.id, 'check-in']" class="text-[11px] font-bold text-[#0755FF] hover:underline">
+                  Live QR Dashboard →
+                </a>
+              </div>
+              <p class="text-[11px] text-[#64748B]">Scan or enter a player's REG-XXXXXXXX pass code to verify and check in on match day.</p>
+              <div class="flex gap-2">
+                <input
+                  type="text"
+                  [(ngModel)]="scanCodeInput"
+                  placeholder="REG-A1B2C3D4"
+                  aria-label="Check-in registration code"
+                  class="tos-input font-mono uppercase flex-1"
+                />
+                <button type="button" class="tos-btn-primary text-xs px-3.5 py-2 cursor-pointer" (click)="checkInScannedCode()">
+                  Check In Pass
+                </button>
+              </div>
+            </div>
+
+            <div class="tos-card p-4 lg:col-span-7 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase tracking-wider text-[#0EA5E9]">
+                  Open Doubles Partner Pool ({{ partnerPool().length }})
+                </p>
+                @if (selectedPoolA && selectedPoolB) {
+                  <button type="button" class="tos-btn-primary text-xs px-3 py-1 cursor-pointer" (click)="pairSelectedPartners()">
+                    Pair Selected Players
+                  </button>
+                }
+              </div>
+              @if (partnerPool().length === 0) {
+                <p class="text-xs text-[#64748B]">Solo doubles entrants who select "Need a partner" appear here for matching.</p>
+              } @else {
+                <div class="grid gap-2 sm:grid-cols-2 text-xs">
+                  @for (pp of partnerPool(); track pp.id) {
+                    <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p class="font-bold text-[#0F172A]">{{ pp.displayParticipant }}</p>
+                        <p class="text-[10px] text-[#64748B]">{{ pp.categoryName }} @if (pp.partnerNotes) { · {{ pp.partnerNotes }} }</p>
+                      </div>
+                      <button
+                        type="button"
+                        class="rounded px-2 py-1 font-semibold cursor-pointer"
+                        [class]="selectedPoolA === pp.id || selectedPoolB === pp.id ? 'bg-[#0755FF] text-white' : 'bg-white border border-[#CBD5E1]'"
+                        (click)="togglePoolSelection(pp.id)"
+                      >
+                        {{ selectedPoolA === pp.id ? 'Slot 1' : selectedPoolB === pp.id ? 'Slot 2' : 'Select' }}
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+
+          @if (withdrawalRequests().length > 0) {
+            <section class="tos-card p-4 space-y-2.5">
+              <p class="text-xs font-bold uppercase tracking-wider text-[#B45309]">
+                Player Withdrawal Requests ({{ withdrawalRequests().length }})
+              </p>
+              <div class="divide-y divide-[#F1F5F9] text-xs">
+                @for (wr of withdrawalRequests(); track wr.id) {
+                  <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong class="font-mono text-[#0755FF]">{{ wr.registrationCode }}</strong> ·
+                      <span class="font-semibold text-[#0F172A]">{{ wr.participantName }}</span> ({{ wr.categoryName }})
+                      @if (wr.reason) { — <span class="text-[#64748B]">{{ wr.reason }}</span> }
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <app-tos-status-badge [label]="wr.status" [tone]="wr.status === 'PENDING' ? 'warning' : 'neutral'" />
+                      @if (wr.status === 'PENDING') {
+                        <button type="button" class="tos-btn-primary text-[11px] px-2.5 py-1 cursor-pointer" (click)="reviewWithdrawal(wr.id, true)">Approve Withdraw</button>
+                        <button type="button" class="tos-btn-secondary text-[11px] px-2.5 py-1 cursor-pointer" (click)="reviewWithdrawal(wr.id, false)">Dismiss</button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
           <app-public-share-links-card
             [orgId]="t.organizationId"
             [tournamentId]="t.id"
@@ -301,14 +387,22 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           </select>
         </div>
         @if (selectedCategoryIsDoubles()) {
-          <div>
-            <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
-            <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
-              <option value="">-- Select Partner --</option>
-              @for (p of players(); track p.id) {
-                <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
-              }
-            </select>
+          <div class="space-y-2">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
+              <input type="checkbox" formControlName="partnerWanted" />
+              <span>Need a partner (add to Open Partner Pool)</span>
+            </label>
+            @if (!regForm.controls.partnerWanted.value) {
+              <div>
+                <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
+                <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
+                  <option value="">-- Select Partner --</option>
+                  @for (p of players(); track p.id) {
+                    <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
+                  }
+                </select>
+              </div>
+            }
           </div>
         }
         <div>
@@ -354,18 +448,27 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly statusFilter = signal('ALL');
   protected readonly addOpen = signal(false);
   protected readonly formFields = signal<DynamicFormFieldDto[]>([]);
+  protected readonly withdrawalRequests = signal<WithdrawalRequestDto[]>([]);
   protected readonly modalUploadingKey = signal<string | null>(null);
 
   protected categoryFilter = '';
   protected searchQuery = '';
+  protected scanCodeInput = '';
+  protected selectedPoolA: string | null = null;
+  protected selectedPoolB: string | null = null;
   protected modalCustomValues: Record<string, CustomValueInput> = {};
 
   protected readonly regForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
     playerId: ['', Validators.required],
     partnerPlayerId: [''],
+    partnerWanted: [false],
     couponCode: [''],
   });
+
+  protected readonly partnerPool = computed(() =>
+    this.registrations().filter((r) => r.partnerWanted && r.status !== 'WITHDRAWN' && r.status !== 'REJECTED'),
+  );
 
   protected readonly singlesCount = computed(() => this.registrations().filter((r) => r.entryType === 'SINGLES').length);
   protected readonly doublesCount = computed(() => this.registrations().filter((r) => r.entryType === 'DOUBLES').length);
@@ -397,7 +500,66 @@ export class TournamentRegistrationsPage implements OnInit {
       });
       this.loadRegistrations();
       this.regApi.listFormFields(orgId, id, '', false).subscribe((f) => this.formFields.set(f));
+      this.regApi.listWithdrawalRequests(orgId, id).subscribe({ next: (w) => this.withdrawalRequests.set(w), error: () => {} });
     }
+  }
+
+  protected checkInScannedCode(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const code = this.scanCodeInput.trim();
+    if (!orgId || !tid || !code) return;
+    this.regApi.checkInByCode(orgId, tid, code).subscribe({
+      next: (updated) => {
+        this.scanCodeInput = '';
+        this.selected.set(updated);
+        this.toast.show({ title: `Checked in ${updated.displayParticipant} (${updated.registrationCode}).`, tone: 'success' });
+        this.loadRegistrations();
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Check-in failed.', tone: 'error' }),
+    });
+  }
+
+  protected togglePoolSelection(regId: string): void {
+    if (this.selectedPoolA === regId) {
+      this.selectedPoolA = null;
+    } else if (this.selectedPoolB === regId) {
+      this.selectedPoolB = null;
+    } else if (!this.selectedPoolA) {
+      this.selectedPoolA = regId;
+    } else {
+      this.selectedPoolB = regId;
+    }
+  }
+
+  protected pairSelectedPartners(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid || !this.selectedPoolA || !this.selectedPoolB) return;
+    this.regApi.pairOpenPartners(orgId, tid, this.selectedPoolA, this.selectedPoolB).subscribe({
+      next: (paired) => {
+        this.selectedPoolA = null;
+        this.selectedPoolB = null;
+        this.selected.set(paired);
+        this.toast.show({ title: `Paired doubles team: ${paired.displayParticipant}.`, tone: 'success' });
+        this.loadRegistrations();
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Partner pairing failed.', tone: 'error' }),
+    });
+  }
+
+  protected reviewWithdrawal(reqId: string, approve: boolean): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    this.regApi.reviewWithdrawalRequest(orgId, tid, reqId, approve).subscribe({
+      next: (updated) => {
+        this.withdrawalRequests.update((list) => list.map((w) => (w.id === updated.id ? updated : w)));
+        this.toast.show({ title: approve ? 'Withdrawal approved and slot freed.' : 'Withdrawal request dismissed.', tone: 'success' });
+        this.loadRegistrations();
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Review failed.', tone: 'error' }),
+    });
   }
 
   protected modalDynamicFields(): DynamicFormFieldDto[] {
@@ -494,7 +656,8 @@ export class TournamentRegistrationsPage implements OnInit {
       .createRegistration(orgId, tid, {
         categoryId: v.categoryId,
         playerId: v.playerId,
-        partnerPlayerId: v.partnerPlayerId ? v.partnerPlayerId : null,
+        partnerPlayerId: v.partnerWanted ? null : (v.partnerPlayerId ? v.partnerPlayerId : null),
+        partnerWanted: v.partnerWanted,
         autoConfirmPartner: true,
         couponCode: v.couponCode?.trim() ? v.couponCode.trim() : null,
         customValues: Object.values(this.modalCustomValues),

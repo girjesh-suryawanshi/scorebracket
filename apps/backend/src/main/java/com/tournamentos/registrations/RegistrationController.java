@@ -37,13 +37,16 @@ public class RegistrationController {
 
     private final RegistrationService registrationService;
     private final DynamicRegistrationFormService dynamicFormService;
+    private final RegistrationFormTemplateService templateService;
 
     public RegistrationController(
             RegistrationService registrationService,
-            DynamicRegistrationFormService dynamicFormService
+            DynamicRegistrationFormService dynamicFormService,
+            RegistrationFormTemplateService templateService
     ) {
         this.registrationService = registrationService;
         this.dynamicFormService = dynamicFormService;
+        this.templateService = templateService;
     }
 
     @GetMapping
@@ -95,6 +98,31 @@ public class RegistrationController {
     ) {
         requireTenantMembership(principal, orgId);
         return dynamicFormService.listFields(orgId, tournamentId, categoryId, includeInactive);
+    }
+
+    @GetMapping("/form-fields/suggest-template")
+    @Operation(summary = "Suggest intelligent registration form fields based on competition level & tournament type")
+    public RegistrationFormTemplateService.TemplateSuggestionDto suggestTemplate(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestParam(name = "level", required = false) String level,
+            @RequestParam(name = "tournamentType", required = false) String tournamentType,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return templateService.suggestForTournament(orgId, tournamentId, level, tournamentType);
+    }
+
+    @PostMapping("/form-fields/apply-template")
+    @Operation(summary = "Apply suggested registration form template (MERGE keeps custom fields; REPLACE replaces after confirmation)")
+    public RegistrationFormTemplateService.ApplyTemplateResultDto applyTemplate(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestBody(required = false) RegistrationFormTemplateService.ApplyTemplateRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "tournament.manage");
+        return templateService.applyTemplate(orgId, tournamentId, principal.userId(), request);
     }
 
     @PostMapping("/form-fields")
@@ -254,6 +282,73 @@ public class RegistrationController {
     ) {
         requirePermission(principal, orgId, "registration.manage");
         return registrationService.confirmPartner(orgId, tournamentId, registrationId, principal.userId());
+    }
+
+    @GetMapping("/lookup")
+    @Operation(summary = "Look up registration by unique registrationCode (for QR pass scan)")
+    public RegistrationService.RegistrationDto lookupByCode(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestParam("code") String code,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return registrationService.lookupByCode(orgId, tournamentId, code);
+    }
+
+    @PostMapping("/pair-partners")
+    @Operation(summary = "Pair two solo doubles registrations seeking a partner into one confirmed team")
+    public RegistrationService.RegistrationDto pairOpenPartners(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestBody Map<String, UUID> body,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        UUID regAId = body != null ? body.get("regAId") : null;
+        UUID regBId = body != null ? body.get("regBId") : null;
+        if (regAId == null || regBId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "regAId and regBId are required.");
+        }
+        return registrationService.pairOpenPartners(orgId, tournamentId, regAId, regBId, principal.userId());
+    }
+
+    @GetMapping("/withdrawal-requests")
+    @Operation(summary = "List player withdrawal/refund requests")
+    public List<RegistrationService.WithdrawalRequestDto> listWithdrawalRequests(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return registrationService.listWithdrawalRequests(orgId, tournamentId);
+    }
+
+    @PostMapping("/withdrawal-requests/{requestId}/review")
+    @Operation(summary = "Approve or dismiss a player withdrawal request")
+    public RegistrationService.WithdrawalRequestDto reviewWithdrawalRequest(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID requestId,
+            @RequestParam(name = "approve", defaultValue = "true") boolean approve,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return registrationService.reviewWithdrawalRequest(orgId, tournamentId, requestId, approve, principal.userId());
+    }
+
+    @PostMapping("/check-in-by-code")
+    @Operation(summary = "Check in approved registration directly from scanned QR code")
+    public RegistrationService.RegistrationDto checkInByCode(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return registrationService.checkInByCode(
+                orgId, tournamentId, body != null ? body.get("registrationCode") : null,
+                principal.userId(), body != null ? body.get("notes") : "QR Desk Scan");
     }
 
     @PostMapping("/{registrationId}/check-in")

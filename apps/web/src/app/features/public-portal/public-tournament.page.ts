@@ -30,6 +30,8 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
         <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <a routerLink="/"><app-tos-brand-logo theme="light" /></a>
           <div class="flex items-center gap-3 text-xs font-semibold">
+            <a routerLink="/tournaments" class="text-[#475569] hover:text-[#0755FF]">Directory</a>
+            <a routerLink="/rankings" class="text-[#475569] hover:text-[#0755FF]">Rankings</a>
             <a routerLink="/player/portal" class="text-[#0755FF] hover:underline">Player Self-Service</a>
             <a routerLink="/auth/login" class="tos-btn-secondary px-3 py-1.5">Organizer Sign In</a>
           </div>

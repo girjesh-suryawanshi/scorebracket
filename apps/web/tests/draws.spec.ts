@@ -32,11 +32,16 @@ test.describe('Phase 11 Draws & Competition Engine', () => {
     await page.getByLabel(/Tournament Name/i).fill(`Bracket Cup ${unique}`);
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await expect(page.getByRole('heading', { name: /Step 2:/i })).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 3:/i })).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 6:/i })).toBeVisible();
     await page.getByLabel(/Primary Venue Name/i).fill('Main Hall');
     await page.getByLabel(/Start Date/i).fill('2026-12-10');
     await page.getByLabel(/End Date/i).fill('2026-12-12');
     await page.getByRole('button', { name: /Save & Next/i }).click();
-    await expect(page.getByRole('heading', { name: /Step 3:/i })).toBeVisible();
 
     const tourneyId = page.url().match(/tournaments\/([^/]+)\/wizard/)![1];
     await page.evaluate(async ({ tid }) => {

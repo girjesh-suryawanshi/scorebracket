@@ -72,14 +72,24 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 }
               </select>
             </div>
-            <button
-              type="button"
-              class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer"
-              (click)="applyCorporateTemplate()"
-              [disabled]="busy()"
-            >
-              + Load Employee Tournament Fields Pack
-            </button>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer"
+                (click)="applySuggestedTemplate('MERGE')"
+                [disabled]="busy()"
+              >
+                ✨ Apply Suggested Pack ({{ tournament()?.level }} / {{ tournament()?.tournamentType }})
+              </button>
+              <button
+                type="button"
+                class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer"
+                (click)="applyCorporateTemplate()"
+                [disabled]="busy()"
+              >
+                + Load Employee Tournament Fields Pack
+              </button>
+            </div>
           </div>
 
           @if (previewMode()) {
@@ -472,6 +482,27 @@ export class RegistrationFormBuilderPage implements OnInit {
         this.loadFields();
       },
       error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Delete failed.', tone: 'error' }),
+    });
+  }
+
+  protected applySuggestedTemplate(mode: 'MERGE' | 'REPLACE'): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    this.busy.set(true);
+    this.regApi.applyFormTemplate(orgId, tid, { mode }).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.fields.set(res.fields);
+        this.toast.show({
+          title: `Applied ${res.templateCode} (${res.addedCount} added, ${res.preservedCount} preserved).`,
+          tone: 'success',
+        });
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.toast.show({ title: err?.error?.detail ?? 'Failed to apply suggested template.', tone: 'error' });
+      },
     });
   }
 

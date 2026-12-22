@@ -49,6 +49,7 @@ export interface ScoringSessionDto {
   intervalActive: boolean;
   deuce: boolean;
   gamePoint: boolean;
+  shuttlesUsed: number;
   status: string;
   winnerSlot: number | null;
   scoreSummary: string;
@@ -124,6 +125,17 @@ export class ScoringApiService {
         this.http.post<ScoringSessionDto>(
           `/api/v1/organizations/${orgId}/scoring/matches/${matchId}/commands`,
           payload,
+        ),
+      ),
+    );
+  }
+
+  adjustShuttleCount(orgId: string, matchId: string, delta: number) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<ScoringSessionDto>(
+          `/api/v1/organizations/${orgId}/scoring/matches/${matchId}/shuttle?delta=${delta}`,
+          {},
         ),
       ),
     );

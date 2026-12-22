@@ -60,6 +60,24 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </div>
             </div>
 
+            <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <img [src]="passQrUrl(d.registrationCode)" alt="Player QR Check-In Pass" class="w-24 h-24 rounded border border-[#E2E8F0] bg-white" />
+                <div class="text-xs space-y-1">
+                  <p class="font-bold text-[#0F172A]">Venue QR Check-In Pass</p>
+                  <p class="text-[#64748B]">Present this QR code at the venue registration desk.</p>
+                </div>
+              </div>
+              @if (d.status !== 'WITHDRAWN' && d.status !== 'REJECTED') {
+                <button type="button" class="rounded-lg border border-red-300 bg-red-50 text-red-700 px-3 py-1.5 text-xs font-semibold cursor-pointer" (click)="requestWithdraw(d.registrationCode)">
+                  Request Entry Withdrawal
+                </button>
+              }
+            </div>
+            @if (withdrawMessage()) {
+              <p class="text-xs font-semibold text-emerald-700">{{ withdrawMessage() }}</p>
+            }
+
             <div class="space-y-2">
               <h3 class="text-sm font-bold text-[#0F172A]">Scheduled Matches ({{ d.matches.length }})</h3>
               @if (d.matches.length === 0) {
@@ -100,6 +118,7 @@ export class PlayerPortalPage {
 
   protected readonly data = signal<PublicPortalLookupDto | null>(null);
   protected readonly error = signal('');
+  protected readonly withdrawMessage = signal('');
 
   protected readonly form = this.fb.nonNullable.group({
     registrationCode: ['', Validators.required],
@@ -109,6 +128,7 @@ export class PlayerPortalPage {
   protected lookup(): void {
     if (this.form.invalid) return;
     this.error.set('');
+    this.withdrawMessage.set('');
     const { registrationCode, email } = this.form.getRawValue();
     this.api.lookupPortal(registrationCode, email).subscribe({
       next: (res) => this.data.set(res),
@@ -117,5 +137,18 @@ export class PlayerPortalPage {
         this.error.set(err?.error?.detail ?? 'Entry not found.');
       },
     });
+  }
+
+  protected passQrUrl(code: string): string {
+    return this.api.getPlayerPassQrUrl(code, this.form.controls.email.value);
+  }
+
+  protected requestWithdraw(code: string): void {
+    this.api
+      .requestPublicWithdrawal(code, this.form.controls.email.value, 'Player self-service withdrawal request')
+      .subscribe({
+        next: (res) => this.withdrawMessage.set(`Withdrawal request submitted (${res.status}). Organizer will review shortly.`),
+        error: (err) => this.error.set(err?.error?.detail ?? 'Unable to submit withdrawal request.'),
+      });
   }
 }

@@ -1,6 +1,9 @@
 package com.tournamentos.publicportal;
 
 import com.tournamentos.payments.PaymentService;
+import com.tournamentos.registrations.CheckInService;
+import com.tournamentos.registrations.RegistrationService;
+import com.tournamentos.shared.AuthenticatedPrincipal;
 import com.tournamentos.shared.PublicFileAssetHelper;
 import com.tournamentos.shared.PublicLinkSupport;
 import com.tournamentos.shared.SimpleRateLimiter;
@@ -10,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,20 +36,37 @@ import java.util.UUID;
 public class PublicTournamentController {
 
     private final PublicTournamentService portalService;
+    private final CheckInService checkInService;
     private final SimpleRateLimiter rateLimiter;
 
     public PublicTournamentController(
             PublicTournamentService portalService,
+            CheckInService checkInService,
             SimpleRateLimiter rateLimiter
     ) {
         this.portalService = portalService;
+        this.checkInService = checkInService;
         this.rateLimiter = rateLimiter;
     }
 
     @GetMapping("/tournaments")
-    @Operation(summary = "List published public tournaments")
-    public List<PublicTournamentService.PublicTournamentSummaryDto> listPublished() {
-        return portalService.listPublishedTournaments();
+    @Operation(summary = "List and filter published public tournaments")
+    public List<PublicTournamentService.PublicTournamentSummaryDto> listPublished(
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "city", required = false) String city,
+            @RequestParam(name = "level", required = false) String level,
+            @RequestParam(name = "freeOnly", defaultValue = "false") boolean freeOnly
+    ) {
+        return portalService.listPublishedTournaments(q, city, level, freeOnly);
+    }
+
+    @GetMapping("/rankings")
+    @Operation(summary = "Public PII-safe ELO rankings leaderboard")
+    public List<PublicTournamentService.PublicRankingDto> getRankings(
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "city", required = false) String city
+    ) {
+        return portalService.getPublicRankings(q, city);
     }
 
     @GetMapping("/tournaments/{slug}")
@@ -210,6 +231,81 @@ public class PublicTournamentController {
             @RequestParam String email
     ) {
         return portalService.lookupPlayerPortal(registrationCode, email);
+    }
+
+    @GetMapping(value = "/player/pass-qr.png", produces = MediaType.IMAGE_PNG_VALUE)
+    @Operation(summary = "Generate scannable venue check-in QR pass PNG for a verified registration")
+    public ResponseEntity<byte[]> playerPassQr(
+            @RequestParam String registrationCode,
+            @RequestParam String email,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:pass:qr:" + clientIp(httpRequest), 60, Duration.ofMinutes(1));
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(portalService.generatePlayerPassQrPng(registrationCode, email));
+    }
+
+    @GetMapping(value = "/links/registration/{token}/pass-qr.png", produces = MediaType.IMAGE_PNG_VALUE)
+    @Operation(summary = "Generate scannable venue check-in QR pass PNG right after tokenized registration")
+    public ResponseEntity<byte[]> tokenizedPassQr(
+            @PathVariable String token,
+            @RequestParam String code,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:tok:pass:qr:" + clientIp(httpRequest), 60, Duration.ofMinutes(1));
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(portalService.generateTokenizedPassQrPng(token, code));
+    }
+
+    @PostMapping("/player/withdraw")
+    @Operation(summary = "Player self-service withdrawal request with code and email verification")
+    public RegistrationService.WithdrawalRequestDto playerWithdraw(
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:withdraw:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
+        return portalService.requestPublicWithdrawal(
+                body != null ? body.get("registrationCode") : null,
+                body != null ? body.get("email") : null,
+                body != null ? body.get("reason") : null
+        );
+    }
+
+    @GetMapping("/check-in/{token}")
+    @Operation(summary = "Resolve public QR check-in session context (PII-safe)")
+    public CheckInService.PublicCheckInContextDto getPublicCheckInContext(
+            @PathVariable String token,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:chk:get:" + clientIp(httpRequest), 90, Duration.ofMinutes(1));
+        return checkInService.resolvePublicSession(token, true);
+    }
+
+    @PostMapping("/check-in/{token}/otp/request")
+    @Operation(summary = "Request short-lived OTP for player QR self check-in")
+    public CheckInService.RequestOtpResponse requestCheckInOtp(
+            @PathVariable String token,
+            @RequestBody CheckInService.RequestOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:chk:otp:" + clientIp(httpRequest), 10, Duration.ofMinutes(1));
+        return checkInService.requestSelfCheckInOtp(token, request);
+    }
+
+    @PostMapping("/check-in/{token}/verify")
+    @Operation(summary = "Verify player identity and mark attendance from QR check-in page")
+    public CheckInService.VerifySelfCheckInResponse verifySelfCheckIn(
+            @PathVariable String token,
+            @RequestBody CheckInService.VerifySelfCheckInRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:chk:verify:" + clientIp(httpRequest), 25, Duration.ofMinutes(1));
+        return checkInService.verifyAndCheckIn(token, request, principal);
     }
 
     private String clientIp(HttpServletRequest req) {

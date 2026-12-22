@@ -2,6 +2,8 @@ package com.tournamentos.matchops;
 
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.courts.CourtService;
+import com.tournamentos.shared.MatchParticipantCheckedInEvent;
+import org.springframework.context.event.EventListener;
 import com.tournamentos.draws.DrawService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,7 +79,13 @@ public class MatchOpsService {
             String notes,
             Instant calledAt,
             Instant warmupStartedAt,
-            Instant liveStartedAt
+            Instant liveStartedAt,
+            Instant player1RestEndsAt,
+            String player1RestingMatchCode,
+            Instant player2RestEndsAt,
+            String player2RestingMatchCode,
+            String player1Phone,
+            String player2Phone
     ) {}
 
     public record CourtOccupancyDto(
@@ -145,9 +153,15 @@ public class MatchOpsService {
                 ORDER BY c.sort_order ASC, m.round_number ASC, m.match_order ASC
                 """, tournamentId, orgId);
 
+        int defaultRestMin = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(default_rest_minutes, 15) FROM tournaments WHERE id = ? AND organization_id = ?",
+                Integer.class, tournamentId, orgId
+        );
+
         Map<UUID, List<String>> slotNames = new HashMap<>();
+        Map<UUID, List<UUID>> slotRegIds = new HashMap<>();
         jdbcTemplate.query("""
-                SELECT mp.match_id, mp.slot_number, mp.display_name
+                SELECT mp.match_id, mp.slot_number, mp.display_name, mp.registration_id
                 FROM match_participants mp
                 JOIN matches m ON m.id = mp.match_id
                 WHERE m.tournament_id = ? AND m.organization_id = ?
@@ -155,7 +169,67 @@ public class MatchOpsService {
                 """, rs -> {
             UUID mid = rs.getObject("match_id", UUID.class);
             slotNames.computeIfAbsent(mid, k -> new ArrayList<>()).add(rs.getString("display_name"));
+            String regStr = rs.getString("registration_id");
+            slotRegIds.computeIfAbsent(mid, k -> new ArrayList<>()).add(regStr != null ? UUID.fromString(regStr) : null);
         }, tournamentId, orgId);
+
+        Map<UUID, String> phoneByReg = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT rp.registration_id, MAX(p.phone) AS phone
+                FROM registration_participants rp
+                JOIN registrations r ON r.id = rp.registration_id
+                JOIN players p ON p.id = rp.player_id
+                WHERE r.tournament_id = ? AND rp.active_flag = TRUE
+                GROUP BY rp.registration_id
+                """, rs -> {
+            phoneByReg.put(rs.getObject("registration_id", UUID.class), rs.getString("phone"));
+        }, tournamentId);
+
+        // Compute latest finished match timestamp per player across the whole tournament
+        record RestState(Instant restEndsAt, String matchCode) {}
+        Map<UUID, RestState> restByReg = new HashMap<>();
+        if (defaultRestMin > 0) {
+            Instant now = Instant.now();
+            Map<UUID, RestState> restByPlayer = new HashMap<>();
+            jdbcTemplate.query("""
+                    SELECT rp.player_id, m.match_code, COALESCE(ss.completed_at, m.completed_at) AS finished_at
+                    FROM matches m
+                    JOIN match_participants mp ON mp.match_id = m.id
+                    JOIN registration_participants rp ON rp.registration_id = mp.registration_id AND rp.active_flag = TRUE
+                    LEFT JOIN scoring_sessions ss ON ss.match_id = m.id
+                    WHERE m.tournament_id = ? AND m.is_bye = FALSE
+                      AND m.status IN ('COMPLETED', 'WALKOVER', 'RETIREMENT')
+                      AND COALESCE(ss.completed_at, m.completed_at) IS NOT NULL
+                    ORDER BY COALESCE(ss.completed_at, m.completed_at) DESC
+                    """, rs -> {
+                UUID playerId = rs.getObject("player_id", UUID.class);
+                Instant finishedAt = rs.getTimestamp("finished_at").toInstant();
+                Instant restEnds = finishedAt.plusSeconds(defaultRestMin * 60L);
+                if (restEnds.isAfter(now)) {
+                    RestState existing = restByPlayer.get(playerId);
+                    if (existing == null || restEnds.isAfter(existing.restEndsAt())) {
+                        restByPlayer.put(playerId, new RestState(restEnds, rs.getString("match_code")));
+                    }
+                }
+            }, tournamentId);
+
+            jdbcTemplate.query("""
+                    SELECT rp.registration_id, rp.player_id
+                    FROM registration_participants rp
+                    JOIN registrations r ON r.id = rp.registration_id
+                    WHERE r.tournament_id = ? AND rp.active_flag = TRUE
+                    """, rs -> {
+                UUID playerId = rs.getObject("player_id", UUID.class);
+                RestState st = restByPlayer.get(playerId);
+                if (st != null) {
+                    UUID regId = rs.getObject("registration_id", UUID.class);
+                    RestState prev = restByReg.get(regId);
+                    if (prev == null || st.restEndsAt().isAfter(prev.restEndsAt())) {
+                        restByReg.put(regId, st);
+                    }
+                }
+            }, tournamentId);
+        }
 
         List<OpsMatchDto> matches = new ArrayList<>();
         Map<UUID, OpsMatchDto> activeOccupantByCourt = new HashMap<>();
@@ -188,6 +262,11 @@ public class MatchOpsService {
             String effectiveCourtName = effectiveCourtId != null ? courtNames.get(effectiveCourtId) : null;
             Instant schedStart = r.get("scheduled_start") != null ? ((java.sql.Timestamp) r.get("scheduled_start")).toInstant() : null;
 
+            UUID reg1 = slotRegIds.getOrDefault(mid, List.of()).size() >= 1 ? slotRegIds.get(mid).get(0) : null;
+            UUID reg2 = slotRegIds.getOrDefault(mid, List.of()).size() >= 2 ? slotRegIds.get(mid).get(1) : null;
+            var r1 = (!"COMPLETED".equals(mStatus) && reg1 != null) ? restByReg.get(reg1) : null;
+            var r2 = (!"COMPLETED".equals(mStatus) && reg2 != null) ? restByReg.get(reg2) : null;
+
             OpsMatchDto dto = new OpsMatchDto(
                     mid, matchCode, (String) r.get("cat_code"), (String) r.get("cat_name"), (String) r.get("discipline"),
                     (String) r.get("round_name"), mStatus, opsState, p1, p2,
@@ -197,7 +276,13 @@ public class MatchOpsService {
                     op != null ? op.getNotes() : null,
                     op != null ? op.getCalledAt() : null,
                     op != null ? op.getWarmupStartedAt() : null,
-                    op != null ? op.getLiveStartedAt() : null
+                    op != null ? op.getLiveStartedAt() : null,
+                    r1 != null ? r1.restEndsAt() : null,
+                    r1 != null ? r1.matchCode() : null,
+                    r2 != null ? r2.restEndsAt() : null,
+                    r2 != null ? r2.matchCode() : null,
+                    reg1 != null ? phoneByReg.get(reg1) : null,
+                    reg2 != null ? phoneByReg.get(reg2) : null
             );
             matches.add(dto);
             if (effectiveCourtId != null && ACTIVE_COURT_STATES.contains(opsState)) {
@@ -426,6 +511,36 @@ public class MatchOpsService {
         CommandCenterDto board = getCommandCenter(orgId, tournamentId);
         messagingTemplate.convertAndSend("/topic/org/" + orgId + "/tournaments/" + tournamentId + "/operations", board);
         return board;
+    }
+
+    @EventListener
+    @Transactional
+    public void onMatchParticipantCheckedIn(MatchParticipantCheckedInEvent event) {
+        List<Integer> slots = new ArrayList<>();
+        jdbcTemplate.query("""
+                SELECT slot_number, registration_id
+                FROM match_participants
+                WHERE match_id = ?
+                ORDER BY slot_number ASC
+                """, rs -> {
+            UUID regId = rs.getObject("registration_id", UUID.class);
+            if (regId != null && regId.equals(event.registrationId())) {
+                slots.add(rs.getInt("slot_number"));
+            }
+        }, event.matchId());
+        if (slots.isEmpty()) {
+            return;
+        }
+        MatchOperationEntity op = getOrCreateOp(event.organizationId(), event.tournamentId(), event.matchId());
+        for (int slot : slots) {
+            if (slot == 1) op.setPlayer1CheckedIn(true);
+            if (slot == 2) op.setPlayer2CheckedIn(true);
+        }
+        if ("QUEUED".equals(op.getOpsState()) && op.isPlayer1CheckedIn() && op.isPlayer2CheckedIn()) {
+            op.setOpsState("CHECKED_IN");
+        }
+        op.setUpdatedAt(Instant.now());
+        opsRepo.saveAndFlush(op);
     }
 
     private void assertMutable(UUID orgId, UUID matchId, String matchStatus) {

@@ -100,6 +100,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           Audit-Unfinalize
                         </button>
                       }
+                      <button type="button" class="rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 px-3 py-1.5 font-semibold cursor-pointer" (click)="syncElo(cat)">
+                        Sync ELO
+                      </button>
                     </div>
                   </div>
 
@@ -172,6 +175,18 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                               [class]="p.rankPosition === 1 ? 'bg-amber-400 text-black' : p.rankPosition === 2 ? 'bg-slate-300 text-black' : 'bg-orange-300 text-black'">
                           {{ p.rankPosition }}
                         </span>
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (cat.plateStandings?.length) {
+                  <div class="pt-4 border-t border-[#E2E8F0] space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-[#0755FF]">Plate / Consolation Podium</h3>
+                    @for (ps of cat.plateStandings ?? []; track ps.registrationId) {
+                      <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 flex items-center justify-between text-xs">
+                        <span class="font-bold text-[#0F172A]">#{{ ps.rankPosition }} {{ ps.participantName }}</span>
+                        <span class="font-semibold text-[#0755FF]">{{ ps.awardLabel }}</span>
                       </div>
                     }
                   </div>
@@ -276,6 +291,16 @@ export class TournamentResultsPage implements OnInit {
         this.toast.show({ title: 'Category results unlocked with audit log.', tone: 'warning' });
       },
       error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unlock failed.', tone: 'error' }),
+    });
+  }
+
+  protected syncElo(cat: CategoryResultsDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.data()?.tournamentId;
+    if (!orgId || !tid) return;
+    this.api.applyEloForCategory(orgId, tid, cat.categoryId).subscribe({
+      next: (res) => this.toast.show({ title: `Synced ELO ratings across ${res.appliedMatches} completed match(es).`, tone: 'success' }),
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'ELO sync failed.', tone: 'error' }),
     });
   }
 }

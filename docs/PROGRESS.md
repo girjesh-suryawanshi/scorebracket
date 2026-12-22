@@ -2,7 +2,10 @@
 
 **Authoritative Specification:** [MASTER_DEVELOPMENT_PROMPT.md](../design/MASTER_DEVELOPMENT_PROMPT.md)  
 **Persistent Agent Rules:** [AGENTS.md](../design/AGENTS.md)  
-**Last Updated:** 2026-11-27
+**Last Updated:** 2026-12-22
+
+## Recent Post-Release Enhancement Milestones
+- **Guided 8-Step Wizard, Intelligent Form Engine, Manual Draw Drag & Drop, and QR Check-In (`V022`):** `VERIFIED` (`ArchitectureTest` 4/4, `WizardTemplatesDrawsCheckInIntegrationTest`, `DrawEngineIntegrationTest`, `DynamicFormsAndPublicLinksIntegrationTest`, `CompetitionEnhancementsIntegrationTest`, `ProductEnhancementsIntegrationTest`, Angular `eslint` + SSR `ng build` + `vitest` 7/7, and Playwright E2E regression suites).
 
 ## Overall Status
 

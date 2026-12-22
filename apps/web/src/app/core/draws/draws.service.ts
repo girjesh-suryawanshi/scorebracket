@@ -22,6 +22,7 @@ export interface DrawMatchDto {
   id: string;
   matchCode: string;
   groupId: string | null;
+  bracketStage: 'MAIN' | 'PLATE' | string;
   roundNumber: number;
   roundName: string;
   matchOrder: number;
@@ -34,12 +35,30 @@ export interface DrawMatchDto {
   participants: ParticipantSlotDto[];
 }
 
+export interface GroupMemberDto {
+  registrationId: string;
+  displayName: string;
+  positionOrder: number;
+}
+
 export interface GroupDto {
   id: string;
   groupCode: string;
   name: string;
   advancingTop: number;
   members: string[];
+  memberItems?: GroupMemberDto[];
+}
+
+export interface DrawRevisionDto {
+  id: string;
+  revisionNumber: number;
+  action: string;
+  wasPublished: boolean;
+  reason: string | null;
+  summary: string | null;
+  actorUserId: string | null;
+  createdAt: string;
 }
 
 export interface DrawViewDto {
@@ -108,12 +127,25 @@ export class DrawsApiService {
     categoryId: string,
     format: string,
     randomSeed?: number,
+    separationMode?: string,
+    separationFieldKey?: string,
   ) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<DrawViewDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/generate`,
-          { format, randomSeed },
+          { format, randomSeed, separationMode, separationFieldKey },
+        ),
+      ),
+    );
+  }
+
+  generatePlateBracket(orgId: string, tournamentId: string, categoryId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/generate-plate`,
+          {},
         ),
       ),
     );
@@ -127,14 +159,133 @@ export class DrawsApiService {
     slotA: number,
     matchBId: string,
     slotB: number,
+    confirmPublishedModification = false,
+    reason?: string,
   ) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<DrawViewDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/swap`,
-          { matchAId, slotA, matchBId, slotB },
+          { matchAId, slotA, matchBId, slotB, confirmPublishedModification, reason },
         ),
       ),
+    );
+  }
+
+  createManualDraw(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    payload: {
+      format: string;
+      groupCount?: number;
+      orderedRegistrationIds?: string[];
+      startBlank?: boolean;
+      slotCount?: number;
+      reason?: string;
+    },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/manual`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  unlockDraw(orgId: string, tournamentId: string, categoryId: string, reason: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/unlock`,
+          { reason },
+        ),
+      ),
+    );
+  }
+
+  assignBye(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    matchId: string,
+    slotNumber: number,
+    confirmPublishedModification = false,
+    reason?: string,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/assign-bye`,
+          { matchId, slotNumber, confirmPublishedModification, reason },
+        ),
+      ),
+    );
+  }
+
+  addParticipantToSlot(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    matchId: string,
+    slotNumber: number,
+    registrationId: string,
+    confirmPublishedModification = false,
+    reason?: string,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/participants/add`,
+          { matchId, slotNumber, registrationId, confirmPublishedModification, reason },
+        ),
+      ),
+    );
+  }
+
+  removeParticipantFromSlot(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    matchId: string,
+    slotNumber: number,
+    confirmPublishedModification = false,
+    reason?: string,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/participants/remove`,
+          { matchId, slotNumber, confirmPublishedModification, reason },
+        ),
+      ),
+    );
+  }
+
+  reassignGroupMember(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    registrationId: string,
+    targetGroupId: string,
+    confirmPublishedModification = false,
+    reason?: string,
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<DrawViewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/groups/reassign`,
+          { registrationId, targetGroupId, confirmPublishedModification, reason },
+        ),
+      ),
+    );
+  }
+
+  listRevisions(orgId: string, tournamentId: string, categoryId: string) {
+    return this.http.get<DrawRevisionDto[]>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/revisions`,
     );
   }
 

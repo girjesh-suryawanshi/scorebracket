@@ -117,6 +117,10 @@ public class TournamentService {
             String tagsJson,
             String customFieldsJson,
             String duplicateRule,
+            String defaultDrawFormat,
+            String defaultSeparationMode,
+            String registrationFormTemplate,
+            String wizardPreferencesJson,
             String venueName,
             String city,
             String country,
@@ -148,6 +152,10 @@ public class TournamentService {
             String tagsJson,
             String customFieldsJson,
             String duplicateRule,
+            String defaultDrawFormat,
+            String defaultSeparationMode,
+            String registrationFormTemplate,
+            String wizardPreferencesJson,
             String venueName,
             String city,
             String country,
@@ -172,6 +180,10 @@ public class TournamentService {
             String tagsJson,
             String customFieldsJson,
             String duplicateRule,
+            String defaultDrawFormat,
+            String defaultSeparationMode,
+            String registrationFormTemplate,
+            String wizardPreferencesJson,
             String venueName,
             String city,
             String country,
@@ -247,7 +259,7 @@ public class TournamentService {
                 req.maxPlayers(),
                 req.allowWaitlist() == null || req.allowWaitlist(),
                 req.publicTournament() == null || req.publicTournament(),
-                req.currentWizardStep() != null && req.currentWizardStep() >= 1 && req.currentWizardStep() <= 7
+                req.currentWizardStep() != null && req.currentWizardStep() >= 1 && req.currentWizardStep() <= 8
                         ? req.currentWizardStep()
                         : 1,
                 actorUserId,
@@ -256,6 +268,18 @@ public class TournamentService {
         rawEntity.setCustomFieldsJson(req.customFieldsJson());
         if (req.duplicateRule() != null && !req.duplicateRule().isBlank()) {
             rawEntity.setDuplicateRule(req.duplicateRule().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.defaultDrawFormat() != null && !req.defaultDrawFormat().isBlank()) {
+            rawEntity.setDefaultDrawFormat(req.defaultDrawFormat().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.defaultSeparationMode() != null && !req.defaultSeparationMode().isBlank()) {
+            rawEntity.setDefaultSeparationMode(req.defaultSeparationMode().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.registrationFormTemplate() != null) {
+            rawEntity.setRegistrationFormTemplate(req.registrationFormTemplate());
+        }
+        if (req.wizardPreferencesJson() != null) {
+            rawEntity.setWizardPreferencesJson(req.wizardPreferencesJson());
         }
         TournamentEntity entity = tournamentRepo.save(rawEntity);
 
@@ -292,6 +316,18 @@ public class TournamentService {
         if (req.duplicateRule() != null && !req.duplicateRule().isBlank()) {
             entity.setDuplicateRule(req.duplicateRule().trim().toUpperCase(Locale.ROOT));
         }
+        if (req.defaultDrawFormat() != null && !req.defaultDrawFormat().isBlank()) {
+            entity.setDefaultDrawFormat(req.defaultDrawFormat().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.defaultSeparationMode() != null && !req.defaultSeparationMode().isBlank()) {
+            entity.setDefaultSeparationMode(req.defaultSeparationMode().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.registrationFormTemplate() != null) {
+            entity.setRegistrationFormTemplate(req.registrationFormTemplate());
+        }
+        if (req.wizardPreferencesJson() != null) {
+            entity.setWizardPreferencesJson(req.wizardPreferencesJson());
+        }
         if (req.venueName() != null) entity.setVenueName(req.venueName());
         if (req.city() != null) entity.setCity(req.city());
         if (req.country() != null && !req.country().isBlank()) entity.setCountry(req.country().trim());
@@ -307,7 +343,7 @@ public class TournamentService {
         if (req.allowWaitlist() != null) entity.setAllowWaitlist(req.allowWaitlist());
         if (req.publicTournament() != null) entity.setPublicTournament(req.publicTournament());
         if (req.ruleSetId() != null) entity.setRuleSetId(req.ruleSetId());
-        if (req.currentWizardStep() != null && req.currentWizardStep() >= 1 && req.currentWizardStep() <= 7) {
+        if (req.currentWizardStep() != null && req.currentWizardStep() >= 1 && req.currentWizardStep() <= 8) {
             entity.setCurrentWizardStep(req.currentWizardStep());
         }
         entity.setUpdatedAt(Instant.now());
@@ -394,6 +430,10 @@ public class TournamentService {
 
         copy.setCustomFieldsJson(src.getCustomFieldsJson());
         copy.setDuplicateRule(src.getDuplicateRule());
+        copy.setDefaultDrawFormat(src.getDefaultDrawFormat());
+        copy.setDefaultSeparationMode(src.getDefaultSeparationMode());
+        copy.setRegistrationFormTemplate(src.getRegistrationFormTemplate());
+        copy.setWizardPreferencesJson(src.getWizardPreferencesJson());
         tournamentRepo.save(copy);
 
         categoryService.duplicateCategoriesForTournament(src.getId(), copy.getId());
@@ -522,7 +562,9 @@ public class TournamentService {
         return new TournamentDetailDto(
                 e.getId(), e.getOrganizationId(), e.getSportId(), e.getRuleSetId(),
                 e.getName(), e.getSlug(), e.getDescription(), e.getLevel(), e.getTournamentType(),
-                e.getTagsJson(), e.getCustomFieldsJson(), e.getDuplicateRule(), e.getVenueName(), e.getCity(), e.getCountry(), e.getTimezone(),
+                e.getTagsJson(), e.getCustomFieldsJson(), e.getDuplicateRule(),
+                e.getDefaultDrawFormat(), e.getDefaultSeparationMode(), e.getRegistrationFormTemplate(), e.getWizardPreferencesJson(),
+                e.getVenueName(), e.getCity(), e.getCountry(), e.getTimezone(),
                 e.getStartDate(), e.getEndDate(), e.getRegistrationOpensAt(), e.getRegistrationClosesAt(),
                 e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.getBannerAssetId(),
                 e.getLogoAssetId(), e.getCurrentWizardStep(), e.getStatus(), e.getPublishedAt(),

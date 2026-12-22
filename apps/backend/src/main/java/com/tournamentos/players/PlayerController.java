@@ -83,6 +83,17 @@ public class PlayerController {
         return playerService.update(orgId, playerId, principal.userId(), request, verificationStatus);
     }
 
+    @GetMapping("/{playerId}/stats")
+    @Operation(summary = "Get player ELO rating history and head-to-head match records")
+    public PlayerService.PlayerStatsDto getPlayerStats(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return playerService.getPlayerStatsAndHeadToHead(orgId, playerId);
+    }
+
     @PostMapping("/{playerId}/consent")
     @Operation(summary = "Record minor guardian consent")
     public PlayerService.PlayerDto recordConsent(

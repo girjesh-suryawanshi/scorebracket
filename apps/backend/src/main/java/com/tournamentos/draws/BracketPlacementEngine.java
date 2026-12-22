@@ -5,8 +5,12 @@ import com.tournamentos.seeding.SeedingService;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
+import java.util.UUID;
 
 /**
  * Pure deterministic placement algorithms for Badminton draws:
@@ -53,6 +57,15 @@ final class BracketPlacementEngine {
     }
 
     static List<BracketSlot> buildKnockoutSlots(List<SeedingService.SeedingEntryDto> entrants, long randomSeed) {
+        return buildKnockoutSlots(entrants, randomSeed, Map.of(), "NONE");
+    }
+
+    static List<BracketSlot> buildKnockoutSlots(
+            List<SeedingService.SeedingEntryDto> entrants,
+            long randomSeed,
+            Map<UUID, String> affiliations,
+            String separationMode
+    ) {
         int n = entrants.size();
         int bracketSize = nextPowerOfTwo(n);
 
@@ -79,7 +92,65 @@ final class BracketPlacementEngine {
                 slots.add(new BracketSlot(null, true));
             }
         }
+        if (affiliations != null && !affiliations.isEmpty()
+                && separationMode != null && !"NONE".equalsIgnoreCase(separationMode)) {
+            applyAffiliationSeparation(slots, affiliations);
+        }
         return slots;
+    }
+
+    private static void applyAffiliationSeparation(List<BracketSlot> slots, Map<UUID, String> affiliations) {
+        int len = slots.size();
+        for (int pass = 0; pass < 3; pass++) {
+            for (int pairStart = 0; pairStart < len; pairStart += 2) {
+                BracketSlot a = slots.get(pairStart);
+                BracketSlot b = slots.get(pairStart + 1);
+                String affA = affiliationOf(a, affiliations);
+                String affB = affiliationOf(b, affiliations);
+                if (affA == null || !Objects.equals(affA, affB)) {
+                    continue;
+                }
+                int swapSourceIdx = isUnseededEntrant(b) ? pairStart + 1 : (isUnseededEntrant(a) ? pairStart : -1);
+                if (swapSourceIdx < 0) {
+                    continue;
+                }
+                int partnerIdx = (swapSourceIdx == pairStart) ? pairStart + 1 : pairStart;
+                String conflictAff = affiliationOf(slots.get(partnerIdx), affiliations);
+
+                int bestTarget = -1;
+                int halfBoundary = len / 2;
+                boolean sourceInFirstHalf = swapSourceIdx < halfBoundary;
+                for (int j = 0; j < len; j++) {
+                    if (j == pairStart || j == pairStart + 1) continue;
+                    BracketSlot cand = slots.get(j);
+                    if (!isUnseededEntrant(cand)) continue;
+                    String candAff = affiliationOf(cand, affiliations);
+                    if (Objects.equals(candAff, conflictAff)) continue;
+                    int candOpponentIdx = (j % 2 == 0) ? j + 1 : j - 1;
+                    String oppAff = affiliationOf(slots.get(candOpponentIdx), affiliations);
+                    if (Objects.equals(affA, oppAff)) continue;
+
+                    bestTarget = j;
+                    if ((j < halfBoundary) != sourceInFirstHalf) {
+                        break; // prefer opposite half swap
+                    }
+                }
+                if (bestTarget >= 0) {
+                    BracketSlot tmp = slots.get(swapSourceIdx);
+                    slots.set(swapSourceIdx, slots.get(bestTarget));
+                    slots.set(bestTarget, tmp);
+                }
+            }
+        }
+    }
+
+    private static boolean isUnseededEntrant(BracketSlot slot) {
+        return !slot.bye() && slot.entrant() != null && slot.entrant().seedNumber() == null;
+    }
+
+    private static String affiliationOf(BracketSlot slot, Map<UUID, String> affiliations) {
+        if (slot.bye() || slot.entrant() == null) return null;
+        return affiliations.get(slot.entrant().registrationId());
     }
 
     static List<List<Pair<SeedingService.SeedingEntryDto>>> buildRoundRobinRounds(
@@ -130,6 +201,16 @@ final class BracketPlacementEngine {
             int groupCount,
             long randomSeed
     ) {
+        return partitionSnakeGroups(entrants, groupCount, randomSeed, Map.of(), "NONE");
+    }
+
+    static List<List<SeedingService.SeedingEntryDto>> partitionSnakeGroups(
+            List<SeedingService.SeedingEntryDto> entrants,
+            int groupCount,
+            long randomSeed,
+            Map<UUID, String> affiliations,
+            String separationMode
+    ) {
         List<SeedingService.SeedingEntryDto> ordered = new ArrayList<>(entrants);
         ordered.sort((a, b) -> {
             if (a.seedNumber() != null && b.seedNumber() != null) return Integer.compare(a.seedNumber(), b.seedNumber());
@@ -142,7 +223,35 @@ final class BracketPlacementEngine {
             unseededIdx++;
         }
         if (unseededIdx < ordered.size()) {
-            Collections.shuffle(ordered.subList(unseededIdx, ordered.size()), new Random(randomSeed));
+            List<SeedingService.SeedingEntryDto> unseeded = ordered.subList(unseededIdx, ordered.size());
+            Collections.shuffle(unseeded, new Random(randomSeed));
+            if (affiliations != null && !affiliations.isEmpty()
+                    && separationMode != null && !"NONE".equalsIgnoreCase(separationMode)) {
+                Map<String, List<SeedingService.SeedingEntryDto>> buckets = new HashMap<>();
+                for (SeedingService.SeedingEntryDto e : unseeded) {
+                    String aff = affiliations.getOrDefault(e.registrationId(), "_none_" + e.registrationId());
+                    buckets.computeIfAbsent(aff, k -> new ArrayList<>()).add(e);
+                }
+                List<SeedingService.SeedingEntryDto> interleaved = new ArrayList<>(unseeded.size());
+                var bucketIter = buckets.values().stream()
+                        .sorted((x, y) -> Integer.compare(y.size(), x.size()))
+                        .toList();
+                boolean added = true;
+                int depth = 0;
+                while (added) {
+                    added = false;
+                    for (List<SeedingService.SeedingEntryDto> b : bucketIter) {
+                        if (depth < b.size()) {
+                            interleaved.add(b.get(depth));
+                            added = true;
+                        }
+                    }
+                    depth++;
+                }
+                for (int k = 0; k < interleaved.size(); k++) {
+                    unseeded.set(k, interleaved.get(k));
+                }
+            }
         }
 
         List<List<SeedingService.SeedingEntryDto>> groups = new ArrayList<>(groupCount);

@@ -81,7 +81,9 @@ public class RegistrationService {
             Long waitlistPosition,
             Instant reservationExpiresAt,
             Instant createdAt,
-            List<DynamicRegistrationFormService.SubmittedCustomValueDto> customValues
+            List<DynamicRegistrationFormService.SubmittedCustomValueDto> customValues,
+            boolean partnerWanted,
+            String partnerNotes
     ) {}
 
     public record CreateRegistrationRequest(
@@ -90,16 +92,41 @@ public class RegistrationService {
             UUID partnerPlayerId,
             Boolean autoConfirmPartner,
             String couponCode,
-            List<DynamicRegistrationFormService.CustomValueInput> customValues
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            Boolean partnerWanted,
+            String partnerNotes
     ) {
         public CreateRegistrationRequest(UUID categoryId, UUID playerId, UUID partnerPlayerId, Boolean autoConfirmPartner) {
-            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, null, null);
+            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, null, null, null, null);
         }
 
         public CreateRegistrationRequest(UUID categoryId, UUID playerId, UUID partnerPlayerId, Boolean autoConfirmPartner, String couponCode) {
-            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, couponCode, null);
+            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, couponCode, null, null, null);
+        }
+
+        public CreateRegistrationRequest(
+                UUID categoryId,
+                UUID playerId,
+                UUID partnerPlayerId,
+                Boolean autoConfirmPartner,
+                String couponCode,
+                List<DynamicRegistrationFormService.CustomValueInput> customValues
+        ) {
+            this(categoryId, playerId, partnerPlayerId, autoConfirmPartner, couponCode, customValues, null, null);
         }
     }
+
+    public record WithdrawalRequestDto(
+            UUID id,
+            UUID registrationId,
+            String registrationCode,
+            String participantName,
+            String categoryName,
+            String reason,
+            String status,
+            Instant requestedAt,
+            Instant reviewedAt
+    ) {}
 
     @Transactional(readOnly = true)
     public List<RegistrationDto> listForTournament(UUID orgId, UUID tournamentId, String statusFilter, UUID categoryId) {
@@ -172,21 +199,27 @@ public class RegistrationService {
         enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.playerId(), duplicateRule, "Player");
 
         UUID teamId = null;
+        boolean seekingPartner = false;
         if ("DOUBLES".equals(matchFormat)) {
             if (req.partnerPlayerId() == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Doubles category requires partnerPlayerId.");
+                if (Boolean.TRUE.equals(req.partnerWanted())) {
+                    seekingPartner = true;
+                } else {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Doubles category requires partnerPlayerId or partnerWanted=true.");
+                }
+            } else {
+                playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline);
+                var p2Dto = playerService.getPlayer(orgId, req.partnerPlayerId());
+                dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson);
+                enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), duplicateRule, "Partner player");
+                var team = teamService.createDoublesPair(
+                        orgId, tournamentId, req.categoryId(),
+                        req.playerId(), req.partnerPlayerId(),
+                        req.autoConfirmPartner() == null || req.autoConfirmPartner(),
+                        actorUserId
+                );
+                teamId = team.id();
             }
-            playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline);
-            var p2Dto = playerService.getPlayer(orgId, req.partnerPlayerId());
-            dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson);
-            enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), duplicateRule, "Partner player");
-            var team = teamService.createDoublesPair(
-                    orgId, tournamentId, req.categoryId(),
-                    req.playerId(), req.partnerPlayerId(),
-                    req.autoConfirmPartner() == null || req.autoConfirmPartner(),
-                    actorUserId
-            );
-            teamId = team.id();
         } else if (req.partnerPlayerId() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Singles category does not accept partnerPlayerId.");
         }
@@ -231,7 +264,7 @@ public class RegistrationService {
         }
 
         String regCode = "REG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
-        RegistrationEntity saved = regRepo.saveAndFlush(new RegistrationEntity(
+        RegistrationEntity entity = new RegistrationEntity(
                 registrationId,
                 orgId,
                 tournamentId,
@@ -243,7 +276,12 @@ public class RegistrationService {
                 paymentStatus,
                 reservationExpires,
                 now
-        ));
+        );
+        if (seekingPartner) {
+            String notes = req.partnerNotes() != null ? req.partnerNotes().trim() : null;
+            entity.setPartnerWanted(true, notes != null && notes.length() > 200 ? notes.substring(0, 200) : notes);
+        }
+        RegistrationEntity saved = regRepo.saveAndFlush(entity);
 
         participantRepo.saveAndFlush(new RegistrationParticipantEntity(
                 UUID.randomUUID(), saved.getId(), req.categoryId(), req.playerId(), now
@@ -342,6 +380,144 @@ public class RegistrationService {
             auditService.record(orgId, actorUserId, "PLAYER_CHECKED_IN", "REGISTRATION", registrationId.toString(), null);
         }
         return toDto(reg);
+    }
+
+    @Transactional(readOnly = true)
+    public RegistrationDto lookupByCode(UUID orgId, UUID tournamentId, String registrationCode) {
+        if (registrationCode == null || registrationCode.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "registrationCode is required.");
+        }
+        String norm = registrationCode.trim().toUpperCase(Locale.ROOT);
+        RegistrationEntity reg = regRepo.findByTournamentIdOrderByCreatedAtDesc(tournamentId).stream()
+                .filter(r -> orgId.equals(r.getOrganizationId()) && norm.equalsIgnoreCase(r.getRegistrationCode()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration code not found: " + norm));
+        return toDto(reg);
+    }
+
+    @Transactional
+    public RegistrationDto checkInByCode(UUID orgId, UUID tournamentId, String registrationCode, UUID actorUserId, String notes) {
+        RegistrationDto found = lookupByCode(orgId, tournamentId, registrationCode);
+        return checkIn(orgId, tournamentId, found.id(), actorUserId, notes);
+    }
+
+    @Transactional
+    public RegistrationDto pairOpenPartners(UUID orgId, UUID tournamentId, UUID regAId, UUID regBId, UUID actorUserId) {
+        if (regAId.equals(regBId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot pair a registration with itself.");
+        }
+        RegistrationEntity regA = findOwned(orgId, tournamentId, regAId);
+        RegistrationEntity regB = findOwned(orgId, tournamentId, regBId);
+        if (!regA.getCategoryId().equals(regB.getCategoryId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Both registrations must belong to the same category.");
+        }
+        if (!regA.isPartnerWanted() || !regB.isPartnerWanted()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Both registrations must be in SEEKING_PARTNER mode.");
+        }
+        var partsA = participantRepo.findByRegistrationId(regA.getId());
+        var partsB = participantRepo.findByRegistrationId(regB.getId());
+        if (partsA.isEmpty() || partsB.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Participant record missing for partner pairing.");
+        }
+        UUID playerA = partsA.get(0).getPlayerId();
+        UUID playerB = partsB.get(0).getPlayerId();
+        Instant now = Instant.now();
+
+        var team = teamService.createDoublesPair(orgId, tournamentId, regA.getCategoryId(), playerA, playerB, true, actorUserId);
+        regA.assignDoublesTeam(team.id(), now);
+        regRepo.saveAndFlush(regA);
+
+        deactivateParticipants(regB.getId());
+        regB.setPartnerWanted(false, "Paired into " + regA.getRegistrationCode());
+        regB.withdraw(now);
+        regRepo.saveAndFlush(regB);
+
+        participantRepo.saveAndFlush(new RegistrationParticipantEntity(
+                UUID.randomUUID(), regA.getId(), regA.getCategoryId(), playerB, now
+        ));
+        eligibilityRepo.save(new EligibilityRecordEntity(
+                UUID.randomUUID(), regA.getId(), playerB, false, false,
+                "APPROVED".equals(regA.getStatus()) ? "APPROVED" : "PENDING"
+        ));
+        auditService.record(orgId, actorUserId, "DOUBLES_PARTNERS_PAIRED", "REGISTRATION", regA.getId().toString(),
+                "{\"mergedFrom\":\"" + regB.getRegistrationCode() + "\"}");
+        return toDto(regA);
+    }
+
+    @Transactional
+    public WithdrawalRequestDto submitWithdrawalRequest(UUID orgId, UUID tournamentId, UUID registrationId, String reason) {
+        RegistrationEntity reg = findOwned(orgId, tournamentId, registrationId);
+        if ("WITHDRAWN".equals(reg.getStatus()) || "REJECTED".equals(reg.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Registration is already " + reg.getStatus() + ".");
+        }
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO registration_withdrawal_requests (id, organization_id, tournament_id, registration_id, reason, status, requested_at)
+                VALUES (?, ?, ?, ?, ?, 'PENDING', NOW())
+                """,
+                id, orgId, tournamentId, registrationId, reason != null ? reason.trim() : null
+        );
+        return listWithdrawalRequests(orgId, tournamentId).stream()
+                .filter(w -> w.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WithdrawalRequestDto> listWithdrawalRequests(UUID orgId, UUID tournamentId) {
+        return jdbcTemplate.query(
+                """
+                SELECT w.id, w.registration_id, r.registration_code, c.name AS cat_name,
+                       COALESCE(tm.display_name, MIN(p.full_name)) AS participant_name,
+                       w.reason, w.status, w.requested_at, w.reviewed_at
+                FROM registration_withdrawal_requests w
+                JOIN registrations r ON r.id = w.registration_id
+                JOIN tournament_categories c ON c.id = r.category_id
+                LEFT JOIN teams tm ON tm.id = r.team_id
+                LEFT JOIN registration_participants rp ON rp.registration_id = r.id
+                LEFT JOIN players p ON p.id = rp.player_id
+                WHERE w.organization_id = ? AND w.tournament_id = ?
+                GROUP BY w.id, w.registration_id, r.registration_code, c.name, tm.display_name, w.reason, w.status, w.requested_at, w.reviewed_at
+                ORDER BY w.requested_at DESC
+                """,
+                (rs, idx) -> new WithdrawalRequestDto(
+                        UUID.fromString(rs.getString("id")),
+                        UUID.fromString(rs.getString("registration_id")),
+                        rs.getString("registration_code"),
+                        rs.getString("participant_name"),
+                        rs.getString("cat_name"),
+                        rs.getString("reason"),
+                        rs.getString("status"),
+                        rs.getTimestamp("requested_at").toInstant(),
+                        rs.getTimestamp("reviewed_at") != null ? rs.getTimestamp("reviewed_at").toInstant() : null
+                ),
+                orgId, tournamentId
+        );
+    }
+
+    @Transactional
+    public WithdrawalRequestDto reviewWithdrawalRequest(UUID orgId, UUID tournamentId, UUID requestId, boolean approve, UUID actorUserId) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT registration_id, status FROM registration_withdrawal_requests WHERE id = ? AND organization_id = ? AND tournament_id = ?",
+                requestId, orgId, tournamentId
+        );
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Withdrawal request not found.");
+        }
+        UUID regId = (UUID) rows.get(0).get("registration_id");
+        String nextStatus = approve ? "APPROVED" : "DISMISSED";
+        jdbcTemplate.update(
+                "UPDATE registration_withdrawal_requests SET status = ?, reviewed_at = NOW() WHERE id = ?",
+                nextStatus, requestId
+        );
+        if (approve) {
+            withdraw(orgId, tournamentId, regId, actorUserId);
+        }
+        return listWithdrawalRequests(orgId, tournamentId).stream()
+                .filter(w -> w.id().equals(requestId))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Transactional
@@ -490,6 +666,9 @@ public class RegistrationService {
             partnershipStatus = team.partnershipStatus();
         } else {
             displayName = primaryPlayer == null ? r.getRegistrationCode() : primaryPlayer.fullName();
+            if ("DOUBLES".equals(r.getEntryType()) && r.isPartnerWanted()) {
+                partnershipStatus = "SEEKING_PARTNER";
+            }
         }
         Long waitlistPos = waitlistRepo.findByRegistrationId(r.getId())
                 .map(WaitlistEntryEntity::getPositionSeq)
@@ -514,7 +693,9 @@ public class RegistrationService {
                 waitlistPos,
                 r.getReservationExpiresAt(),
                 r.getCreatedAt(),
-                customValues
+                customValues,
+                r.isPartnerWanted(),
+                r.getPartnerNotes()
         );
     }
 

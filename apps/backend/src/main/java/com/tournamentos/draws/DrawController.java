@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -54,8 +55,20 @@ public class DrawController {
         return drawService.generateDraw(orgId, tournamentId, categoryId, principal.userId(), request);
     }
 
+    @PostMapping("/generate-plate")
+    @Operation(summary = "Generate Plate / Consolation bracket from Round-1 losers of main knockout draw")
+    public DrawService.DrawViewDto generatePlateBracket(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.generatePlateBracket(orgId, tournamentId, categoryId, principal.userId());
+    }
+
     @PostMapping("/swap")
-    @Operation(summary = "Swap two draw slots prior to publication")
+    @Operation(summary = "Swap or move two draw slots (supports controlled published modification with confirmation)")
     public DrawService.DrawViewDto swapSlots(
             @PathVariable UUID orgId,
             @PathVariable UUID tournamentId,
@@ -65,6 +78,96 @@ public class DrawController {
     ) {
         requirePermission(principal, orgId, "draw.manage");
         return drawService.swapSlots(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/manual")
+    @Operation(summary = "Create an editable manual draw preserving custom participant order or blank slots")
+    public DrawService.DrawViewDto createManualDraw(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody(required = false) DrawService.ManualDrawRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.createManualDraw(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/unlock")
+    @Operation(summary = "Unlock a published draw back to draft for audited adjustments")
+    public DrawService.DrawViewDto unlockDraw(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody DrawService.UnlockDrawRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.unlockDraw(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/assign-bye")
+    @Operation(summary = "Manually assign a BYE to a Round-1 knockout slot")
+    public DrawService.DrawViewDto assignBye(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody DrawService.AssignByeRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.assignBye(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/participants/add")
+    @Operation(summary = "Place an approved unplaced participant into a draw slot")
+    public DrawService.DrawViewDto addParticipantToSlot(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody DrawService.ParticipantSlotEditRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.addParticipantToSlot(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/participants/remove")
+    @Operation(summary = "Remove a participant from a draw slot and convert slot to BYE")
+    public DrawService.DrawViewDto removeParticipantFromSlot(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody DrawService.ParticipantSlotEditRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.removeParticipantFromSlot(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @PostMapping("/groups/reassign")
+    @Operation(summary = "Move a participant to another competition group and rebuild group round-robin fixtures")
+    public DrawService.DrawViewDto reassignGroupMember(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody DrawService.ReassignGroupRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "draw.manage");
+        return drawService.reassignGroupMember(orgId, tournamentId, categoryId, principal.userId(), request);
+    }
+
+    @GetMapping("/revisions")
+    @Operation(summary = "Get draw modification audit revision history")
+    public List<DrawService.DrawRevisionDto> listRevisions(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return drawService.listRevisions(orgId, tournamentId, categoryId);
     }
 
     @PostMapping("/publish")

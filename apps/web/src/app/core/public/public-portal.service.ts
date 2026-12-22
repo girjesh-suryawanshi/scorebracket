@@ -78,8 +78,21 @@ export interface PublicLiveMatchDto {
   currentGame: number;
   side1Points: number;
   side2Points: number;
+  servingSide?: number;
+  shuttlesUsed?: number;
   scoreSummary: string | null;
   status: string;
+}
+
+export interface PublicRankingDto {
+  playerId: string;
+  playerName: string;
+  clubName: string | null;
+  city: string | null;
+  organizationName: string;
+  eloRating: number;
+  matchesPlayed: number;
+  matchesWon: number;
 }
 
 export interface PublicStandingDto {
@@ -109,6 +122,8 @@ export interface PublicRegistrationRequestPayload {
   partnerDateOfBirth?: string | null;
   couponCode?: string;
   customValues?: CustomValueInput[];
+  partnerWanted?: boolean;
+  partnerNotes?: string;
 }
 
 export interface PublicRegistrationResponse {
@@ -160,6 +175,38 @@ export class PublicPortalApiService {
 
   getTournament(slug: string) {
     return this.http.get<PublicTournamentDetailDto>(`/api/v1/public/tournaments/${slug}`);
+  }
+
+  listTournaments(filters?: { q?: string; city?: string; level?: string; freeOnly?: boolean }) {
+    const params: Record<string, string> = {};
+    if (filters?.q) params['q'] = filters.q;
+    if (filters?.city) params['city'] = filters.city;
+    if (filters?.level) params['level'] = filters.level;
+    if (filters?.freeOnly) params['freeOnly'] = 'true';
+    return this.http.get<PublicTournamentSummaryDto[]>('/api/v1/public/tournaments', { params });
+  }
+
+  getRankings(q = '', city = '') {
+    const params: Record<string, string> = {};
+    if (q) params['q'] = q;
+    if (city) params['city'] = city;
+    return this.http.get<PublicRankingDto[]>('/api/v1/public/rankings', { params });
+  }
+
+  requestPublicWithdrawal(registrationCode: string, email: string, reason?: string) {
+    return this.http.post<{ id: string; status: string }>('/api/v1/public/player/withdraw', {
+      registrationCode,
+      email,
+      reason,
+    });
+  }
+
+  getPlayerPassQrUrl(registrationCode: string, email: string) {
+    return `/api/v1/public/player/pass-qr.png?registrationCode=${encodeURIComponent(registrationCode)}&email=${encodeURIComponent(email)}`;
+  }
+
+  getTokenizedPassQrUrl(token: string, registrationCode: string) {
+    return `/api/v1/public/links/registration/${token}/pass-qr.png?code=${encodeURIComponent(registrationCode)}`;
   }
 
   getDraws(slug: string) {

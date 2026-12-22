@@ -71,6 +71,9 @@ class ScoringSessionEntity {
     @Column(name = "winner_slot")
     private Integer winnerSlot;
 
+    @Column(name = "shuttles_used", nullable = false)
+    private int shuttlesUsed = 0;
+
     @Column(name = "started_at", nullable = false, updatable = false)
     private Instant startedAt = Instant.now();
 
@@ -117,6 +120,8 @@ class ScoringSessionEntity {
     public void setStatus(String status) { this.status = status; }
     public Integer getWinnerSlot() { return winnerSlot; }
     public void setWinnerSlot(Integer winnerSlot) { this.winnerSlot = winnerSlot; }
+    public int getShuttlesUsed() { return shuttlesUsed; }
+    public void setShuttlesUsed(int shuttlesUsed) { this.shuttlesUsed = Math.max(0, shuttlesUsed); }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
     public Instant getUpdatedAt() { return updatedAt; }

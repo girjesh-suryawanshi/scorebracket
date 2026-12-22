@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { PlayerDto, PlayerRegistrationService } from '../../core/players/player-registration.service';
+import { PlayerDto, PlayerRegistrationService, PlayerStatsDto } from '../../core/players/player-registration.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
@@ -104,6 +104,74 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               </form>
             </section>
           </div>
+
+          @if (stats(); as st) {
+            <div class="grid gap-6 lg:grid-cols-12 items-start">
+              <section class="lg:col-span-5 tos-card p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-base font-bold text-[#0F172A]">ELO &amp; Career Performance</h2>
+                  <span class="rounded-full bg-[#EFF6FF] text-[#0755FF] px-3 py-1 text-xs font-mono font-bold">
+                    ELO {{ st.eloRating }}
+                  </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
+                    <p class="text-[11px] text-[#64748B]">Played</p>
+                    <p class="text-lg font-black text-[#0F172A]">{{ st.matchesPlayed }}</p>
+                  </div>
+                  <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
+                    <p class="text-[11px] text-[#64748B]">Won</p>
+                    <p class="text-lg font-black text-emerald-600">{{ st.matchesWon }}</p>
+                  </div>
+                  <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
+                    <p class="text-[11px] text-[#64748B]">Win %</p>
+                    <p class="text-lg font-black text-[#0755FF]">
+                      {{ st.matchesPlayed > 0 ? Math.round((st.matchesWon / st.matchesPlayed) * 100) : 0 }}%
+                    </p>
+                  </div>
+                </div>
+                @if (st.ratingHistory.length > 0) {
+                  <div class="space-y-1.5 text-xs">
+                    <p class="font-bold text-[#334155]">Recent Rating Changes</p>
+                    @for (h of st.ratingHistory.slice(0, 6); track h.matchId) {
+                      <div class="flex items-center justify-between py-1 border-b border-[#F1F5F9]">
+                        <span class="font-mono text-[#475569]">{{ h.matchCode }}</span>
+                        <span class="font-mono font-bold" [class]="h.delta >= 0 ? 'text-emerald-600' : 'text-red-600'">
+                          {{ h.oldElo }} → {{ h.newElo }} ({{ h.delta >= 0 ? '+' + h.delta : h.delta }})
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+
+              <section class="lg:col-span-7 tos-card p-6 space-y-3">
+                <h2 class="text-base font-bold text-[#0F172A]">Head-to-Head History ({{ st.headToHead.length }} Opponents)</h2>
+                @if (st.headToHead.length === 0) {
+                  <p class="text-xs text-[#64748B]">No completed head-to-head matches recorded yet.</p>
+                } @else {
+                  <table class="w-full text-xs text-left">
+                    <thead class="uppercase text-[#64748B] border-b border-[#E2E8F0]">
+                      <tr>
+                        <th class="py-2 pr-2">Opponent</th>
+                        <th class="py-2 px-2">Record (W–L)</th>
+                        <th class="py-2 pl-2 text-right">Last Score</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#F1F5F9]">
+                      @for (op of st.headToHead; track op.opponentPlayerId) {
+                        <tr>
+                          <td class="py-2 pr-2 font-semibold text-[#0F172A]">{{ op.opponentName }}</td>
+                          <td class="py-2 px-2 font-mono font-bold text-[#0755FF]">{{ op.wins }} – {{ op.losses }}</td>
+                          <td class="py-2 pl-2 text-right font-mono text-[#475569]">{{ op.lastScore || '—' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              </section>
+            </div>
+          }
         </div>
       }
     </app-admin-layout>
@@ -117,6 +185,8 @@ export class PlayerProfilePage implements OnInit {
   private readonly toast = inject(TosToastService);
 
   protected readonly player = signal<PlayerDto | null>(null);
+  protected readonly stats = signal<PlayerStatsDto | null>(null);
+  protected readonly Math = Math;
 
   protected readonly profileForm = this.fb.nonNullable.group({
     fullName: ['', Validators.required],
@@ -138,6 +208,7 @@ export class PlayerProfilePage implements OnInit {
     const playerId = this.route.snapshot.paramMap.get('playerId');
     if (orgId && playerId) {
       this.api.getPlayer(orgId, playerId).subscribe((p) => this.applyPlayer(p));
+      this.api.getPlayerStats(orgId, playerId).subscribe({ next: (s) => this.stats.set(s), error: () => {} });
     }
   }
 

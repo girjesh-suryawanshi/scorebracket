@@ -15,6 +15,8 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
           </a>
 
           <nav aria-label="Marketing navigation" class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-200">
+            <a routerLink="/tournaments" class="hover:text-white transition-colors text-[#00DCE5] font-semibold">Tournaments</a>
+            <a routerLink="/rankings" class="hover:text-white transition-colors">Rankings</a>
             <a routerLink="/features" class="hover:text-white transition-colors">Features</a>
             <a routerLink="/solutions/clubs" class="hover:text-white transition-colors">Solutions</a>
             <a routerLink="/pricing" class="hover:text-white transition-colors">Pricing</a>
@@ -47,6 +49,8 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
 
         @if (mobileOpen()) {
           <div class="md:hidden bg-[#06182F] border-b border-white/10 px-4 py-4 space-y-3 text-sm">
+            <a routerLink="/tournaments" class="block py-1 text-[#00DCE5] font-semibold" (click)="mobileOpen.set(false)">Tournaments</a>
+            <a routerLink="/rankings" class="block py-1 text-slate-200" (click)="mobileOpen.set(false)">Rankings</a>
             <a routerLink="/features" class="block py-1 text-slate-200" (click)="mobileOpen.set(false)">Features</a>
             <a routerLink="/solutions/clubs" class="block py-1 text-slate-200" (click)="mobileOpen.set(false)">Solutions</a>
             <a routerLink="/pricing" class="block py-1 text-slate-200" (click)="mobileOpen.set(false)">Pricing</a>

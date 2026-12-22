@@ -58,9 +58,6 @@ test.describe('Product Enhancements: Free Matches, Weight Runner (45+) & Marketi
     await page.goto('/app/tournaments/new');
     await page.getByLabel(/Tournament Name/i).fill(`Free & Veterans Open ${ts}`);
     await page.getByRole('button', { name: /Save & Next/i }).click();
-    await page.getByLabel(/Primary Venue Name/i).fill('Veterans Arena');
-    await page.getByLabel(/Start Date/i).fill('2026-12-22');
-    await page.getByLabel(/End Date/i).fill('2026-12-23');
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
     // Add Free category right inside Wizard Step 3
@@ -72,6 +69,14 @@ test.describe('Product Enhancements: Free Matches, Weight Runner (45+) & Marketi
     await page.locator('#wc-disc').selectOption('WR');
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText('Weight Runner (Age 45+)').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByLabel(/Primary Venue Name/i).fill('Veterans Arena');
+    await page.getByLabel(/Start Date/i).fill('2026-12-22');
+    await page.getByLabel(/End Date/i).fill('2026-12-23');
+    await page.getByRole('button', { name: /Save & Next/i }).click();
 
     // Navigate to Categories view and verify FREE badge + Weight Runner option
     await page.getByRole('link', { name: 'Overview' }).click();

@@ -78,6 +78,18 @@ public class ResultsController {
         return resultsService.unfinalizeCategory(orgId, tournamentId, categoryId, body != null ? body.get("reason") : null, principal.userId());
     }
 
+    @PostMapping("/categories/{categoryId}/apply-elo")
+    @Operation(summary = "Sync organization ELO ratings idempotently from completed matches in category")
+    public Map<String, Object> applyElo(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireManage(principal, orgId);
+        return resultsService.applyEloForCategory(orgId, tournamentId, categoryId, principal.userId());
+    }
+
     @GetMapping("/export.csv")
     @Operation(summary = "Export formula-safe standings CSV")
     public ResponseEntity<String> exportCsv(

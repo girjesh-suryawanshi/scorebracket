@@ -91,6 +91,44 @@ export interface UpsertFormFieldPayload {
   active?: boolean;
 }
 
+export interface TemplateFieldSpec {
+  fieldKey: string;
+  label: string;
+  fieldType: DynamicFieldType | string;
+  placeholder: string | null;
+  helpText: string | null;
+  required: boolean;
+  optionsJson: string | null;
+  validationJson: string | null;
+}
+
+export interface CoreFieldSummary {
+  label: string;
+  type: string;
+  required: boolean;
+  purpose: string;
+}
+
+export interface TemplateSuggestionDto {
+  templateCode: string;
+  title: string;
+  description: string;
+  level: string;
+  tournamentType: string;
+  includedIdentityFields: CoreFieldSummary[];
+  suggestedFields: TemplateFieldSpec[];
+  hasExistingFields: boolean;
+  existingFieldCount: number;
+}
+
+export interface ApplyTemplateResultDto {
+  templateCode: string;
+  mode: string;
+  addedCount: number;
+  preservedCount: number;
+  fields: DynamicFormFieldDto[];
+}
+
 export interface UploadedAssetDto {
   assetId: string;
   filename: string;
@@ -121,6 +159,30 @@ export interface RegistrationDto extends Record<string, unknown> {
   reservationExpiresAt: string | null;
   createdAt: string;
   customValues?: SubmittedCustomValueDto[];
+  partnerWanted?: boolean;
+  partnerNotes?: string | null;
+}
+
+export interface WithdrawalRequestDto {
+  id: string;
+  registrationId: string;
+  registrationCode: string;
+  participantName: string;
+  categoryName: string;
+  reason: string | null;
+  status: string;
+  requestedAt: string;
+  reviewedAt: string | null;
+}
+
+export interface PlayerStatsDto {
+  playerId: string;
+  fullName: string;
+  eloRating: number;
+  matchesPlayed: number;
+  matchesWon: number;
+  ratingHistory: { matchId: string; matchCode: string; oldElo: number; newElo: number; delta: number; createdAt: string }[];
+  headToHead: { opponentPlayerId: string; opponentName: string; wins: number; losses: number; lastScore: string | null }[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -201,6 +263,8 @@ export class PlayerRegistrationService {
       categoryId: string;
       playerId: string;
       partnerPlayerId?: string | null;
+      partnerWanted?: boolean;
+      partnerNotes?: string | null;
       autoConfirmPartner?: boolean;
       couponCode?: string | null;
       customValues?: CustomValueInput[];
@@ -280,6 +344,31 @@ export class PlayerRegistrationService {
     );
   }
 
+  suggestFormTemplate(orgId: string, tournamentId: string, level?: string, tournamentType?: string) {
+    let params = new HttpParams();
+    if (level) params = params.set('level', level);
+    if (tournamentType) params = params.set('tournamentType', tournamentType);
+    return this.http.get<TemplateSuggestionDto>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/suggest-template`,
+      { params },
+    );
+  }
+
+  applyFormTemplate(
+    orgId: string,
+    tournamentId: string,
+    payload: { level?: string; tournamentType?: string; mode?: 'MERGE' | 'REPLACE' },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<ApplyTemplateResultDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/apply-template`,
+          payload,
+        ),
+      ),
+    );
+  }
+
   createFormField(orgId: string, tournamentId: string, payload: UpsertFormFieldPayload) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
@@ -349,5 +438,48 @@ export class PlayerRegistrationService {
     if (categoryId) sp.set('categoryId', categoryId);
     if (q.trim()) sp.set('q', q.trim());
     return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/export?${sp.toString()}`;
+  }
+
+  checkInByCode(orgId: string, tournamentId: string, registrationCode: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<RegistrationDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/check-in-by-code`,
+          { registrationCode },
+        ),
+      ),
+    );
+  }
+
+  pairOpenPartners(orgId: string, tournamentId: string, regAId: string, regBId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<RegistrationDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/pair-partners`,
+          { regAId, regBId },
+        ),
+      ),
+    );
+  }
+
+  listWithdrawalRequests(orgId: string, tournamentId: string) {
+    return this.http.get<WithdrawalRequestDto[]>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/withdrawal-requests`,
+    );
+  }
+
+  reviewWithdrawalRequest(orgId: string, tournamentId: string, requestId: string, approve: boolean) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<WithdrawalRequestDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/withdrawal-requests/${requestId}/review?approve=${approve}`,
+          {},
+        ),
+      ),
+    );
+  }
+
+  getPlayerStats(orgId: string, playerId: string) {
+    return this.http.get<PlayerStatsDto>(`/api/v1/organizations/${orgId}/players/${playerId}/stats`);
   }
 }

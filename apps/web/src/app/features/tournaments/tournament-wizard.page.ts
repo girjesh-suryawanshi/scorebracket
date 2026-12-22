@@ -1,8 +1,13 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
+import {
+  DynamicFormFieldDto,
+  PlayerRegistrationService,
+  TemplateSuggestionDto,
+} from '../../core/players/player-registration.service';
 import {
   CategoryDto,
   SportRuleSetDto,
@@ -30,7 +35,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
   ],
   template: `
     <app-admin-layout
-      headerTitle="Create Tournament"
+      headerTitle="Guided Tournament Setup"
       [orgName]="auth.activeOrganization()?.name ?? 'Organization'"
       [userName]="auth.user()?.fullName ?? 'User'"
       [userRole]="auth.user()?.roleCode ?? 'Member'"
@@ -39,89 +44,127 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
       <div class="max-w-7xl mx-auto space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p class="text-xs text-[#64748B]">Tournaments &gt; Create Tournament</p>
+            <p class="text-xs text-[#64748B]">Tournaments &gt; Guided Tournament Creation Wizard</p>
             <h1 class="text-2xl font-bold text-[#06182F]">Create Tournament</h1>
-            <p class="text-sm text-[#64748B]">Set up your badminton tournament in 7 simple steps. Save as draft anytime.</p>
+            <p class="text-sm text-[#64748B]">
+              Follow 8 guided steps. MatchArena recommends registration forms, categories, and draw settings automatically.
+            </p>
           </div>
-          <div class="flex items-center gap-2.5">
+          <div class="flex flex-wrap items-center gap-2.5">
+            @if (autoSaveStatus()) {
+              <span class="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+                ✓ {{ autoSaveStatus() }}
+              </span>
+            }
             @if (tournamentId()) {
               <a [routerLink]="['/app/tournaments', tournamentId(), 'overview']" class="tos-btn-secondary">
                 Overview
               </a>
             }
-            <button type="button" class="tos-btn-secondary" [disabled]="saving()" (click)="saveCurrentStep(false)">
+            <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="saving()" (click)="saveCurrentStep(false)">
               {{ saving() ? 'Saving...' : 'Save as Draft' }}
             </button>
           </div>
         </div>
 
+        @if (restoredLocalDraft()) {
+          <div class="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span class="font-semibold text-[#0F172A]">
+              Restored your unsaved local draft progress automatically so nothing was lost.
+            </span>
+            <button type="button" class="font-bold text-[#0755FF] hover:underline cursor-pointer" (click)="clearLocalDraftCache()">
+              Discard Local Draft
+            </button>
+          </div>
+        }
+
         <div class="tos-card px-5 py-3">
+          <div class="flex items-center justify-between text-[11px] text-[#64748B] mb-2">
+            <span>Step {{ stepIndex() + 1 }} of 8 · {{ remainingStepsCount() }} remaining</span>
+            <span>{{ completedStepCount() }} / 8 completed</span>
+          </div>
           <app-tos-stepper
             [steps]="wizardSteps()"
             [currentIndex]="stepIndex()"
-            [allowStepClick]="!!tournamentId()"
-            (stepChange)="stepIndex.set($event)"
+            [allowStepClick]="true"
+            (stepChange)="goToStep($event)"
           />
         </div>
 
-        <!-- 2-Column Wizard + Live Preview (matching 035-tournament-creation-wizard.png) -->
         <div class="grid gap-5 lg:grid-cols-12 items-start">
           <section class="min-w-0 lg:col-span-8 tos-card p-6 space-y-6">
             @switch (stepIndex()) {
               @case (0) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 1: Basic Information</h2>
-                  <p class="text-xs text-[#64748B]">Provide core tournament identity, sport, competition level, and public URL slug.</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-lg font-bold text-[#0F172A]">Step 1: Basic Tournament Information</h2>
+                      <p class="text-xs text-[#64748B]">Give your event a clear name players will recognize on registration links and QR passes.</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="text-xs font-semibold text-[#0755FF] hover:underline cursor-pointer"
+                      (click)="showAdvancedBasic.set(!showAdvancedBasic())"
+                    >
+                      {{ showAdvancedBasic() ? 'Hide Advanced Options' : 'Show Advanced Options' }}
+                    </button>
+                  </div>
+
+                  <div class="rounded-xl bg-[#EFF6FF] border border-blue-200 p-3.5 text-xs text-[#1E3A8A]">
+                    <strong>Tip:</strong> Only <strong>Tournament Name</strong> is required here. Slug and banner image can be added now or later.
+                  </div>
 
                   <div class="grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
-                      <label for="w-name" class="block text-xs font-semibold text-[#334155] mb-1">Tournament Name *</label>
-                      <input id="w-name" type="text" class="tos-input" [(ngModel)]="form.name" placeholder="Pune District Badminton Championship 2026" />
-                    </div>
-                    <div class="sm:col-span-2">
-                      <label for="w-desc" class="block text-xs font-semibold text-[#334155] mb-1">Description</label>
-                      <textarea id="w-desc" rows="3" class="tos-input" [(ngModel)]="form.description" placeholder="Annual district level badminton tournament across singles and doubles categories."></textarea>
-                    </div>
-                    <div>
-                      <label for="w-level" class="block text-xs font-semibold text-[#334155] mb-1">Competition Level *</label>
-                      <select id="w-level" class="tos-input" [(ngModel)]="form.level">
-                        <option value="CLUB">Club</option>
-                        <option value="DISTRICT">District</option>
-                        <option value="STATE">State</option>
-                        <option value="NATIONAL">National</option>
-                        <option value="UNIVERSITY">University</option>
-                        <option value="CORPORATE">Corporate / Organization</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label for="w-type" class="block text-xs font-semibold text-[#334155] mb-1">Tournament Type *</label>
-                      <select id="w-type" class="tos-input" [(ngModel)]="form.tournamentType">
-                        <option value="OPEN">Open Tournament</option>
-                        <option value="INVITATIONAL">Invitational</option>
-                        <option value="INTER_CLUB">Inter-Club League</option>
-                        <option value="INTERNAL_EVENT">Employee / Internal Event</option>
-                      </select>
-                    </div>
-                    <div class="sm:col-span-2">
-                      <app-custom-fields-editor
-                        title="Custom Tournament Configuration Fields (Optional)"
-                        idPrefix="wiz_tcf"
-                        [jsonValue]="form.customFieldsJson"
-                        (jsonValueChange)="form.customFieldsJson = $event"
+                      <label for="w-name" class="block text-xs font-semibold text-[#334155] mb-1">
+                        Tournament Name *
+                        <span class="font-normal text-[#64748B]">(e.g., Infosys Corporate Shuttle Cup 2026)</span>
+                      </label>
+                      <input
+                        id="w-name"
+                        type="text"
+                        class="tos-input"
+                        [(ngModel)]="form.name"
+                        (ngModelChange)="onDraftFieldChange()"
+                        placeholder="Pune District Badminton Championship 2026"
                       />
                     </div>
                     <div class="sm:col-span-2">
-                      <label for="w-slug" class="block text-xs font-semibold text-[#334155] mb-1">Public Slug (optional auto-generated)</label>
-                      <input id="w-slug" type="text" class="tos-input font-mono" [(ngModel)]="form.slug" placeholder="pune-district-badminton-2026" />
+                      <label for="w-desc" class="block text-xs font-semibold text-[#334155] mb-1">
+                        Short Description
+                        <span class="font-normal text-[#64748B]">(Shown on public registration &amp; tournament portal)</span>
+                      </label>
+                      <textarea
+                        id="w-desc"
+                        rows="3"
+                        class="tos-input"
+                        [(ngModel)]="form.description"
+                        (ngModelChange)="onDraftFieldChange()"
+                        placeholder="Annual badminton tournament across singles and doubles categories."
+                      ></textarea>
                     </div>
-                    @if (tournamentId()) {
+
+                    @if (showAdvancedBasic()) {
                       <div class="sm:col-span-2">
-                        <app-tos-file-upload
-                          label="Tournament Banner (PNG/JPEG/WEBP, max 5 MB)"
-                          accept="image/png,image/jpeg,image/webp"
-                          (fileSelected)="uploadBanner($event)"
+                        <label for="w-slug" class="block text-xs font-semibold text-[#334155] mb-1">Public URL Slug (auto-generated if blank)</label>
+                        <input
+                          id="w-slug"
+                          type="text"
+                          class="tos-input font-mono"
+                          [(ngModel)]="form.slug"
+                          (ngModelChange)="onDraftFieldChange()"
+                          placeholder="pune-district-badminton-2026"
                         />
                       </div>
+                      @if (tournamentId()) {
+                        <div class="sm:col-span-2">
+                          <app-tos-file-upload
+                            label="Tournament Banner (PNG/JPEG/WEBP, max 5 MB)"
+                            accept="image/png,image/jpeg,image/webp"
+                            (fileSelected)="uploadBanner($event)"
+                          />
+                        </div>
+                      }
                     }
                   </div>
                 </div>
@@ -129,50 +172,111 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
               @case (1) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 2: Dates &amp; Venue</h2>
-                  <p class="text-xs text-[#64748B]">Set primary tournament venue location, timezone, and tournament schedule dates.</p>
+                  <div>
+                    <h2 class="text-lg font-bold text-[#0F172A]">Step 2: Competition Level &amp; Tournament Type</h2>
+                    <p class="text-xs text-[#64748B]">
+                      MatchArena uses these two choices to automatically design your player registration form and recommend draw rules.
+                    </p>
+                  </div>
 
                   <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label for="w-venue" class="block text-xs font-semibold text-[#334155] mb-1">Primary Venue Name *</label>
-                      <input id="w-venue" type="text" class="tos-input" [(ngModel)]="form.venueName" placeholder="Shiv Chhatrapati Sports Complex" />
-                    </div>
-                    <div>
-                      <label for="w-city" class="block text-xs font-semibold text-[#334155] mb-1">City</label>
-                      <input id="w-city" type="text" class="tos-input" [(ngModel)]="form.city" placeholder="Pune" />
-                    </div>
-                    <div>
-                      <label for="w-country" class="block text-xs font-semibold text-[#334155] mb-1">Country</label>
-                      <input id="w-country" type="text" class="tos-input" [(ngModel)]="form.country" />
-                    </div>
-                    <div>
-                      <label for="w-tz" class="block text-xs font-semibold text-[#334155] mb-1">Timezone</label>
-                      <select id="w-tz" class="tos-input" [(ngModel)]="form.timezone">
-                        <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                        <option value="Asia/Singapore">Asia/Singapore</option>
-                        <option value="UTC">UTC</option>
+                      <label for="w-level" class="block text-xs font-semibold text-[#334155] mb-1">Competition Level *</label>
+                      <select
+                        id="w-level"
+                        class="tos-input"
+                        [(ngModel)]="form.level"
+                        (ngModelChange)="onLevelOrTypeChanged()"
+                      >
+                        <option value="CORPORATE">Corporate / Organization</option>
+                        <option value="SCHOOL">School</option>
+                        <option value="COLLEGE">College / University</option>
+                        <option value="UNIVERSITY">University</option>
+                        <option value="CLUB">Club</option>
+                        <option value="DISTRICT">District</option>
+                        <option value="STATE">State</option>
+                        <option value="NATIONAL">National</option>
                       </select>
+                      <p class="text-[11px] text-[#64748B] mt-1">
+                        Determines participant ID fields (Employee ID, Admission No., Enrollment No., or City/Club).
+                      </p>
                     </div>
+
                     <div>
-                      <label for="w-start" class="block text-xs font-semibold text-[#334155] mb-1">Start Date *</label>
-                      <input id="w-start" type="date" class="tos-input" [(ngModel)]="form.startDate" />
-                    </div>
-                    <div>
-                      <label for="w-end" class="block text-xs font-semibold text-[#334155] mb-1">End Date *</label>
-                      <input id="w-end" type="date" class="tos-input" [(ngModel)]="form.endDate" />
+                      <label for="w-type" class="block text-xs font-semibold text-[#334155] mb-1">Tournament Type *</label>
+                      <select
+                        id="w-type"
+                        class="tos-input"
+                        [(ngModel)]="form.tournamentType"
+                        (ngModelChange)="onLevelOrTypeChanged()"
+                      >
+                        <option value="OPEN">Open Tournament</option>
+                        <option value="INTERNAL_EVENT">Employee / Internal Event</option>
+                        <option value="INTER_SCHOOL">Inter-School / Internal School Event</option>
+                        <option value="INTER_COLLEGE">Inter-College / Internal College Event</option>
+                        <option value="INTER_CLUB">Inter-Club League</option>
+                        <option value="INVITATIONAL">Invitational</option>
+                      </select>
+                      <p class="text-[11px] text-[#64748B] mt-1">
+                        Controls duplicate rules, default draw separation, and registration field defaults.
+                      </p>
                     </div>
                   </div>
+
+                  <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <p class="text-xs font-bold text-emerald-900">
+                        ✨ Intelligent Registration Form Preview ({{ levelTemplateSummary().title }})
+                      </p>
+                      <app-tos-status-badge label="AUTO-CONFIGURED" tone="success" />
+                    </div>
+                    <p class="text-xs text-emerald-800">{{ levelTemplateSummary().description }}</p>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                      @for (f of levelTemplateSummary().fieldLabels; track f) {
+                        <span class="rounded-md bg-white border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-[#0F172A]">
+                          {{ f }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+
+                  @if (pendingTemplateChangePrompt()) {
+                    <div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 space-y-3">
+                      <p class="text-xs font-bold text-amber-900">
+                        You already have {{ existingFormFields().length }} custom registration field(s) configured.
+                      </p>
+                      <p class="text-xs text-amber-800">
+                        When changing Competition Level or Tournament Type, how should MatchArena update your registration form?
+                      </p>
+                      <div class="flex flex-wrap gap-2">
+                        <button type="button" class="tos-btn-primary text-xs px-3 py-1.5 cursor-pointer" (click)="applySuggestedForm('MERGE')">
+                          Merge Suggested Fields (Keep Customizations)
+                        </button>
+                        <button type="button" class="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 cursor-pointer" (click)="applySuggestedForm('REPLACE')">
+                          Replace with New Template
+                        </button>
+                        <button type="button" class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer" (click)="pendingTemplateChangePrompt.set(false)">
+                          Keep Existing Form Unchanged
+                        </button>
+                      </div>
+                    </div>
+                  }
                 </div>
               }
 
               @case (2) {
                 <div class="space-y-4">
-                  <div class="flex items-center justify-between">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 class="text-lg font-bold text-[#0F172A]">Step 3: Competition Categories</h2>
-                      <p class="text-xs text-[#64748B]">At least 1 active category is required before publishing.</p>
+                      <h2 class="text-lg font-bold text-[#0F172A]">Step 3: Sports &amp; Competition Categories</h2>
+                      <p class="text-xs text-[#64748B]">Badminton is active. Add at least 1 category (or use 1-Click Starter Categories).</p>
                     </div>
-                    <app-tos-status-badge [label]="categories().length + ' Categories'" tone="info" />
+                    <div class="flex items-center gap-2">
+                      <button type="button" class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer" (click)="addRecommendedStarterCategories()">
+                        ✨ Add Starter Categories
+                      </button>
+                      <app-tos-status-badge [label]="categories().length + ' Categories'" [tone]="categories().length > 0 ? 'success' : 'warning'" />
+                    </div>
                   </div>
 
                   <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
@@ -202,7 +306,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <label for="wc-max" class="block text-xs font-semibold text-[#334155] mb-1">Max Draw</label>
                           <input id="wc-max" type="number" min="2" class="tos-input" [(ngModel)]="quickCategory.maxEntries" />
                         </div>
-                        <button type="button" class="tos-btn-primary self-end" (click)="addQuickCategory()">
+                        <button type="button" class="tos-btn-primary self-end cursor-pointer" (click)="addQuickCategory()">
                           + Add
                         </button>
                       </div>
@@ -250,14 +354,25 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
               @case (3) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 4: Badminton Rules &amp; Format</h2>
-                  <p class="text-xs text-[#64748B]">Choose the default BWF or Club scoring rule preset applied to this tournament.</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-lg font-bold text-[#0F172A]">Step 4: Tournament Rules &amp; Eligibility</h2>
+                      <p class="text-xs text-[#64748B]">Choose a standard badminton scoring preset. Advanced custom tournament attributes are optional.</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="text-xs font-semibold text-[#0755FF] hover:underline cursor-pointer"
+                      (click)="showAdvancedRules.set(!showAdvancedRules())"
+                    >
+                      {{ showAdvancedRules() ? 'Hide Advanced Configuration' : 'Show Advanced Configuration' }}
+                    </button>
+                  </div>
 
                   <div class="space-y-3">
                     @for (rs of ruleSets(); track rs.id) {
                       <label class="flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors"
                         [class]="form.ruleSetId === rs.id ? 'border-[#0755FF] bg-[#EFF6FF]/60' : 'border-[#E2E8F0]'">
-                        <input type="radio" name="ruleSet" [value]="rs.id" [(ngModel)]="form.ruleSetId" class="mt-1" />
+                        <input type="radio" name="ruleSet" [value]="rs.id" [(ngModel)]="form.ruleSetId" (ngModelChange)="onDraftFieldChange()" class="mt-1" />
                         <div>
                           <p class="text-sm font-bold text-[#0F172A]">{{ rs.name }}</p>
                           <p class="text-xs font-mono text-[#64748B]">{{ rs.code }} · v{{ rs.version }}</p>
@@ -265,44 +380,97 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       </label>
                     }
                   </div>
+
+                  @if (showAdvancedRules()) {
+                    <div class="pt-2">
+                      <app-custom-fields-editor
+                        title="Custom Tournament Configuration Fields (Optional Advanced)"
+                        idPrefix="wiz_tcf"
+                        [jsonValue]="form.customFieldsJson"
+                        (jsonValueChange)="form.customFieldsJson = $event; onDraftFieldChange()"
+                      />
+                    </div>
+                  }
                 </div>
               }
 
               @case (4) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 5: Registration Policy</h2>
-                  <p class="text-xs text-[#64748B]">Configure capacity limits, public visibility, and waitlist policy.</p>
+                  <div>
+                    <h2 class="text-lg font-bold text-[#0F172A]">Step 5: Player Registration Configuration</h2>
+                    <p class="text-xs text-[#64748B]">
+                      Review the intelligent registration form generated for <strong>{{ form.level }}</strong> / <strong>{{ form.tournamentType }}</strong> and configure capacity policies.
+                    </p>
+                  </div>
+
+                  <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">
+                          Active Registration Form ({{ existingFormFields().length }} tailored fields)
+                        </p>
+                        <p class="text-[11px] text-[#64748B]">
+                          Standard player fields (Name, Email, Mobile, DOB, Gender) are always included automatically.
+                        </p>
+                      </div>
+                      <div class="flex flex-wrap gap-2">
+                        @if (tournamentId()) {
+                          <button type="button" class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer" (click)="applySuggestedForm('MERGE')">
+                            ✨ Sync Suggested Fields
+                          </button>
+                          <a [routerLink]="['/app/tournaments', tournamentId(), 'form-builder']" class="tos-btn-primary text-xs px-3 py-1.5">
+                            Customize Form Fields →
+                          </a>
+                        }
+                      </div>
+                    </div>
+
+                    @if (existingFormFields().length > 0) {
+                      <div class="grid gap-2 sm:grid-cols-2">
+                        @for (ff of existingFormFields(); track ff.id) {
+                          <div class="rounded-lg bg-white border border-[#E2E8F0] px-3 py-2 flex items-center justify-between text-xs">
+                            <span class="font-semibold text-[#0F172A]">{{ ff.label }}</span>
+                            <span class="text-[10px] font-mono text-[#64748B]">
+                              {{ ff.fieldType }}{{ ff.required ? ' · REQUIRED' : '' }}
+                            </span>
+                          </div>
+                        }
+                      </div>
+                    } @else if (suggestedTemplate(); as st) {
+                      <div class="grid gap-2 sm:grid-cols-2">
+                        @for (sf of st.suggestedFields; track sf.fieldKey) {
+                          <div class="rounded-lg bg-white border border-dashed border-[#CBD5E1] px-3 py-2 flex items-center justify-between text-xs">
+                            <span class="font-semibold text-[#0F172A]">{{ sf.label }}</span>
+                            <span class="text-[10px] font-mono text-[#0755FF]">{{ sf.fieldType }}{{ sf.required ? ' · REQ' : '' }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
 
                   <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label for="w-maxp" class="block text-xs font-semibold text-[#334155] mb-1">Overall Max Players (optional)</label>
-                      <input id="w-maxp" type="number" min="2" class="tos-input" [(ngModel)]="form.maxPlayers" placeholder="256" />
+                      <input id="w-maxp" type="number" min="2" class="tos-input" [(ngModel)]="form.maxPlayers" (ngModelChange)="onDraftFieldChange()" placeholder="256" />
                     </div>
                     <div>
                       <label for="w-duprule" class="block text-xs font-semibold text-[#334155] mb-1">Duplicate Submission Policy</label>
-                      <select id="w-duprule" class="tos-input" [(ngModel)]="form.duplicateRule">
+                      <select id="w-duprule" class="tos-input" [(ngModel)]="form.duplicateRule" (ngModelChange)="onDraftFieldChange()">
                         <option value="PLAYER_CATEGORY">1 Entry per Player per Category (Default)</option>
                         <option value="EMAIL_CATEGORY">1 Entry per Email per Category</option>
                         <option value="EMAIL_TOURNAMENT">1 Entry per Email per Tournament</option>
                         <option value="ALLOW_MULTIPLE">Allow Multiple Entries</option>
                       </select>
                     </div>
-                    <div class="sm:col-span-2 flex flex-col justify-end gap-2 pt-1">
+                    <div class="sm:col-span-2 flex flex-col gap-2 pt-1">
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
-                        <input type="checkbox" [(ngModel)]="form.allowWaitlist" />
-                        <span>Enable FIFO waitlist when a category is full</span>
+                        <input type="checkbox" [(ngModel)]="form.allowWaitlist" (ngModelChange)="onDraftFieldChange()" />
+                        <span>Enable FIFO waitlist when a category fills up</span>
                       </label>
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
-                        <input type="checkbox" [(ngModel)]="form.publicTournament" />
-                        <span>List on public tournament portal when published</span>
+                        <input type="checkbox" [(ngModel)]="form.publicTournament" (ngModelChange)="onDraftFieldChange()" />
+                        <span>List on public MatchArena directory when published</span>
                       </label>
-                      @if (tournamentId()) {
-                        <div class="pt-2">
-                          <a [routerLink]="['/app/tournaments', tournamentId(), 'form-builder']" class="tos-btn-secondary text-xs px-3.5 py-2 inline-flex">
-                            Configure Dynamic Player Registration Form Fields →
-                          </a>
-                        </div>
-                      }
                     </div>
                   </div>
                 </div>
@@ -310,57 +478,164 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
               @case (5) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 6: Staff &amp; Roles</h2>
-                  <p class="text-xs text-[#64748B]">Assign active organization members to operational roles for this tournament.</p>
-
-                  <div class="grid gap-3 sm:grid-cols-3 items-end">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <label for="ws-member" class="block text-xs font-semibold text-[#334155] mb-1">Organization Member</label>
-                      <select id="ws-member" class="tos-input" [(ngModel)]="staffUserId">
-                        @for (m of orgMembers(); track m.userId) {
-                          <option [value]="m.userId">{{ m.fullName }} ({{ m.roleCode }})</option>
-                        }
-                      </select>
+                      <h2 class="text-lg font-bold text-[#0F172A]">Step 6: Venue, Courts &amp; Scheduling Preferences</h2>
+                      <p class="text-xs text-[#64748B]">Set tournament dates and venue details. Assign optional staff coordinators if needed.</p>
                     </div>
-                    <div>
-                      <label for="ws-role" class="block text-xs font-semibold text-[#334155] mb-1">Tournament Role</label>
-                      <select id="ws-role" class="tos-input" [(ngModel)]="staffRole">
-                        <option value="TOURNAMENT_DIRECTOR">Tournament Director</option>
-                        <option value="REGISTRATION_MANAGER">Registration Manager</option>
-                        <option value="FINANCE_MANAGER">Finance Manager</option>
-                        <option value="UMPIRE">Umpire / Referee</option>
-                      </select>
-                    </div>
-                    <button type="button" class="tos-btn-primary" (click)="assignStaffMember()">Assign Staff</button>
+                    <button
+                      type="button"
+                      class="text-xs font-semibold text-[#0755FF] hover:underline cursor-pointer"
+                      (click)="showStaffPanel.set(!showStaffPanel())"
+                    >
+                      {{ showStaffPanel() ? 'Hide Staff Assignment' : '+ Assign Tournament Staff (Optional)' }}
+                    </button>
                   </div>
 
-                  @if (detail()?.staff?.length) {
-                    <ul class="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl">
-                      @for (s of detail()?.staff ?? []; track s.id) {
-                        <li class="px-4 py-2.5 flex items-center justify-between text-sm">
-                          <span><strong>{{ s.fullName }}</strong> · <span class="text-[#64748B]">{{ s.staffRole }}</span></span>
-                          <span class="text-xs text-[#64748B]">{{ s.email }}</span>
-                        </li>
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label for="w-venue" class="block text-xs font-semibold text-[#334155] mb-1">Primary Venue Name *</label>
+                      <input id="w-venue" type="text" class="tos-input" [(ngModel)]="form.venueName" (ngModelChange)="onDraftFieldChange()" placeholder="Shiv Chhatrapati Sports Complex" />
+                    </div>
+                    <div>
+                      <label for="w-city" class="block text-xs font-semibold text-[#334155] mb-1">City</label>
+                      <input id="w-city" type="text" class="tos-input" [(ngModel)]="form.city" (ngModelChange)="onDraftFieldChange()" placeholder="Pune" />
+                    </div>
+                    <div>
+                      <label for="w-country" class="block text-xs font-semibold text-[#334155] mb-1">Country</label>
+                      <input id="w-country" type="text" class="tos-input" [(ngModel)]="form.country" (ngModelChange)="onDraftFieldChange()" />
+                    </div>
+                    <div>
+                      <label for="w-tz" class="block text-xs font-semibold text-[#334155] mb-1">Timezone</label>
+                      <select id="w-tz" class="tos-input" [(ngModel)]="form.timezone" (ngModelChange)="onDraftFieldChange()">
+                        <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                        <option value="Asia/Singapore">Asia/Singapore</option>
+                        <option value="UTC">UTC</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="w-start" class="block text-xs font-semibold text-[#334155] mb-1">Start Date *</label>
+                      <input id="w-start" type="date" class="tos-input" [(ngModel)]="form.startDate" (ngModelChange)="onDraftFieldChange()" />
+                    </div>
+                    <div>
+                      <label for="w-end" class="block text-xs font-semibold text-[#334155] mb-1">End Date *</label>
+                      <input id="w-end" type="date" class="tos-input" [(ngModel)]="form.endDate" (ngModelChange)="onDraftFieldChange()" />
+                    </div>
+                  </div>
+
+                  @if (showStaffPanel()) {
+                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                      <p class="text-xs font-bold text-[#0F172A]">Assign Tournament Operations Staff</p>
+                      <div class="grid gap-3 sm:grid-cols-3 items-end">
+                        <div>
+                          <label for="ws-member" class="block text-xs font-semibold text-[#334155] mb-1">Organization Member</label>
+                          <select id="ws-member" class="tos-input" [(ngModel)]="staffUserId">
+                            @for (m of orgMembers(); track m.userId) {
+                              <option [value]="m.userId">{{ m.fullName }} ({{ m.roleCode }})</option>
+                            }
+                          </select>
+                        </div>
+                        <div>
+                          <label for="ws-role" class="block text-xs font-semibold text-[#334155] mb-1">Tournament Role</label>
+                          <select id="ws-role" class="tos-input" [(ngModel)]="staffRole">
+                            <option value="TOURNAMENT_DIRECTOR">Tournament Director</option>
+                            <option value="REGISTRATION_MANAGER">Registration Manager</option>
+                            <option value="FINANCE_MANAGER">Finance Manager</option>
+                            <option value="UMPIRE">Umpire / Referee</option>
+                          </select>
+                        </div>
+                        <button type="button" class="tos-btn-primary cursor-pointer" (click)="assignStaffMember()">Assign Staff</button>
+                      </div>
+                      @if (detail()?.staff?.length) {
+                        <ul class="divide-y divide-[#E2E8F0] bg-white border border-[#E2E8F0] rounded-lg">
+                          @for (s of detail()?.staff ?? []; track s.id) {
+                            <li class="px-3 py-2 flex items-center justify-between text-xs">
+                              <span><strong>{{ s.fullName }}</strong> · {{ s.staffRole }}</span>
+                              <span class="text-[#64748B]">{{ s.email }}</span>
+                            </li>
+                          }
+                        </ul>
                       }
-                    </ul>
+                    </div>
                   }
                 </div>
               }
 
               @case (6) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 7: Review &amp; Publish</h2>
-                  <p class="text-xs text-[#64748B]">Verify all mandatory completeness checks before publishing the tournament.</p>
+                  <div>
+                    <h2 class="text-lg font-bold text-[#0F172A]">Step 7: Draw &amp; Competition Format</h2>
+                    <p class="text-xs text-[#64748B]">
+                      Choose how MatchArena generates draws automatically after registrations close. You always retain full manual drag-and-drop override.
+                    </p>
+                  </div>
 
-                  <div class="rounded-xl border border-[#E2E8F0] p-4 space-y-2 bg-[#F8FAFC]">
+                  <div class="grid gap-3 sm:grid-cols-3">
+                    <label class="rounded-xl border p-4 cursor-pointer space-y-1 transition-colors"
+                      [class]="form.defaultDrawFormat === 'KNOCKOUT' ? 'border-[#0755FF] bg-[#EFF6FF]/60' : 'border-[#E2E8F0]'">
+                      <input type="radio" name="defFmt" value="KNOCKOUT" [(ngModel)]="form.defaultDrawFormat" (ngModelChange)="onDraftFieldChange()" />
+                      <span class="ml-2 text-sm font-bold text-[#0F172A]">Knockout</span>
+                      <p class="text-xs text-[#64748B]">Elimination bracket with automatic BYEs and optional Plate bracket.</p>
+                    </label>
+                    <label class="rounded-xl border p-4 cursor-pointer space-y-1 transition-colors"
+                      [class]="form.defaultDrawFormat === 'ROUND_ROBIN' ? 'border-[#0755FF] bg-[#EFF6FF]/60' : 'border-[#E2E8F0]'">
+                      <input type="radio" name="defFmt" value="ROUND_ROBIN" [(ngModel)]="form.defaultDrawFormat" (ngModelChange)="onDraftFieldChange()" />
+                      <span class="ml-2 text-sm font-bold text-[#0F172A]">Round Robin</span>
+                      <p class="text-xs text-[#64748B]">Every player/team plays everyone else in the pool.</p>
+                    </label>
+                    <label class="rounded-xl border p-4 cursor-pointer space-y-1 transition-colors"
+                      [class]="form.defaultDrawFormat === 'GROUP_TO_KNOCKOUT' ? 'border-[#0755FF] bg-[#EFF6FF]/60' : 'border-[#E2E8F0]'">
+                      <input type="radio" name="defFmt" value="GROUP_TO_KNOCKOUT" [(ngModel)]="form.defaultDrawFormat" (ngModelChange)="onDraftFieldChange()" />
+                      <span class="ml-2 text-sm font-bold text-[#0F172A]">Group + Knockout</span>
+                      <p class="text-xs text-[#64748B]">Balanced round-robin groups advancing top finishers to knockout.</p>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label for="w-sep" class="block text-xs font-semibold text-[#334155] mb-1">Same-Club / Department Draw Separation</label>
+                    <select id="w-sep" class="tos-input" [(ngModel)]="form.defaultSeparationMode" (ngModelChange)="onDraftFieldChange()">
+                      <option value="FIRST_ROUND">Automatically separate same club / department / school in Round 1 (Recommended)</option>
+                      <option value="NONE">No affiliation separation</option>
+                    </select>
+                  </div>
+                </div>
+              }
+
+              @case (7) {
+                <div class="space-y-4">
+                  <h2 class="text-lg font-bold text-[#0F172A]">Step 8: Review &amp; Publish</h2>
+                  <p class="text-xs text-[#64748B]">Review your tournament setup and resolve any highlighted items before going live.</p>
+
+                  <div class="grid gap-3 sm:grid-cols-2 text-xs">
+                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1">
+                      <p class="font-bold text-[#0F172A]">Identity &amp; Context</p>
+                      <p>Name: <strong>{{ form.name || 'Missing' }}</strong></p>
+                      <p>Level / Type: <strong>{{ form.level }}</strong> · <strong>{{ form.tournamentType }}</strong></p>
+                      <p>Registration Form: <strong>{{ existingFormFields().length || levelTemplateSummary().fieldLabels.length }} fields prepared</strong></p>
+                    </div>
+                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1">
+                      <p class="font-bold text-[#0F172A]">Venue, Categories &amp; Draws</p>
+                      <p>Venue: <strong>{{ form.venueName || 'Missing' }}</strong>{{ form.city ? ', ' + form.city : '' }}</p>
+                      <p>Dates: <strong>{{ form.startDate || 'TBA' }} – {{ form.endDate || 'TBA' }}</strong></p>
+                      <p>Categories: <strong>{{ categories().length }}</strong> · Draw Format: <strong>{{ form.defaultDrawFormat }}</strong></p>
+                    </div>
+                  </div>
+
+                  <div class="rounded-xl border p-4 space-y-2"
+                    [class]="detail()?.readiness?.publishReady ? 'border-emerald-200 bg-emerald-50/70' : 'border-amber-200 bg-amber-50/70'">
                     <p class="text-sm font-bold text-[#0F172A]">Publish Readiness</p>
                     @if (detail()?.readiness?.publishReady) {
-                      <p class="text-sm text-[#15803D] font-semibold">✓ All required fields and categories are complete.</p>
+                      <p class="text-sm text-[#15803D] font-semibold">✓ All required fields and categories are complete. Ready to publish!</p>
                     } @else {
                       <p class="text-sm text-[#B45309] font-semibold">Missing before publish:</p>
-                      <ul class="list-disc pl-5 text-xs text-[#B45309]">
-                        @for (m of detail()?.readiness?.missingItems ?? []; track m) {
-                          <li>{{ m }}</li>
+                      <ul class="space-y-1 text-xs text-[#B45309]">
+                        @for (m of detail()?.readiness?.missingItems ?? ['Save draft to validate']; track m) {
+                          <li class="flex items-center justify-between">
+                            <span>• {{ m }}</span>
+                            <button type="button" class="font-bold text-[#0755FF] hover:underline cursor-pointer" (click)="jumpToMissingItem(m)">
+                              Fix now →
+                            </button>
+                          </li>
                         }
                       </ul>
                     }
@@ -369,7 +644,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <div class="flex flex-wrap gap-3">
                     <button
                       type="button"
-                      class="tos-btn-primary"
+                      class="tos-btn-primary cursor-pointer"
                       [disabled]="saving() || !(detail()?.readiness?.publishReady)"
                       (click)="publishNow()"
                     >
@@ -386,12 +661,12 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             }
 
             <div class="flex items-center justify-between pt-4 border-t border-[#E2E8F0]">
-              <button type="button" class="tos-btn-secondary" [disabled]="stepIndex() === 0" (click)="prevStep()">
+              <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="stepIndex() === 0" (click)="prevStep()">
                 ← Back
               </button>
-              <span class="text-xs text-[#64748B]">Step {{ stepIndex() + 1 }} of 7</span>
-              @if (stepIndex() < 6) {
-                <button type="button" class="tos-btn-primary" [disabled]="saving()" (click)="saveCurrentStep(true)">
+              <span class="text-xs text-[#64748B]">Step {{ stepIndex() + 1 }} of 8</span>
+              @if (stepIndex() < 7) {
+                <button type="button" class="tos-btn-primary cursor-pointer" [disabled]="saving()" (click)="saveCurrentStep(true)">
                   Save &amp; Next →
                 </button>
               } @else {
@@ -402,11 +677,10 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </div>
           </section>
 
-          <!-- Sticky Right Live Tournament Preview Card (matching 035) -->
           <aside class="min-w-0 lg:col-span-4 space-y-4">
             <div class="tos-card p-5 space-y-4">
               <div class="flex items-center justify-between">
-                <h2 class="text-sm font-bold text-[#0F172A]">Tournament Preview</h2>
+                <h2 class="text-sm font-bold text-[#0F172A]">Live Tournament Preview</h2>
                 <app-tos-status-badge [label]="detail()?.status ?? 'DRAFT'" tone="warning" />
               </div>
 
@@ -420,10 +694,12 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               <div class="space-y-2 text-xs text-[#475569]">
                 <div class="flex items-center justify-between">
                   <span class="font-semibold text-[#0F172A]">{{ auth.activeOrganization()?.name }}</span>
-                  <span class="rounded bg-[#EFF6FF] text-[#0755FF] px-2 py-0.5 font-semibold">{{ form.level }}</span>
+                  <span class="rounded bg-[#EFF6FF] text-[#0755FF] px-2 py-0.5 font-semibold">{{ form.tournamentType }}</span>
                 </div>
                 <p>📅 {{ form.startDate || 'Start TBA' }} – {{ form.endDate || 'End TBA' }}</p>
                 <p>📍 {{ form.venueName || 'Venue TBA' }}{{ form.city ? ', ' + form.city : '' }}</p>
+                <p>📋 Form Template: <strong>{{ levelTemplateSummary().title }}</strong></p>
+                <p>🎯 Default Format: <strong>{{ form.defaultDrawFormat }}</strong></p>
                 @if (form.description) {
                   <p class="text-[#64748B] leading-relaxed">{{ form.description }}</p>
                 }
@@ -431,7 +707,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </div>
 
             <div class="tos-card p-4 bg-amber-50/70 border-amber-200 space-y-1">
-              <p class="text-xs font-bold text-[#0F172A]">💡 Next Step</p>
+              <p class="text-xs font-bold text-[#0F172A]">💡 Guided Next Step</p>
               <p class="text-xs text-[#64748B]">{{ nextStepHint() }}</p>
             </div>
           </aside>
@@ -440,9 +716,10 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     </app-admin-layout>
   `,
 })
-export class TournamentWizardPage implements OnInit {
+export class TournamentWizardPage implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(TournamentApiService);
+  private readonly regApi = inject(PlayerRegistrationService);
   private readonly tenant = inject(TenantService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -452,8 +729,21 @@ export class TournamentWizardPage implements OnInit {
   protected readonly detail = signal<TournamentDetailDto | null>(null);
   protected readonly ruleSets = signal<SportRuleSetDto[]>([]);
   protected readonly orgMembers = signal<OrgMemberView[]>([]);
+  protected readonly existingFormFields = signal<DynamicFormFieldDto[]>([]);
+  protected readonly suggestedTemplate = signal<TemplateSuggestionDto | null>(null);
   protected readonly stepIndex = signal(0);
   protected readonly saving = signal(false);
+  protected readonly autoSaveStatus = signal('');
+  protected readonly restoredLocalDraft = signal(false);
+
+  protected readonly showAdvancedBasic = signal(false);
+  protected readonly showAdvancedRules = signal(false);
+  protected readonly showStaffPanel = signal(false);
+  protected readonly pendingTemplateChangePrompt = signal(false);
+  private readonly formVersion = signal(0);
+
+  private autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private formAutoSeedAttempted = false;
 
   protected readonly categories = computed<CategoryDto[]>(() => this.detail()?.categories ?? []);
 
@@ -475,6 +765,8 @@ export class TournamentWizardPage implements OnInit {
     ruleSetId: '' as string,
     customFieldsJson: null as string | null,
     duplicateRule: 'PLAYER_CATEGORY',
+    defaultDrawFormat: 'KNOCKOUT',
+    defaultSeparationMode: 'FIRST_ROUND',
   };
 
   protected quickCustomDiscipline = '';
@@ -492,32 +784,73 @@ export class TournamentWizardPage implements OnInit {
   protected staffUserId = '';
   protected staffRole = 'TOURNAMENT_DIRECTOR';
 
-  protected readonly wizardSteps = computed<StepItem[]>(() => [
-    { id: 'basic', label: 'Basic Info', completed: this.stepIndex() > 0 },
-    { id: 'dates', label: 'Dates & Venue', completed: this.stepIndex() > 1 },
-    { id: 'cats', label: 'Categories', completed: this.stepIndex() > 2 },
-    { id: 'rules', label: 'Rules & Format', completed: this.stepIndex() > 3 },
-    { id: 'reg', label: 'Registration', completed: this.stepIndex() > 4 },
-    { id: 'staff', label: 'Staff & Roles', completed: this.stepIndex() > 5 },
-    { id: 'review', label: 'Review & Publish', completed: false },
-  ]);
+  protected readonly wizardSteps = computed<StepItem[]>(() => {
+    this.formVersion();
+    return [
+      { id: 'basic', label: 'Basic Info', completed: !!this.form.name.trim() && this.stepIndex() > 0 },
+      { id: 'level', label: 'Level & Type', completed: this.stepIndex() > 1 },
+      { id: 'cats', label: 'Categories', completed: this.categories().length > 0 && this.stepIndex() > 2 },
+      { id: 'rules', label: 'Rules', completed: this.stepIndex() > 3 },
+      { id: 'reg', label: 'Registration', completed: this.stepIndex() > 4 },
+      { id: 'venue', label: 'Venue & Dates', completed: !!this.form.venueName.trim() && !!this.form.startDate && !!this.form.endDate && this.stepIndex() > 5 },
+      { id: 'draws', label: 'Draw Format', completed: this.stepIndex() > 6 },
+      { id: 'review', label: 'Review & Publish', completed: false },
+    ];
+  });
+
+  protected readonly completedStepCount = computed(() => this.wizardSteps().filter((s) => s.completed).length);
+  protected readonly remainingStepsCount = computed(() => Math.max(0, 7 - this.stepIndex()));
+
+  protected readonly levelTemplateSummary = computed(() => {
+    this.formVersion();
+    const lvl = (this.form.level || '').toUpperCase();
+    const typ = (this.form.tournamentType || '').toUpperCase();
+    if (lvl === 'CORPORATE' || typ === 'INTERNAL_EVENT') {
+      return {
+        title: 'Corporate / Employee Event Pack',
+        description: 'Auto-collects Employee Number, Department Name, Designation, Place of Posting & Player Photo.',
+        fieldLabels: ['Employee Name', 'Employee Number / ID', 'Department Name', 'Designation', 'Place of Posting', 'Mobile Number', 'Email Address', 'Date of Birth', 'Gender', 'Player Photograph'],
+      };
+    }
+    if (lvl === 'SCHOOL' || typ === 'INTER_SCHOOL') {
+      return {
+        title: 'School Competition Pack',
+        description: 'Auto-collects Student Admission No., Class, Section, School Name & Guardian Contact.',
+        fieldLabels: ['Student Name', 'Admission Number', 'Class', 'Section', 'School Name', 'Date of Birth', 'Gender', 'Parent / Guardian Contact', 'Player Photograph'],
+      };
+    }
+    if (lvl === 'COLLEGE' || lvl === 'UNIVERSITY' || typ === 'INTER_COLLEGE') {
+      return {
+        title: 'College / University Competition Pack',
+        description: 'Auto-collects Enrollment Number, Course, Year / Semester, Department & College Name.',
+        fieldLabels: ['Student Name', 'Enrollment Number', 'Course', 'Year / Semester', 'Department', 'College / University Name', 'Mobile Number', 'Email Address', 'Date of Birth', 'Gender', 'Player Photograph'],
+      };
+    }
+    return {
+      title: 'Open / Club Tournament Pack',
+      description: 'Collects standard player registration info including City, State, Club affiliation & Photo.',
+      fieldLabels: ['Player Name', 'Date of Birth', 'Gender', 'Mobile Number', 'Email Address', 'City', 'State', 'Player Photograph'],
+    };
+  });
 
   protected readonly nextStepHint = computed(() => {
     switch (this.stepIndex()) {
       case 0:
-        return 'Set tournament dates, venue, and timezone details.';
+        return 'Step 1: Enter tournament name and short summary, then choose Competition Level & Type.';
       case 1:
-        return 'Add badminton competition categories (MS, WS, MD, WD, XD).';
+        return 'Step 2: Picking Level & Type auto-prepares your registration form fields without manual setup.';
       case 2:
-        return 'Review BWF / Club game scoring presets.';
+        return 'Step 3: Add at least 1 competition category (or click Add Starter Categories).';
       case 3:
-        return 'Configure registration capacity and waitlist behavior.';
+        return 'Step 4: Select a badminton scoring rules preset (BWF Standard 3×21 is selected by default).';
       case 4:
-        return 'Assign directors and umpires from your organization.';
+        return 'Step 5: Verify the auto-generated registration form fields and duplicate/waitlist settings.';
       case 5:
-        return 'Verify completeness checks and publish your tournament.';
+        return 'Step 6: Set venue location and tournament start/end dates required to publish.';
+      case 6:
+        return 'Step 7: Pick your default automatic draw format and club/department separation rule.';
       default:
-        return 'Publish when all completeness requirements pass.';
+        return 'Step 8: Review all checks and click Publish Tournament when ready.';
     }
   });
 
@@ -543,7 +876,142 @@ export class TournamentWizardPage implements OnInit {
 
     if (orgId && paramId) {
       this.tournamentId.set(paramId);
-      this.api.getTournament(orgId, paramId).subscribe((d) => this.applyDetail(d));
+      const navState = (typeof history !== 'undefined' ? history.state : null) as {
+        preloadedDetail?: TournamentDetailDto;
+        stepIndex?: number;
+      } | null;
+      if (navState?.preloadedDetail?.id === paramId) {
+        this.applyDetail(navState.preloadedDetail, navState.stepIndex);
+        this.loadFormContext(orgId, paramId);
+      } else {
+        this.api.getTournament(orgId, paramId).subscribe((d) => {
+          this.applyDetail(d);
+          this.loadFormContext(orgId, paramId);
+        });
+      }
+    } else if (orgId) {
+      this.tryRestoreLocalDraft(orgId);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+    }
+  }
+
+  protected onDraftFieldChange(): void {
+    this.formVersion.update((v) => v + 1);
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId) return;
+    this.saveLocalDraftCache(orgId);
+    if (this.autoSaveTimer) clearTimeout(this.autoSaveTimer);
+    this.autoSaveTimer = setTimeout(() => {
+      this.autoSaveStatus.set('Saved locally');
+      if (this.tournamentId() && this.form.name.trim()) {
+        this.silentBackendSave();
+      }
+    }, 900);
+  }
+
+  protected onLevelOrTypeChanged(): void {
+    if (this.form.level === 'CORPORATE' && this.form.tournamentType === 'OPEN') {
+      this.form.tournamentType = 'INTERNAL_EVENT';
+    } else if (this.form.level === 'SCHOOL' && this.form.tournamentType === 'OPEN') {
+      this.form.tournamentType = 'INTER_SCHOOL';
+    } else if ((this.form.level === 'COLLEGE' || this.form.level === 'UNIVERSITY') && this.form.tournamentType === 'OPEN') {
+      this.form.tournamentType = 'INTER_COLLEGE';
+    }
+    this.onDraftFieldChange();
+
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournamentId();
+    if (!orgId || !tid) return;
+
+    if (this.existingFormFields().length > 0) {
+      this.pendingTemplateChangePrompt.set(true);
+    }
+    this.regApi.suggestFormTemplate(orgId, tid, this.form.level, this.form.tournamentType).subscribe((s) => {
+      this.suggestedTemplate.set(s);
+    });
+  }
+
+  protected applySuggestedForm(mode: 'MERGE' | 'REPLACE'): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournamentId();
+    if (!orgId || !tid) return;
+    this.regApi
+      .applyFormTemplate(orgId, tid, { level: this.form.level, tournamentType: this.form.tournamentType, mode })
+      .subscribe({
+        next: (res) => {
+          this.existingFormFields.set(res.fields);
+          this.pendingTemplateChangePrompt.set(false);
+          this.toast.show({
+            title: `Applied ${res.templateCode} form (${res.addedCount} added, ${res.preservedCount} preserved).`,
+            tone: 'success',
+          });
+        },
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not update form template.', tone: 'error' }),
+      });
+  }
+
+  protected goToStep(idx: number): void {
+    if (idx === this.stepIndex()) return;
+    if (!this.tournamentId() && idx > 0) {
+      if (!this.form.name.trim()) {
+        this.toast.show({ title: 'Enter a Tournament Name first so your draft can be saved.', tone: 'warning' });
+        return;
+      }
+      this.saveCurrentStep(false, idx);
+      return;
+    }
+    this.stepIndex.set(idx);
+    if (this.tournamentId() && this.form.name.trim()) {
+      this.silentBackendSave(idx + 1);
+    }
+  }
+
+  protected jumpToMissingItem(missing: string): void {
+    const lower = missing.toLowerCase();
+    if (lower.includes('name')) this.stepIndex.set(0);
+    else if (lower.includes('category')) this.stepIndex.set(2);
+    else if (lower.includes('date') || lower.includes('venue')) this.stepIndex.set(5);
+  }
+
+  protected addRecommendedStarterCategories(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.tournamentId();
+    if (!orgId || !id) {
+      this.toast.show({ title: 'Save Step 1 first to initialize your draft.', tone: 'warning' });
+      return;
+    }
+    const existingDiscs = new Set(this.categories().map((c) => c.discipline.toUpperCase()));
+    const starters = [
+      { name: "Men's Singles", discipline: 'MS', matchFormat: 'SINGLES', gender: 'MALE', ageGroup: 'OPEN', maxEntries: 32, entryFeeMinor: 0 },
+      { name: "Women's Singles", discipline: 'WS', matchFormat: 'SINGLES', gender: 'FEMALE', ageGroup: 'OPEN', maxEntries: 32, entryFeeMinor: 0 },
+      { name: "Men's Doubles", discipline: 'MD', matchFormat: 'DOUBLES', gender: 'MALE', ageGroup: 'OPEN', maxEntries: 32, entryFeeMinor: 0 },
+    ].filter((s) => !existingDiscs.has(s.discipline));
+
+    if (starters.length === 0) {
+      this.toast.show({ title: 'Starter categories are already added.', tone: 'info' });
+      return;
+    }
+
+    let left = starters.length;
+    for (const s of starters) {
+      this.api.createCategory(orgId, id, s).subscribe({
+        next: () => {
+          left--;
+          if (left === 0) {
+            this.toast.show({ title: `Added ${starters.length} starter categories.`, tone: 'success' });
+            this.api.getTournament(orgId, id).subscribe((d) => this.detail.set(d));
+          }
+        },
+        error: () => {
+          left--;
+          if (left === 0) this.api.getTournament(orgId, id).subscribe((d) => this.detail.set(d));
+        },
+      });
     }
   }
 
@@ -587,7 +1055,11 @@ export class TournamentWizardPage implements OnInit {
     }
   }
 
-  protected saveCurrentStep(advance: boolean): void {
+  protected saveCurrentStep(advance: boolean, targetStepOverride?: number): void {
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
     const orgId = this.auth.activeOrganization()?.id;
     if (!orgId) return;
     if (!this.form.name.trim()) {
@@ -597,27 +1069,8 @@ export class TournamentWizardPage implements OnInit {
 
     this.saving.set(true);
     const id = this.tournamentId();
-    const nextStep = advance ? Math.min(7, this.stepIndex() + 2) : this.stepIndex() + 1;
-    const payload = {
-      name: this.form.name,
-      slug: this.form.slug || undefined,
-      description: this.form.description || undefined,
-      level: this.form.level,
-      tournamentType: this.form.tournamentType,
-      venueName: this.form.venueName || undefined,
-      city: this.form.city || undefined,
-      country: this.form.country,
-      timezone: this.form.timezone,
-      startDate: this.form.startDate || null,
-      endDate: this.form.endDate || null,
-      maxPlayers: this.form.maxPlayers || null,
-      allowWaitlist: this.form.allowWaitlist,
-      publicTournament: this.form.publicTournament,
-      ruleSetId: this.form.ruleSetId || null,
-      customFieldsJson: this.form.customFieldsJson,
-      duplicateRule: this.form.duplicateRule,
-      currentWizardStep: nextStep,
-    };
+    const nextIdx = targetStepOverride ?? (advance ? Math.min(7, this.stepIndex() + 1) : this.stepIndex());
+    const payload = this.buildPayload(nextIdx + 1);
 
     const obs = id
       ? this.api.updateTournament(orgId, id, payload)
@@ -625,12 +1078,20 @@ export class TournamentWizardPage implements OnInit {
 
     obs.subscribe({
       next: (saved) => {
-        this.applyDetail(saved);
+        const prevStep = this.stepIndex();
+        this.applyDetail(saved, nextIdx);
         this.saving.set(false);
+        this.autoSaveStatus.set('Draft saved');
+        this.clearLocalDraftCache();
         this.toast.show({ title: id ? 'Draft step saved.' : 'Tournament draft created.', tone: 'success' });
         if (!id) {
           this.tournamentId.set(saved.id);
-          void this.router.navigate(['/app/tournaments', saved.id, 'wizard'], { replaceUrl: true });
+          void this.router.navigate(['/app/tournaments', saved.id, 'wizard'], {
+            replaceUrl: true,
+            state: { preloadedDetail: saved, stepIndex: nextIdx },
+          });
+        } else if (prevStep === 1 || nextIdx >= 2) {
+          this.ensureSuggestedFormInitialized(orgId, saved.id);
         }
       },
       error: (err) => {
@@ -652,16 +1113,17 @@ export class TournamentWizardPage implements OnInit {
         ...this.quickCategory,
         discipline,
         subcategory: this.quickCategory.subcategory.trim() || null,
+        drawFormat: this.form.defaultDrawFormat,
       })
       .subscribe({
-      next: () => {
-        this.toast.show({ title: 'Category added.', tone: 'success' });
-        this.api.getTournament(orgId, id).subscribe((d) => this.detail.set(d));
-      },
-      error: (err) => {
-        this.toast.show({ title: err?.error?.detail ?? 'Failed to add category.', tone: 'error' });
-      },
-    });
+        next: () => {
+          this.toast.show({ title: 'Category added.', tone: 'success' });
+          this.api.getTournament(orgId, id).subscribe((d) => this.detail.set(d));
+        },
+        error: (err) => {
+          this.toast.show({ title: err?.error?.detail ?? 'Failed to add category.', tone: 'error' });
+        },
+      });
   }
 
   protected assignStaffMember(): void {
@@ -693,6 +1155,10 @@ export class TournamentWizardPage implements OnInit {
   }
 
   protected publishNow(): void {
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
     const orgId = this.auth.activeOrganization()?.id;
     const id = this.tournamentId();
     if (!orgId || !id) return;
@@ -701,6 +1167,7 @@ export class TournamentWizardPage implements OnInit {
       next: (d) => {
         this.detail.set(d);
         this.saving.set(false);
+        this.clearLocalDraftCache();
         this.toast.show({ title: 'Tournament published!', tone: 'success' });
         void this.router.navigate(['/app/tournaments', id, 'overview']);
       },
@@ -711,9 +1178,118 @@ export class TournamentWizardPage implements OnInit {
     });
   }
 
-  private applyDetail(d: TournamentDetailDto): void {
+  protected clearLocalDraftCache(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId) return;
+    try {
+      localStorage.removeItem(this.localDraftKey(orgId));
+    } catch {
+      // ignore storage errors
+    }
+    this.restoredLocalDraft.set(false);
+  }
+
+  private buildPayload(wizardStep1Based: number): Record<string, unknown> {
+    return {
+      name: this.form.name,
+      slug: this.form.slug || undefined,
+      description: this.form.description || undefined,
+      level: this.form.level,
+      tournamentType: this.form.tournamentType,
+      venueName: this.form.venueName || undefined,
+      city: this.form.city || undefined,
+      country: this.form.country,
+      timezone: this.form.timezone,
+      startDate: this.form.startDate || null,
+      endDate: this.form.endDate || null,
+      maxPlayers: this.form.maxPlayers || null,
+      allowWaitlist: this.form.allowWaitlist,
+      publicTournament: this.form.publicTournament,
+      ruleSetId: this.form.ruleSetId || null,
+      customFieldsJson: this.form.customFieldsJson,
+      duplicateRule: this.form.duplicateRule,
+      defaultDrawFormat: this.form.defaultDrawFormat,
+      defaultSeparationMode: this.form.defaultSeparationMode,
+      currentWizardStep: wizardStep1Based,
+    };
+  }
+
+  private silentBackendSave(step1Based = this.stepIndex() + 1): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.tournamentId();
+    if (this.saving() || !orgId || !id) return;
+    this.api.updateTournament(orgId, id, this.buildPayload(step1Based)).subscribe({
+      next: (saved) => {
+        this.detail.set(saved);
+        this.autoSaveStatus.set('Auto-saved');
+      },
+      error: () => {},
+    });
+  }
+
+  private loadFormContext(orgId: string, tid: string): void {
+    this.regApi.listFormFields(orgId, tid, '', true).subscribe((fields) => {
+      this.existingFormFields.set(fields);
+      if (fields.length === 0 && !this.formAutoSeedAttempted && this.stepIndex() >= 2) {
+        this.ensureSuggestedFormInitialized(orgId, tid);
+      }
+    });
+    this.regApi.suggestFormTemplate(orgId, tid, this.form.level, this.form.tournamentType).subscribe((s) => {
+      this.suggestedTemplate.set(s);
+    });
+  }
+
+  private ensureSuggestedFormInitialized(orgId: string, tid: string): void {
+    if (this.formAutoSeedAttempted) return;
+    this.regApi.listFormFields(orgId, tid, '', true).subscribe((fields) => {
+      if (fields.length === 0) {
+        this.formAutoSeedAttempted = true;
+        this.regApi
+          .applyFormTemplate(orgId, tid, { level: this.form.level, tournamentType: this.form.tournamentType, mode: 'MERGE' })
+          .subscribe({
+            next: (res) => this.existingFormFields.set(res.fields),
+            error: () => {},
+          });
+      } else {
+        this.existingFormFields.set(fields);
+      }
+    });
+  }
+
+  private localDraftKey(orgId: string): string {
+    return `tos_wizard_draft_${orgId}_${this.tournamentId() ?? 'new'}`;
+  }
+
+  private saveLocalDraftCache(orgId: string): void {
+    try {
+      localStorage.setItem(this.localDraftKey(orgId), JSON.stringify({ step: this.stepIndex(), form: this.form }));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private tryRestoreLocalDraft(orgId: string): void {
+    try {
+      const raw = localStorage.getItem(this.localDraftKey(orgId));
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { step?: number; form?: Partial<TournamentWizardPage['form']> };
+      if (parsed.form && parsed.form.name) {
+        this.form = { ...this.form, ...parsed.form };
+        if (typeof parsed.step === 'number' && parsed.step >= 0 && parsed.step <= 7) {
+          this.stepIndex.set(parsed.step);
+        }
+        this.restoredLocalDraft.set(true);
+      }
+    } catch {
+      // ignore malformed draft cache
+    }
+  }
+
+  private applyDetail(d: TournamentDetailDto, overrideIdx?: number): void {
     this.detail.set(d);
-    if (d.currentWizardStep >= 1 && d.currentWizardStep <= 7) {
+    if (typeof overrideIdx === 'number') {
+      this.stepIndex.set(overrideIdx);
+    } else if (d.currentWizardStep >= 1 && d.currentWizardStep <= 8) {
       this.stepIndex.set(d.currentWizardStep - 1);
     }
     this.form = {
@@ -734,6 +1310,9 @@ export class TournamentWizardPage implements OnInit {
       ruleSetId: d.ruleSetId ?? this.form.ruleSetId,
       customFieldsJson: d.customFieldsJson ?? null,
       duplicateRule: d.duplicateRule ?? 'PLAYER_CATEGORY',
+      defaultDrawFormat: d.defaultDrawFormat ?? 'KNOCKOUT',
+      defaultSeparationMode: d.defaultSeparationMode ?? 'FIRST_ROUND',
     };
+    this.formVersion.update((v) => v + 1);
   }
 }

@@ -81,6 +81,18 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 </p>
                 <p class="text-xs text-[#64748B]">Payment Status: <strong>{{ res.paymentStatus }}</strong></p>
 
+                <div class="rounded-xl border border-emerald-200 bg-white p-4 flex flex-wrap items-center gap-4">
+                  <img
+                    [src]="passQrUrl(res.registrationCode)"
+                    alt="Player Venue Check-In QR Pass"
+                    class="w-28 h-28 rounded border border-[#E2E8F0]"
+                  />
+                  <div class="text-xs space-y-1">
+                    <p class="font-bold text-[#0F172A]">Your Venue Check-In QR Pass</p>
+                    <p class="text-[#475569]">Show this QR code at the tournament check-in desk on match day for 1-second verification.</p>
+                  </div>
+                </div>
+
                 @if (res.paymentOrderId && res.paymentStatus !== 'PAID' && res.paymentStatus !== 'NOT_REQUIRED') {
                   <button type="button" class="tos-btn-primary px-4 py-2.5 text-xs cursor-pointer" (click)="paySandbox(res)">
                     Complete Sandbox Entry Fee ({{ (res.amountMinor / 100).toFixed(0) }} {{ res.currency }})
@@ -159,28 +171,41 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 
                   @if (selectedCategory()?.matchFormat === 'DOUBLES') {
                     <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
-                      <p class="text-xs font-bold text-[#0F172A]">Doubles Partner Details</p>
-                      <div class="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label for="tok-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
-                          <input id="tok-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                        </div>
-                        <div>
-                          <label for="tok-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email *</label>
-                          <input id="tok-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                        </div>
-                        <div>
-                          <label for="tok-pphone" class="block text-xs font-semibold text-[#334155] mb-1">Partner Phone</label>
-                          <input id="tok-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                        </div>
-                        <div>
-                          <label for="tok-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender</label>
-                          <select id="tok-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                            <option value="MALE">Male</option>
-                            <option value="FEMALE">Female</option>
-                          </select>
-                        </div>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs font-bold text-[#0F172A]">Doubles Partner Details</p>
+                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
+                          <input type="checkbox" formControlName="partnerWanted" />
+                          <span>Need a partner (Join Open Partner Pool)</span>
+                        </label>
                       </div>
+                      @if (regForm.controls.partnerWanted.value) {
+                        <div>
+                          <label for="tok-pnotes" class="block text-xs font-semibold text-[#334155] mb-1">Partner Preference / Skill Note</label>
+                          <input id="tok-pnotes" type="text" formControlName="partnerNotes" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Looking for intermediate back-court partner" />
+                        </div>
+                      } @else {
+                        <div class="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label for="tok-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
+                            <input id="tok-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                          </div>
+                          <div>
+                            <label for="tok-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email *</label>
+                            <input id="tok-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                          </div>
+                          <div>
+                            <label for="tok-pphone" class="block text-xs font-semibold text-[#334155] mb-1">Partner Phone</label>
+                            <input id="tok-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                          </div>
+                          <div>
+                            <label for="tok-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender</label>
+                            <select id="tok-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                              <option value="MALE">Male</option>
+                              <option value="FEMALE">Female</option>
+                            </select>
+                          </div>
+                        </div>
+                      }
                     </div>
                   }
 
@@ -253,6 +278,8 @@ export class PublicTokenizedRegisterPage implements OnInit {
     partnerEmail: [''],
     partnerPhone: [''],
     partnerGender: ['MALE'],
+    partnerWanted: [false],
+    partnerNotes: [''],
     couponCode: [''],
   });
 
@@ -367,10 +394,12 @@ export class PublicTokenizedRegisterPage implements OnInit {
         clubName: v.clubName.trim() || undefined,
         guardianName: v.guardianName.trim() || undefined,
         guardianPhone: v.guardianPhone.trim() || undefined,
-        partnerFullName: v.partnerFullName.trim() || undefined,
-        partnerEmail: v.partnerEmail.trim() || undefined,
-        partnerPhone: v.partnerPhone.trim() || undefined,
+        partnerFullName: v.partnerWanted ? undefined : (v.partnerFullName.trim() || undefined),
+        partnerEmail: v.partnerWanted ? undefined : (v.partnerEmail.trim() || undefined),
+        partnerPhone: v.partnerWanted ? undefined : (v.partnerPhone.trim() || undefined),
         partnerGender: v.partnerGender,
+        partnerWanted: v.partnerWanted,
+        partnerNotes: v.partnerNotes.trim() || undefined,
         couponCode: v.couponCode.trim() || undefined,
         customValues: Object.values(this.customValues),
       })
@@ -384,6 +413,10 @@ export class PublicTokenizedRegisterPage implements OnInit {
           this.submitError.set(err?.error?.detail ?? 'Registration failed.');
         },
       });
+  }
+
+  protected passQrUrl(code: string): string {
+    return this.api.getTokenizedPassQrUrl(this.token, code);
   }
 
   protected paySandbox(res: PublicRegistrationResponse): void {

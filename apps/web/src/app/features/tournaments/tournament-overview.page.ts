@@ -67,6 +67,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <nav class="flex flex-wrap gap-2 pt-2 border-t border-white/15 text-xs font-semibold">
               <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white text-[#06182F] px-3 py-1.5">Overview</a>
               <a [routerLink]="['/app/tournaments', t.id, 'registrations']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Registrations</a>
+              <a [routerLink]="['/app/tournaments', t.id, 'check-in']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">QR Check-In</a>
               <a [routerLink]="['/app/tournaments', t.id, 'form-builder']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Form Builder</a>
               <a [routerLink]="['/app/tournaments', t.id, 'categories']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Categories ({{ t.categories.length }})</a>
               <a [routerLink]="['/app/tournaments', t.id, 'draws']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Draws &amp; Fixtures</a>

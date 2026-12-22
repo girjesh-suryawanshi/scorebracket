@@ -40,6 +40,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       [class]="wsState() === 'CONNECTED' ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'">
                   WS: {{ wsState() }} · v{{ s.version }}
                 </span>
+                @if (offlineQueueCount() > 0) {
+                  <button type="button" class="rounded-full bg-amber-400 text-black px-3 py-1 font-bold cursor-pointer" (click)="flushOfflineQueue()">
+                    Queued Offline ({{ offlineQueueCount() }}) · Sync Now
+                  </button>
+                }
                 <app-tos-status-badge [label]="s.status" [tone]="s.status === 'IN_PROGRESS' ? 'live' : 'success'" />
                 <a routerLink="/app/scoring" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold">← Live Matches</a>
               </div>
@@ -168,21 +173,28 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     </button>
                   </div>
 
-                  <div class="flex flex-wrap gap-2 text-xs">
-                    <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('UNDO')">
-                      ↺ Undo Point
-                    </button>
-                    <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('SWAP_SERVER')">
-                      ⇄ Swap Server
-                    </button>
-                    @if (s.intervalActive) {
-                      <button type="button" [disabled]="busy()" class="rounded-lg bg-emerald-600 text-white px-3 py-2 font-semibold cursor-pointer" (click)="sendCommand('RESUME_INTERVAL')">
-                        Resume Play
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('UNDO')">
+                        ↺ Undo Point
                       </button>
-                    }
-                    <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="rounded-lg border border-red-300 bg-red-50 text-red-700 px-3 py-2 font-semibold cursor-pointer" (click)="retire(1)">
-                      Declare Side 1 Winner (Ret.)
-                    </button>
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('SWAP_SERVER')">
+                        ⇄ Swap Server
+                      </button>
+                      @if (s.intervalActive) {
+                        <button type="button" [disabled]="busy()" class="rounded-lg bg-emerald-600 text-white px-3 py-2 font-semibold cursor-pointer" (click)="sendCommand('RESUME_INTERVAL')">
+                          Resume Play
+                        </button>
+                      }
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="rounded-lg border border-red-300 bg-red-50 text-red-700 px-3 py-2 font-semibold cursor-pointer" (click)="retire(1)">
+                        Declare Side 1 Winner (Ret.)
+                      </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1">
+                      <span class="font-semibold text-[#334155]">🏸 Shuttles: <strong>{{ s.shuttlesUsed }}</strong></span>
+                      <button type="button" class="rounded bg-white border border-[#CBD5E1] px-2 py-0.5 font-bold cursor-pointer" (click)="adjustShuttle(-1)">-</button>
+                      <button type="button" class="rounded bg-[#0755FF] text-white px-2 py-0.5 font-bold cursor-pointer" (click)="adjustShuttle(1)">+</button>
+                    </div>
                   </div>
                 </div>
               }
@@ -223,7 +235,9 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
   protected readonly wsState = signal<WsConnectionState>('DISCONNECTED');
   protected readonly busy = signal(false);
   protected readonly mode = signal<'scorer' | 'umpire' | 'display'>('scorer');
+  protected readonly offlineQueueCount = signal(0);
   private unsubWs?: () => void;
+  private onlineHandler?: () => void;
 
   protected readonly curGame = computed(() => {
     const s = this.session();
@@ -248,6 +262,11 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
     if (!orgId) return;
 
     if (matchId) {
+      this.syncOfflineCount(matchId);
+      if (typeof window !== 'undefined') {
+        this.onlineHandler = () => this.flushOfflineQueue();
+        window.addEventListener('online', this.onlineHandler);
+      }
       this.api.getSession(orgId, matchId).subscribe({
         next: (s) => this.bindSession(orgId, s),
         error: () => this.api.startSession(orgId, matchId).subscribe((s) => this.bindSession(orgId, s)),
@@ -259,6 +278,9 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.unsubWs?.();
+    if (typeof window !== 'undefined' && this.onlineHandler) {
+      window.removeEventListener('online', this.onlineHandler);
+    }
   }
 
   private bindSession(orgId: string, s: ScoringSessionDto): void {
@@ -287,6 +309,51 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
     this.sendCommand('RETIRE', winnerSide, 'Medical retirement');
   }
 
+  protected adjustShuttle(delta: number): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const cur = this.session();
+    if (!orgId || !cur) return;
+    this.api.adjustShuttleCount(orgId, cur.matchId, delta).subscribe({
+      next: (updated) => this.session.set(updated),
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Shuttle count update failed.', tone: 'error' }),
+    });
+  }
+
+  protected flushOfflineQueue(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const cur = this.session();
+    if (!orgId || !cur || typeof window === 'undefined') return;
+    const queue = this.readQueue(cur.matchId);
+    if (queue.length === 0) return;
+
+    const next = queue[0];
+    this.busy.set(true);
+    this.api
+      .applyCommand(orgId, cur.matchId, {
+        clientEventId: next.clientEventId,
+        expectedVersion: cur.version,
+        commandType: next.commandType,
+        side: next.side,
+        reason: next.reason,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.session.set(updated);
+          const rest = queue.slice(1);
+          this.writeQueue(cur.matchId, rest);
+          this.busy.set(false);
+          if (rest.length > 0) {
+            this.flushOfflineQueue();
+          } else {
+            this.toast.show({ title: 'Offline score commands synced cleanly.', tone: 'success' });
+          }
+        },
+        error: () => {
+          this.busy.set(false);
+        },
+      });
+  }
+
   protected sendCommand(
     commandType: 'POINT' | 'UNDO' | 'SWAP_SERVER' | 'RESUME_INTERVAL' | 'RETIRE',
     side?: number,
@@ -296,10 +363,11 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
     const cur = this.session();
     if (!orgId || !cur) return;
 
+    const clientEventId = crypto.randomUUID();
     this.busy.set(true);
     this.api
       .applyCommand(orgId, cur.matchId, {
-        clientEventId: crypto.randomUUID(),
+        clientEventId,
         expectedVersion: cur.version,
         commandType,
         side,
@@ -315,9 +383,40 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.busy.set(false);
+          if (err?.status === 0 && typeof window !== 'undefined') {
+            const q = this.readQueue(cur.matchId);
+            q.push({ clientEventId, commandType, side, reason });
+            this.writeQueue(cur.matchId, q);
+            this.toast.show({ title: 'Offline detected — score queued locally for sync.', tone: 'warning' });
+            return;
+          }
           this.toast.show({ title: err?.error?.detail ?? 'Scoring command rejected.', tone: 'error' });
           this.api.getSession(orgId, cur.matchId).subscribe((fresh) => this.session.set(fresh));
         },
       });
+  }
+
+  private queueKey(matchId: string): string {
+    return `tos_offline_score_queue_${matchId}`;
+  }
+
+  private readQueue(matchId: string): { clientEventId: string; commandType: 'POINT' | 'UNDO' | 'SWAP_SERVER' | 'RESUME_INTERVAL' | 'RETIRE'; side?: number; reason?: string }[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(this.queueKey(matchId));
+      return raw ? (JSON.parse(raw) as []) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeQueue(matchId: string, q: unknown[]): void {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(this.queueKey(matchId), JSON.stringify(q));
+    this.offlineQueueCount.set(q.length);
+  }
+
+  private syncOfflineCount(matchId: string): void {
+    this.offlineQueueCount.set(this.readQueue(matchId).length);
   }
 }

@@ -39,10 +39,6 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
     await page.goto('/app/tournaments/new');
     await page.getByLabel(/Tournament Name/i).fill(`Corporate Badminton Cup ${ts}`);
     await page.getByRole('button', { name: /Save & Next/i }).click();
-
-    await page.getByLabel(/Primary Venue Name/i).fill('Corporate Indoor Arena');
-    await page.getByLabel(/Start Date/i).fill('2026-12-26');
-    await page.getByLabel(/End Date/i).fill('2026-12-27');
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
     // Add Free custom category
@@ -53,6 +49,14 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
     await page.locator('#wc-free').check();
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText('Employee Singles').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByLabel(/Primary Venue Name/i).fill('Corporate Indoor Arena');
+    await page.getByLabel(/Start Date/i).fill('2026-12-26');
+    await page.getByLabel(/End Date/i).fill('2026-12-27');
+    await page.getByRole('button', { name: /Save & Next/i }).click();
 
     // Configure duplicate rule on Step 5 and navigate to Form Builder
     await page.getByRole('link', { name: 'Overview' }).click();

@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -67,6 +68,15 @@ public class GlobalExceptionHandler {
         );
         pd.setTitle(ex.getStatusCode().toString());
         pd.setType(URI.create("https://tournamentos.dev/problems/request-rejected"));
+        attachCorrelationId(pd);
+        return pd;
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ProblemDetail handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.METHOD_NOT_ALLOWED, ex.getMessage());
+        pd.setTitle("Method Not Allowed");
+        pd.setType(URI.create("https://tournamentos.dev/problems/method-not-allowed"));
         attachCorrelationId(pd);
         return pd;
     }

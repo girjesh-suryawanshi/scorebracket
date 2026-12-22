@@ -7,6 +7,7 @@ import {
   MatchOpsApiService,
   OpsMatchDto,
 } from '../../core/operations/match-ops.service';
+import { CheckInApiService } from '../../core/players/check-in.service';
 import { StompRealtimeService, WsConnectionState } from '../../core/realtime/stomp-realtime.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
@@ -126,6 +127,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           @if (m.courtName) {
                             <p class="text-[11px] text-[#64748B]">Court: {{ m.courtName }} @if (m.umpireName) { · Umpire: {{ m.umpireName }} }</p>
                           }
+                          @if (restLabel(m.player1RestEndsAt); as r1) {
+                            <span class="inline-block mt-1 mr-1 rounded bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                              ⏳ {{ m.player1Name }} rest: {{ r1 }} ({{ m.player1RestingMatchCode }})
+                            </span>
+                          }
+                          @if (restLabel(m.player2RestEndsAt); as r2) {
+                            <span class="inline-block mt-1 rounded bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                              ⏳ {{ m.player2Name }} rest: {{ r2 }} ({{ m.player2RestingMatchCode }})
+                            </span>
+                          }
                         </div>
                         <app-tos-status-badge
                           [label]="m.opsState"
@@ -145,6 +156,21 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                             Start Warmup
                           </button>
                         }
+                        <a
+                          [href]="whatsappCallUrl(m)"
+                          target="_blank"
+                          rel="noopener"
+                          class="rounded border border-emerald-300 bg-emerald-50 text-emerald-800 px-2.5 py-1 font-semibold hover:bg-emerald-100"
+                        >
+                          WhatsApp Call ↗
+                        </a>
+                        <button
+                          type="button"
+                          class="rounded border border-blue-200 bg-blue-50 text-[#0755FF] px-2.5 py-1 font-semibold hover:bg-blue-100 cursor-pointer"
+                          (click)="createMatchCheckInQr(m)"
+                        >
+                          Match Check-In QR
+                        </button>
                         <button type="button" class="rounded border border-red-300 bg-red-50 text-red-700 px-2.5 py-1 font-semibold hover:bg-red-100 cursor-pointer" (click)="openOutcomeModal(m)">
                           Walkover / Retire
                         </button>
@@ -276,6 +302,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 export class MatchCommandCenterPage implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(MatchOpsApiService);
+  private readonly checkInApi = inject(CheckInApiService);
   private readonly stomp = inject(StompRealtimeService);
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
@@ -287,8 +314,10 @@ export class MatchCommandCenterPage implements OnInit, OnDestroy {
   protected readonly callModalOpen = signal(false);
   protected readonly outcomeModalOpen = signal(false);
   protected readonly incidentModalOpen = signal(false);
+  protected readonly nowMs = signal(Date.now());
   protected stateFilter = '';
   private unsubWs?: () => void;
+  private tickTimer?: ReturnType<typeof setInterval>;
 
   protected readonly filteredMatches = computed(() => {
     const matches = this.board()?.matches ?? [];
@@ -317,6 +346,9 @@ export class MatchCommandCenterPage implements OnInit, OnDestroy {
     const tid = this.route.snapshot.paramMap.get('id');
     if (!orgId || !tid) return;
     this.api.getCommandCenter(orgId, tid).subscribe((b) => this.board.set(b));
+    if (typeof window !== 'undefined') {
+      this.tickTimer = setInterval(() => this.nowMs.set(Date.now()), 1000);
+    }
     this.unsubWs = this.stomp.subscribe<CommandCenterDto>(
       `/topic/org/${orgId}/tournaments/${tid}/operations`,
       (updated) => this.board.set(updated),
@@ -326,6 +358,23 @@ export class MatchCommandCenterPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.unsubWs?.();
+    if (this.tickTimer) clearInterval(this.tickTimer);
+  }
+
+  protected restLabel(iso: string | null): string | null {
+    if (!iso) return null;
+    const ms = new Date(iso).getTime() - this.nowMs();
+    if (Number.isNaN(ms) || ms <= 0) return null;
+    const totalSec = Math.ceil(ms / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  protected whatsappCallUrl(m: OpsMatchDto): string {
+    const rawPhone = (m.player1Phone || m.player2Phone || '').replace(/[^0-9]/g, '');
+    const msg = `Match Call: ${m.matchCode} (${m.categoryName} - ${m.roundName}) — ${m.player1Name} vs ${m.player2Name}. Please report to ${m.courtName || 'assigned court'} immediately.`;
+    return rawPhone ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
   }
 
   protected toggleCheckIn(m: OpsMatchDto): void {
@@ -340,6 +389,30 @@ export class MatchCommandCenterPage implements OnInit, OnDestroy {
       },
       error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Check-in failed.', tone: 'error' }),
     });
+  }
+
+  protected createMatchCheckInQr(m: OpsMatchDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.board()?.tournamentId;
+    if (!orgId || !tid) return;
+    this.checkInApi
+      .createSession(orgId, tid, {
+        scopeType: 'MATCH',
+        matchId: m.matchId,
+        title: `Match ${m.matchCode} Check-In`,
+        verificationMode: 'FLEXIBLE',
+      })
+      .subscribe({
+        next: (s) => {
+          const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4201';
+          const url = `${origin}${s.sharePath}`;
+          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+            void navigator.clipboard.writeText(url);
+          }
+          this.toast.show({ title: `Match ${m.matchCode} Check-In QR link created & copied!`, tone: 'success' });
+        },
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not create Match QR.', tone: 'error' }),
+      });
   }
 
   protected openCallModal(m: OpsMatchDto): void {

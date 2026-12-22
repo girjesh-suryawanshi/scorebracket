@@ -105,6 +105,7 @@ public class ScoringService {
             boolean intervalActive,
             boolean deuce,
             boolean gamePoint,
+            int shuttlesUsed,
             String status,
             Integer winnerSlot,
             String scoreSummary,
@@ -549,9 +550,25 @@ public class ScoringService {
                 p1, p2, s.isDoubles(), s.getVersion(), s.getBestOfGames(), s.getPointsToWin(), s.getCapPoints(),
                 s.isWinByTwo(), s.getIntervalAtPoints(), s.getCurrentGame(), s.getServingSide(),
                 s.getServerMemberIndex(), s.getReceiverMemberIndex(), BadmintonMatchStateMachine.courtSide(serverPts),
-                s.isIntervalActive(), deuce, gp, s.getStatus(), s.getWinnerSlot(), summary, s.getScorerUserId(),
+                s.isIntervalActive(), deuce, gp, s.getShuttlesUsed(), s.getStatus(), s.getWinnerSlot(), summary, s.getScorerUserId(),
                 gameDtos, recent
         );
+    }
+
+    public ScoringSessionDto adjustShuttleCount(UUID orgId, UUID matchId, int delta, UUID actorUserId) {
+        ScoringSessionDto dto = txTemplate.execute(status -> {
+            ScoringSessionEntity s = sessionRepo.findByMatchIdAndOrganizationId(matchId, orgId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Scoring session not found."));
+            int next = Math.max(0, s.getShuttlesUsed() + delta);
+            s.setShuttlesUsed(next);
+            s.setUpdatedAt(Instant.now());
+            sessionRepo.saveAndFlush(s);
+            auditService.record(orgId, actorUserId, "SHUTTLE_COUNT_UPDATED", "Match", matchId.toString(),
+                    "{\"shuttlesUsed\":" + next + "}");
+            return buildDto(orgId, s);
+        });
+        emitOutboxAndBroadcast(dto);
+        return dto;
     }
 
     private String formatScoreSummary(List<MatchGameEntity> games) {

@@ -113,6 +113,10 @@ export interface TournamentDetailDto {
   publishedAt: string | null;
   customFieldsJson: string | null;
   duplicateRule: string;
+  defaultDrawFormat: string;
+  defaultSeparationMode: string;
+  registrationFormTemplate: string | null;
+  wizardPreferencesJson: string | null;
   categories: CategoryDto[];
   staff: StaffMemberDto[];
   statusHistory: StatusHistoryDto[];

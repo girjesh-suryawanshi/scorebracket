@@ -18,6 +18,8 @@ interface CompetitionGroupRepository extends JpaRepository<CompetitionGroupEntit
 
 interface GroupMembershipRepository extends JpaRepository<GroupMembershipEntity, UUID> {
     List<GroupMembershipEntity> findByGroupIdOrderByPositionOrderAsc(UUID groupId);
+
+    void deleteByGroupId(UUID groupId);
 }
 
 interface DrawRepository extends JpaRepository<DrawEntity, UUID> {
@@ -30,8 +32,16 @@ interface DrawVersionRepository extends JpaRepository<DrawVersionEntity, UUID> {
     long countByDrawId(UUID drawId);
 }
 
+interface DrawRevisionRepository extends JpaRepository<DrawRevisionEntity, UUID> {
+    List<DrawRevisionEntity> findByDrawIdOrderByRevisionNumberDesc(UUID drawId);
+
+    long countByDrawId(UUID drawId);
+}
+
 interface MatchRepository extends JpaRepository<MatchEntity, UUID> {
     List<MatchEntity> findByDrawVersionIdOrderByRoundNumberAscMatchOrderAsc(UUID drawVersionId);
+
+    List<MatchEntity> findByGroupIdOrderByRoundNumberAscMatchOrderAsc(UUID groupId);
 
     Optional<MatchEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
 

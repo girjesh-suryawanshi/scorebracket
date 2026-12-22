@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -82,6 +83,18 @@ public class ScoringController {
     ) {
         requireScoringManage(principal, orgId);
         return scoringService.acquireOrHandoffLock(orgId, matchId, principal.userId());
+    }
+
+    @PostMapping("/api/v1/organizations/{orgId}/scoring/matches/{matchId}/shuttle")
+    @Operation(summary = "Increment or decrement shuttlecocks used in match")
+    public ScoringService.ScoringSessionDto adjustShuttle(
+            @PathVariable UUID orgId,
+            @PathVariable UUID matchId,
+            @RequestParam(name = "delta", defaultValue = "1") int delta,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireScoringManage(principal, orgId);
+        return scoringService.adjustShuttleCount(orgId, matchId, delta, principal.userId());
     }
 
     @GetMapping("/api/v1/organizations/{orgId}/scoring/courts/{courtId}/display")

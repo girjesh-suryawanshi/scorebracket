@@ -158,6 +158,14 @@ export const routes: Routes = [
       import('./features/registrations/tournament-registrations.page').then((m) => m.TournamentRegistrationsPage),
   },
   {
+    path: 'app/tournaments/:id/check-in',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/registrations/tournament-checkin-dashboard.page').then(
+        (m) => m.TournamentCheckInDashboardPage,
+      ),
+  },
+  {
     path: 'app/tournaments/:id/form-builder',
     canActivate: [authGuard],
     loadComponent: () =>
@@ -362,10 +370,49 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'p/check-in/:token',
+    loadComponent: () =>
+      import('./features/public-portal/public-qr-checkin.page').then(
+        (m) => m.PublicQrCheckInPage,
+      ),
+  },
+  {
     path: 'p/live/:token',
     loadComponent: () =>
       import('./features/public-portal/public-live-scoring.page').then(
         (m) => m.PublicLiveScoringPage,
+      ),
+  },
+  {
+    path: 'p/live/:token/tv',
+    data: { displayMode: 'tv' },
+    loadComponent: () =>
+      import('./features/public-portal/public-live-tv-overlay.page').then(
+        (m) => m.PublicLiveTvOverlayPage,
+      ),
+  },
+  {
+    path: 'p/live/:token/overlay',
+    data: { displayMode: 'overlay' },
+    loadComponent: () =>
+      import('./features/public-portal/public-live-tv-overlay.page').then(
+        (m) => m.PublicLiveTvOverlayPage,
+      ),
+  },
+  {
+    path: 'tournaments',
+    data: { directoryTab: 'tournaments' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournaments-directory.page').then(
+        (m) => m.PublicTournamentsDirectoryPage,
+      ),
+  },
+  {
+    path: 'rankings',
+    data: { directoryTab: 'rankings' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournaments-directory.page').then(
+        (m) => m.PublicTournamentsDirectoryPage,
       ),
   },
   {

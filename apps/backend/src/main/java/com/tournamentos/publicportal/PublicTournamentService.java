@@ -142,6 +142,8 @@ public class PublicTournamentService {
             int currentGame,
             int side1Points,
             int side2Points,
+            int servingSide,
+            int shuttlesUsed,
             String scoreSummary,
             String status
     ) {}
@@ -162,7 +164,9 @@ public class PublicTournamentService {
             String partnerGender,
             LocalDate partnerDateOfBirth,
             String couponCode,
-            List<DynamicRegistrationFormService.CustomValueInput> customValues
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            Boolean partnerWanted,
+            String partnerNotes
     ) {
         public PublicRegistrationRequest(
                 UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
@@ -170,9 +174,20 @@ public class PublicTournamentService {
                 String partnerEmail, String partnerGender
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
-                    partnerFullName, partnerEmail, null, partnerGender, null, null, null);
+                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null);
         }
     }
+
+    public record PublicRankingDto(
+            UUID playerId,
+            String playerName,
+            String clubName,
+            String city,
+            String organizationName,
+            int eloRating,
+            int matchesPlayed,
+            int matchesWon
+    ) {}
 
     public record PublicRegistrationResponse(
             String registrationCode,
@@ -219,12 +234,26 @@ public class PublicTournamentService {
 
     @Transactional(readOnly = true)
     public List<PublicTournamentSummaryDto> listPublishedTournaments() {
+        return listPublishedTournaments(null, null, null, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicTournamentSummaryDto> listPublishedTournaments(String q, String city, String level, boolean freeOnly) {
+        String qNorm = q == null ? "" : q.trim().toLowerCase();
+        String cityNorm = city == null ? "" : city.trim().toLowerCase();
+        String levelNorm = level == null ? "" : level.trim().toUpperCase();
         return jdbcTemplate.query("""
                 SELECT t.slug, t.name, o.name AS org_name, t.level, t.venue_name, t.city,
                        t.start_date, t.end_date, t.status
                 FROM tournaments t
                 JOIN organizations o ON o.id = t.organization_id
                 WHERE t.is_public = TRUE AND t.status NOT IN ('DRAFT', 'CANCELLED', 'ARCHIVED')
+                  AND (? = '' OR LOWER(t.name) LIKE '%' || ? || '%' OR LOWER(COALESCE(t.venue_name, '')) LIKE '%' || ? || '%' OR LOWER(o.name) LIKE '%' || ? || '%')
+                  AND (? = '' OR LOWER(COALESCE(t.city, '')) LIKE '%' || ? || '%')
+                  AND (? = '' OR UPPER(t.level) = ?)
+                  AND (? = FALSE OR EXISTS (
+                      SELECT 1 FROM tournament_categories c WHERE c.tournament_id = t.id AND c.status = 'ACTIVE' AND c.entry_fee_minor = 0
+                  ))
                 ORDER BY t.start_date ASC NULLS LAST, t.created_at DESC
                 """, (rs, idx) -> new PublicTournamentSummaryDto(
                 rs.getString("slug"),
@@ -236,7 +265,33 @@ public class PublicTournamentService {
                 rs.getObject("start_date", LocalDate.class),
                 rs.getObject("end_date", LocalDate.class),
                 rs.getString("status")
-        ));
+        ), qNorm, qNorm, qNorm, qNorm, cityNorm, cityNorm, levelNorm, levelNorm, freeOnly);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicRankingDto> getPublicRankings(String q, String city) {
+        String qNorm = q == null ? "" : q.trim().toLowerCase();
+        String cityNorm = city == null ? "" : city.trim().toLowerCase();
+        return jdbcTemplate.query("""
+                SELECT p.id, p.full_name, p.club_name, p.city, o.name AS org_name,
+                       p.elo_rating, p.matches_played, p.matches_won
+                FROM players p
+                JOIN organizations o ON o.id = p.organization_id
+                WHERE (p.matches_played > 0 OR p.elo_rating <> 1200)
+                  AND (? = '' OR LOWER(p.full_name) LIKE '%' || ? || '%' OR LOWER(COALESCE(p.club_name, '')) LIKE '%' || ? || '%')
+                  AND (? = '' OR LOWER(COALESCE(p.city, '')) LIKE '%' || ? || '%')
+                ORDER BY p.elo_rating DESC, p.matches_won DESC, p.full_name ASC
+                LIMIT 100
+                """, (rs, idx) -> new PublicRankingDto(
+                rs.getObject("id", UUID.class),
+                rs.getString("full_name"),
+                rs.getString("club_name"),
+                rs.getString("city"),
+                rs.getString("org_name"),
+                rs.getInt("elo_rating"),
+                rs.getInt("matches_played"),
+                rs.getInt("matches_won")
+        ), qNorm, qNorm, qNorm, cityNorm, cityNorm);
     }
 
     @Transactional(readOnly = true)
@@ -421,6 +476,31 @@ public class PublicTournamentService {
         return QrCodeUtil.generatePng(base + route, 320);
     }
 
+    @Transactional(readOnly = true)
+    public byte[] generatePlayerPassQrPng(String registrationCode, String email) {
+        PublicPortalLookupDto found = lookupPlayerPortal(registrationCode, email);
+        return QrCodeUtil.generatePng(found.registrationCode(), 280);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] generateTokenizedPassQrPng(String token, String registrationCode) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        if (registrationCode == null || registrationCode.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "code is required.");
+        }
+        Integer exists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM registrations WHERE tournament_id = ? AND UPPER(registration_code) = UPPER(?)",
+                Integer.class, resolved.tournamentId(), registrationCode.trim()
+        );
+        if (exists == null || exists == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration code not found.");
+        }
+        return QrCodeUtil.generatePng(registrationCode.trim().toUpperCase(), 280);
+    }
+
     @Transactional
     public PaymentService.PaymentOrderDto confirmPublicCheckout(String slug, UUID orderId, PaymentService.VerifyPaymentRequest req) {
         Map<String, Object> t = requirePublishedTournament(slug);
@@ -473,6 +553,31 @@ public class PublicTournamentService {
         );
     }
 
+    @Transactional
+    public RegistrationService.WithdrawalRequestDto requestPublicWithdrawal(String registrationCode, String email, String reason) {
+        if (registrationCode == null || registrationCode.isBlank() || email == null || email.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "registrationCode and email are required.");
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT r.id AS reg_id, r.organization_id, r.tournament_id
+                FROM registrations r
+                JOIN registration_participants rp ON rp.registration_id = r.id
+                JOIN players p ON p.id = rp.player_id
+                WHERE UPPER(r.registration_code) = UPPER(?) AND LOWER(p.email) = LOWER(?)
+                LIMIT 1
+                """, registrationCode.trim(), email.trim());
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No matching registration found for code and email.");
+        }
+        Map<String, Object> r = rows.get(0);
+        return registrationService.submitWithdrawalRequest(
+                (UUID) r.get("organization_id"),
+                (UUID) r.get("tournament_id"),
+                (UUID) r.get("reg_id"),
+                reason
+        );
+    }
+
     private PublicRegistrationResponse performPublicRegistration(Map<String, Object> t, PublicRegistrationRequest req) {
         UUID orgId = (UUID) t.get("organization_id");
         UUID tid = (UUID) t.get("id");
@@ -492,7 +597,8 @@ public class PublicTournamentService {
         }
 
         var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
-                req.categoryId(), player1Id, partnerId, true, req.couponCode(), req.customValues()
+                req.categoryId(), player1Id, partnerId, true, req.couponCode(), req.customValues(),
+                req.partnerWanted(), req.partnerNotes()
         ));
 
         UUID paymentOrderId = null;
@@ -567,7 +673,7 @@ public class PublicTournamentService {
     private List<PublicLiveMatchDto> loadLiveScores(UUID tid) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT ss.match_id, m.match_code, c.name AS cat_name, m.round_name,
-                       ct.name AS court_name, ss.current_game, ss.status, m.score_summary,
+                       ct.name AS court_name, ss.current_game, ss.serving_side, ss.shuttles_used, ss.status, m.score_summary,
                        COALESCE(mg.side1_points, 0) AS s1_pts, COALESCE(mg.side2_points, 0) AS s2_pts
                 FROM scoring_sessions ss
                 JOIN matches m ON m.id = ss.match_id
@@ -591,6 +697,8 @@ public class PublicTournamentService {
                     ((Number) r.get("current_game")).intValue(),
                     ((Number) r.get("s1_pts")).intValue(),
                     ((Number) r.get("s2_pts")).intValue(),
+                    r.get("serving_side") != null ? ((Number) r.get("serving_side")).intValue() : 1,
+                    r.get("shuttles_used") != null ? ((Number) r.get("shuttles_used")).intValue() : 0,
                     (String) r.get("score_summary"),
                     (String) r.get("status")
             ));

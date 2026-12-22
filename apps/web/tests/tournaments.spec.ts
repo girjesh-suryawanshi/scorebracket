@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const SCRATCH = 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch';
 
 test.describe('Phase 08 Tournament Management', () => {
-  test('walks through 7-step creation wizard, categories, overview, and duplication cleanly', async ({ page }) => {
+  test('walks through 8-step creation wizard, categories, overview, and duplication cleanly', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
@@ -34,31 +34,32 @@ test.describe('Phase 08 Tournament Management', () => {
     await page.screenshot({ path: `${SCRATCH}/phase08-wizard-1440.png`, fullPage: true });
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
-    // Step 2: Dates & Venue
-    await expect(page.getByRole('heading', { name: /Step 2: Dates & Venue/i })).toBeVisible();
+    // Step 2: Competition Level & Type
+    await expect(page.getByRole('heading', { name: /Step 2: Competition Level/i })).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+
+    // Step 3: Sports & Categories
+    await expect(page.getByRole('heading', { name: /Step 3: Sports & Competition Categories/i })).toBeVisible();
+    await page.getByRole('button', { name: /^\+ Add$/ }).click();
+    await expect(page.getByText("Men's Singles (Open)").first()).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+
+    // Step 4 -> 5 -> 6 (Venue & Dates) -> 7 (Draw Format) -> 8 (Review & Publish)
+    await expect(page.getByRole('heading', { name: /Step 4: Tournament Rules/i })).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 5: Player Registration/i })).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 6: Venue, Courts/i })).toBeVisible();
     await page.getByLabel(/Primary Venue Name/i).fill('Balewadi Sports Complex');
     await page.getByLabel(/City/i).fill('Pune');
     await page.getByLabel(/Start Date/i).fill('2026-12-10');
     await page.getByLabel(/End Date/i).fill('2026-12-14');
     await page.getByRole('button', { name: /Save & Next/i }).click();
-
-    // Step 3: Categories
-    await expect(page.getByRole('heading', { name: /Step 3: Competition Categories/i })).toBeVisible();
-    await page.getByRole('button', { name: /^\+ Add$/ }).click();
-    await expect(page.getByText("Men's Singles (Open)").first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Step 7: Draw & Competition Format/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
-    // Step 4 -> 5 -> 6 -> 7
-    await expect(page.getByRole('heading', { name: /Step 4: Badminton Rules/i })).toBeVisible();
-    await page.getByRole('button', { name: /Save & Next/i }).click();
-    await expect(page.getByRole('heading', { name: /Step 5: Registration Policy/i })).toBeVisible();
-    await page.getByRole('button', { name: /Save & Next/i }).click();
-    await expect(page.getByRole('heading', { name: /Step 6: Staff & Roles/i })).toBeVisible();
-    await page.getByRole('button', { name: /Assign Staff/i }).click();
-    await page.getByRole('button', { name: /Save & Next/i }).click();
-
-    // Step 7: Review & Publish
-    await expect(page.getByRole('heading', { name: /Step 7: Review & Publish/i })).toBeVisible();
+    // Step 8: Review & Publish
+    await expect(page.getByRole('heading', { name: /Step 8: Review & Publish/i })).toBeVisible();
     await expect(page.getByText(/All required fields and categories are complete/i)).toBeVisible();
     await page.getByRole('button', { name: /Publish Tournament/i }).click();
 

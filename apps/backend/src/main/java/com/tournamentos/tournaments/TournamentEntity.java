@@ -4,12 +4,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
+@DynamicUpdate
 @Table(name = "tournaments")
 class TournamentEntity {
 
@@ -48,6 +50,18 @@ class TournamentEntity {
 
     @Column(name = "duplicate_rule", nullable = false, length = 32)
     private String duplicateRule = "PLAYER_CATEGORY";
+
+    @Column(name = "default_draw_format", nullable = false, length = 48)
+    private String defaultDrawFormat = "KNOCKOUT";
+
+    @Column(name = "default_separation_mode", nullable = false, length = 32)
+    private String defaultSeparationMode = "FIRST_ROUND";
+
+    @Column(name = "registration_form_template", length = 64)
+    private String registrationFormTemplate;
+
+    @Column(name = "wizard_preferences_json", columnDefinition = "TEXT")
+    private String wizardPreferencesJson;
 
     @Column(name = "venue_name", length = 180)
     private String venueName;
@@ -175,6 +189,10 @@ class TournamentEntity {
     String getTagsJson() { return tagsJson; }
     String getCustomFieldsJson() { return customFieldsJson; }
     String getDuplicateRule() { return duplicateRule; }
+    String getDefaultDrawFormat() { return defaultDrawFormat; }
+    String getDefaultSeparationMode() { return defaultSeparationMode; }
+    String getRegistrationFormTemplate() { return registrationFormTemplate; }
+    String getWizardPreferencesJson() { return wizardPreferencesJson; }
     String getVenueName() { return venueName; }
     String getCity() { return city; }
     String getCountry() { return country; }
@@ -203,6 +221,10 @@ class TournamentEntity {
     void setTagsJson(String tagsJson) { this.tagsJson = tagsJson; }
     void setCustomFieldsJson(String customFieldsJson) { this.customFieldsJson = customFieldsJson; }
     void setDuplicateRule(String duplicateRule) { this.duplicateRule = duplicateRule; }
+    void setDefaultDrawFormat(String defaultDrawFormat) { this.defaultDrawFormat = defaultDrawFormat; }
+    void setDefaultSeparationMode(String defaultSeparationMode) { this.defaultSeparationMode = defaultSeparationMode; }
+    void setRegistrationFormTemplate(String registrationFormTemplate) { this.registrationFormTemplate = registrationFormTemplate; }
+    void setWizardPreferencesJson(String wizardPreferencesJson) { this.wizardPreferencesJson = wizardPreferencesJson; }
     void setVenueName(String venueName) { this.venueName = venueName; }
     void setCity(String city) { this.city = city; }
     void setCountry(String country) { this.country = country; }

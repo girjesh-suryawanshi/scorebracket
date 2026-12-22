@@ -26,6 +26,12 @@ export interface OpsMatchDto {
   calledAt: string | null;
   warmupStartedAt: string | null;
   liveStartedAt: string | null;
+  player1RestEndsAt: string | null;
+  player1RestingMatchCode: string | null;
+  player2RestEndsAt: string | null;
+  player2RestingMatchCode: string | null;
+  player1Phone: string | null;
+  player2Phone: string | null;
 }
 
 export interface CourtOccupancyDto {

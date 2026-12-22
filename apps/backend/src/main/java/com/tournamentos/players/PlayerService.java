@@ -4,6 +4,7 @@ import com.tournamentos.audit.AuditService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -13,9 +14,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,18 +32,33 @@ public class PlayerService {
     private final PlayerProfileRepository profileRepo;
     private final ConsentRecordRepository consentRepo;
     private final AuditService auditService;
+    private final JdbcTemplate jdbcTemplate;
 
     PlayerService(
             PlayerRepository playerRepo,
             PlayerProfileRepository profileRepo,
             ConsentRecordRepository consentRepo,
-            AuditService auditService
+            AuditService auditService,
+            JdbcTemplate jdbcTemplate
     ) {
         this.playerRepo = playerRepo;
         this.profileRepo = profileRepo;
         this.consentRepo = consentRepo;
         this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
     }
+
+    public record RatingHistoryDto(UUID matchId, String matchCode, int oldElo, int newElo, int delta, Instant createdAt) {}
+    public record HeadToHeadDto(UUID opponentPlayerId, String opponentName, int wins, int losses, String lastScore) {}
+    public record PlayerStatsDto(
+            UUID playerId,
+            String fullName,
+            int eloRating,
+            int matchesPlayed,
+            int matchesWon,
+            List<RatingHistoryDto> ratingHistory,
+            List<HeadToHeadDto> headToHead
+    ) {}
 
     public record PlayerDto(
             UUID id,
@@ -375,6 +393,71 @@ public class PlayerService {
     private boolean computeIsMinor(LocalDate dob) {
         if (dob == null) return false;
         return Period.between(dob, LocalDate.now()).getYears() < 18;
+    }
+
+    @Transactional(readOnly = true)
+    public PlayerStatsDto getPlayerStatsAndHeadToHead(UUID orgId, UUID playerId) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        Map<String, Object> statsRow = jdbcTemplate.queryForMap(
+                "SELECT elo_rating, matches_played, matches_won FROM players WHERE id = ? AND organization_id = ?",
+                playerId, orgId);
+
+        List<RatingHistoryDto> history = jdbcTemplate.query("""
+                SELECT h.match_id, m.match_code, h.old_elo, h.new_elo, h.delta, h.created_at
+                FROM player_rating_history h
+                JOIN matches m ON m.id = h.match_id
+                WHERE h.player_id = ? AND h.organization_id = ?
+                ORDER BY h.created_at DESC
+                LIMIT 25
+                """, (rs, idx) -> new RatingHistoryDto(
+                UUID.fromString(rs.getString("match_id")),
+                rs.getString("match_code"),
+                rs.getInt("old_elo"),
+                rs.getInt("new_elo"),
+                rs.getInt("delta"),
+                rs.getTimestamp("created_at").toInstant()
+        ), playerId, orgId);
+
+        Map<UUID, HeadToHeadDto> h2hMap = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT m.id AS match_id, m.winner_registration_id, m.score_summary,
+                       my_rp.registration_id AS my_reg_id,
+                       opp_p.id AS opp_id, opp_p.full_name AS opp_name
+                FROM matches m
+                JOIN match_participants my_mp ON my_mp.match_id = m.id
+                JOIN registration_participants my_rp ON my_rp.registration_id = my_mp.registration_id AND my_rp.player_id = ?
+                JOIN match_participants opp_mp ON opp_mp.match_id = m.id AND opp_mp.registration_id <> my_mp.registration_id
+                JOIN registration_participants opp_rp ON opp_rp.registration_id = opp_mp.registration_id AND opp_rp.active_flag = TRUE
+                JOIN players opp_p ON opp_p.id = opp_rp.player_id
+                WHERE m.organization_id = ? AND m.status = 'COMPLETED' AND m.is_bye = FALSE
+                  AND m.winner_registration_id IS NOT NULL
+                ORDER BY m.completed_at DESC NULLS LAST
+                """, rs -> {
+            UUID oppId = UUID.fromString(rs.getString("opp_id"));
+            String oppName = rs.getString("opp_name");
+            UUID winReg = UUID.fromString(rs.getString("winner_registration_id"));
+            UUID myReg = UUID.fromString(rs.getString("my_reg_id"));
+            boolean iWon = winReg.equals(myReg);
+            String score = rs.getString("score_summary");
+            HeadToHeadDto cur = h2hMap.get(oppId);
+            if (cur == null) {
+                h2hMap.put(oppId, new HeadToHeadDto(oppId, oppName, iWon ? 1 : 0, iWon ? 0 : 1, score));
+            } else {
+                h2hMap.put(oppId, new HeadToHeadDto(
+                        oppId, oppName, cur.wins() + (iWon ? 1 : 0), cur.losses() + (iWon ? 0 : 1),
+                        cur.lastScore() != null ? cur.lastScore() : score
+                ));
+            }
+        }, playerId, orgId);
+
+        return new PlayerStatsDto(
+                p.getId(), p.getFullName(),
+                ((Number) statsRow.get("elo_rating")).intValue(),
+                ((Number) statsRow.get("matches_played")).intValue(),
+                ((Number) statsRow.get("matches_won")).intValue(),
+                history,
+                new ArrayList<>(h2hMap.values())
+        );
     }
 
     private PlayerEntity findOwned(UUID orgId, UUID playerId) {

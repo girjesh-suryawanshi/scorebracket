@@ -29,12 +29,16 @@ test.describe('Phase 10 Payments & Financial Management', () => {
     await page.goto('/app/tournaments/new');
     await page.getByLabel(/Tournament Name/i).fill(`Payment Open ${unique}`);
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /^\+ Add$/ }).click();
+    await expect(page.getByText("Men's Singles (Open)").first()).toBeVisible();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
+    await page.getByRole('button', { name: /Save & Next/i }).click();
     await page.getByLabel(/Primary Venue Name/i).fill('Sports Complex');
     await page.getByLabel(/Start Date/i).fill('2026-12-10');
     await page.getByLabel(/End Date/i).fill('2026-12-12');
     await page.getByRole('button', { name: /Save & Next/i }).click();
-    await page.getByRole('button', { name: /^\+ Add$/ }).click();
-    await expect(page.getByText("Men's Singles (Open)").first()).toBeVisible();
 
     // Create adult player
     await page.goto('/app/players');

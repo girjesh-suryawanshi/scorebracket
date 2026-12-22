@@ -54,6 +54,12 @@ class RegistrationEntity {
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
 
+    @Column(name = "partner_wanted", nullable = false)
+    private boolean partnerWanted = false;
+
+    @Column(name = "partner_notes", length = 200)
+    private String partnerNotes;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -102,6 +108,19 @@ class RegistrationEntity {
     Integer getSeedNumber() { return seedNumber; }
     Instant getReservationExpiresAt() { return reservationExpiresAt; }
     Instant getCreatedAt() { return createdAt; }
+    boolean isPartnerWanted() { return partnerWanted; }
+    String getPartnerNotes() { return partnerNotes; }
+
+    void setPartnerWanted(boolean partnerWanted, String partnerNotes) {
+        this.partnerWanted = partnerWanted;
+        this.partnerNotes = partnerNotes;
+    }
+
+    void assignDoublesTeam(UUID teamId, Instant now) {
+        this.teamId = teamId;
+        this.partnerWanted = false;
+        this.updatedAt = now;
+    }
 
     void approve(UUID reviewerId, Instant now) {
         this.status = "APPROVED";

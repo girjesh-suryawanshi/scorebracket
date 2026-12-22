@@ -43,6 +43,7 @@ export interface CategoryResultsDto {
   completedMatches: number;
   matches: ResultMatchRowDto[];
   standings: StandingDto[];
+  plateStandings?: StandingDto[];
 }
 
 export interface TournamentResultsDto {
@@ -200,5 +201,16 @@ export class ResultsCertificatesApiService {
 
   verifyPublic(code: string) {
     return this.http.get<CertificateVerifyDto>(`/api/v1/public/certificates/verify/${code}`);
+  }
+
+  applyEloForCategory(orgId: string, tournamentId: string, categoryId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<{ categoryId: string; appliedMatches: number }>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/results/categories/${categoryId}/apply-elo`,
+          {},
+        ),
+      ),
+    );
   }
 }
