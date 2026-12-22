@@ -37,6 +37,66 @@ export interface AuditLogDto {
   createdAt: string;
 }
 
+export interface DashboardInsightsDto {
+  liveTournaments: number;
+  upcomingTournaments: number;
+  completedTournaments: number;
+  pendingRegistrations: number;
+  remainingMatches: number;
+  activeCourts: number;
+  todaysMatches: number;
+}
+
+export interface DashboardTournamentItemDto {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  level: string;
+  tournamentType: string;
+  startDate: string | null;
+  endDate: string | null;
+  categoryCount: number;
+  registeredCount: number;
+  pendingCount: number;
+  checkedInCount: number;
+  drawCount: number;
+  scheduledCount: number;
+  matchesCount: number;
+  completedMatchesCount: number;
+  liveMatchesCount: number;
+  certificatesCount: number;
+  completionPercent: number;
+  currentStageLabel: string;
+  nextActionLabel: string;
+  nextActionRoute: string;
+}
+
+export interface DashboardLiveMatchDto {
+  matchId: string;
+  tournamentId: string;
+  tournamentName: string;
+  matchCode: string;
+  categoryName: string;
+  courtName: string | null;
+  player1Name: string;
+  player2Name: string;
+  scoreSummary: string | null;
+  status: string;
+}
+
+export interface DashboardUpcomingMatchDto {
+  matchId: string;
+  tournamentId: string;
+  tournamentName: string;
+  matchCode: string;
+  categoryName: string;
+  courtName: string | null;
+  player1Name: string;
+  player2Name: string;
+  scheduledStart: string | null;
+}
+
 export interface DashboardSummaryDto {
   organization: OrganizationDto;
   kpis: DashboardKpisDto;
@@ -44,6 +104,10 @@ export interface DashboardSummaryDto {
   unreadNotifications: number;
   activityTrend: DashboardTrendPointDto[];
   recentActivity: AuditLogDto[];
+  insights?: DashboardInsightsDto;
+  tournaments?: DashboardTournamentItemDto[];
+  liveMatchFeed?: DashboardLiveMatchDto[];
+  upcomingMatches?: DashboardUpcomingMatchDto[];
 }
 
 export interface SearchHitDto {

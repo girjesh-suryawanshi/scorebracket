@@ -55,27 +55,68 @@ export interface TournamentResultsDto {
   categories: CategoryResultsDto[];
 }
 
+export interface CertificatePresetDto {
+  templateType: 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
+  presetKey: string;
+  name: string;
+  description: string;
+  titleText: string;
+  subtitleText: string;
+  primaryColor: string;
+  accentColor: string;
+  backgroundStyle: string;
+  fontFamily: string;
+}
+
+export interface EligibleRecipientDto {
+  registrationId: string;
+  categoryId: string;
+  categoryName: string;
+  participantName: string;
+  rankPosition: number;
+  awardLabel: string;
+  suggestedType: 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
+  existingPhotoAssetId: string | null;
+  alreadyIssued: boolean;
+}
+
 export interface CertificateTemplateDto {
   id: string;
   name: string;
   templateType: string;
+  presetKey?: string;
+  orientation?: string;
+  backgroundStyle?: string;
+  fontFamily?: string;
+  fontSizeScale?: string;
+  textAlignment?: string;
   titleText: string;
   subtitleText: string;
   primaryColor: string;
   accentColor: string;
   showQr: boolean;
+  includePlayerPhoto?: boolean;
+  orgLogoAssetId?: string | null;
+  tournamentLogoAssetId?: string | null;
   directorLabel: string;
+  directorDesignation?: string;
   refereeLabel: string;
+  refereeDesignation?: string;
+  layoutConfigJson?: string | null;
   status: string;
 }
 
 export interface CertificateDto {
   id: string;
   categoryId: string | null;
+  registrationId?: string | null;
+  templateId?: string | null;
+  certificateType?: string;
   verificationCode: string;
   recipientName: string;
   awardTitle: string;
   categoryName: string | null;
+  playerPhotoAssetId?: string | null;
   status: string;
   revokedReason: string | null;
   issuedAt: string;
@@ -85,7 +126,13 @@ export interface CertificateDto {
 export interface CertificatesWorkspaceDto {
   tournamentId: string;
   tournamentName: string;
+  organizationName?: string;
+  tournamentDateText?: string;
+  venueText?: string;
+  defaultOrgLogoAssetId?: string | null;
+  presets?: CertificatePresetDto[];
   templates: CertificateTemplateDto[];
+  eligibleRecipients?: EligibleRecipientDto[];
   certificates: CertificateDto[];
   totalIssued: number;
   revokedCount: number;
@@ -102,6 +149,31 @@ export interface CertificateVerifyDto {
   organizationName: string;
   issuedAt: string;
   revokedReason: string | null;
+}
+
+export interface SaveCertificateTemplatePayload {
+  id?: string | null;
+  name: string;
+  templateType: string;
+  presetKey?: string;
+  orientation?: string;
+  backgroundStyle?: string;
+  fontFamily?: string;
+  fontSizeScale?: string;
+  textAlignment?: string;
+  titleText: string;
+  subtitleText: string;
+  primaryColor: string;
+  accentColor: string;
+  showQr: boolean;
+  includePlayerPhoto?: boolean;
+  orgLogoAssetId?: string | null;
+  tournamentLogoAssetId?: string | null;
+  directorLabel?: string;
+  directorDesignation?: string;
+  refereeLabel?: string;
+  refereeDesignation?: string;
+  layoutConfigJson?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -154,19 +226,25 @@ export class ResultsCertificatesApiService {
     );
   }
 
-  saveTemplate(
+  uploadCertificateAsset(
     orgId: string,
     tournamentId: string,
-    payload: {
-      name: string;
-      templateType: string;
-      titleText: string;
-      subtitleText: string;
-      primaryColor: string;
-      accentColor: string;
-      showQr: boolean;
-    },
+    kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO' | 'PLAYER_PHOTO',
+    file: File,
   ) {
+    const fd = new FormData();
+    fd.append('file', file);
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<{ assetId: string; filename: string; mimeType: string; byteSize: number }>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/assets?kind=${kind}`,
+          fd,
+        ),
+      ),
+    );
+  }
+
+  saveTemplate(orgId: string, tournamentId: string, payload: SaveCertificateTemplatePayload) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<CertificateTemplateDto>(
@@ -177,12 +255,38 @@ export class ResultsCertificatesApiService {
     );
   }
 
-  bulkIssue(orgId: string, tournamentId: string, scope: 'PODIUM' | 'PARTICIPANTS', templateId?: string) {
+  bulkIssue(
+    orgId: string,
+    tournamentId: string,
+    scope: 'PODIUM' | 'PARTICIPANTS' | 'SELECTED',
+    templateId?: string,
+    extra?: {
+      certificateType?: string;
+      registrationIds?: string[];
+      playerPhotoOverrides?: Record<string, string>;
+    },
+  ) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<CertificatesWorkspaceDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/issue`,
-          { scope, templateId },
+          { scope, templateId, ...extra },
+        ),
+      ),
+    );
+  }
+
+  regenerateCertificate(
+    orgId: string,
+    tournamentId: string,
+    certId: string,
+    payload?: { templateId?: string; playerPhotoAssetId?: string },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CertificatesWorkspaceDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/${certId}/regenerate`,
+          payload ?? {},
         ),
       ),
     );

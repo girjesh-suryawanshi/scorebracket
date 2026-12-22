@@ -3,114 +3,97 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { MaAuthShellComponent } from '../../shared/layouts/ma-auth-shell.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosFormFieldComponent } from '../../shared/ui/tos-form-field.component';
 
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosFormFieldComponent],
+  imports: [ReactiveFormsModule, RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosFormFieldComponent],
   template: `
-    <div class="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#041122] via-[#06182F] to-[#0A2B5E] flex items-center justify-center p-4 sm:p-8">
-      <div class="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(circle_at_25%_75%,#00DCE5_0%,transparent_45%)]"></div>
-
-      <div class="relative w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <!-- Left narrative matching 027-login-page.png -->
-        <div class="hidden lg:block lg:col-span-5 text-white space-y-6">
-          <div class="h-1 w-10 rounded-full bg-[#00DCE5]"></div>
-          <h1 class="text-4xl font-extrabold leading-tight">
-            Manage Badminton Tournaments <span class="text-[#00DCE5]">Effortlessly</span>
-          </h1>
-          <ul class="space-y-4 text-sm text-slate-200">
-            <li class="flex items-center gap-3">
-              <span class="h-8 w-8 rounded-lg bg-white/10 text-[#00DCE5] flex items-center justify-center">🏆</span>
-              <span>Create &amp; Organize Events</span>
-            </li>
-            <li class="flex items-center gap-3">
-              <span class="h-8 w-8 rounded-lg bg-white/10 text-[#00DCE5] flex items-center justify-center">🔀</span>
-              <span>Automate Draws &amp; Scheduling</span>
-            </li>
-            <li class="flex items-center gap-3">
-              <span class="h-8 w-8 rounded-lg bg-white/10 text-[#00DCE5] flex items-center justify-center">📊</span>
-              <span>Live Scoring &amp; Results</span>
-            </li>
-          </ul>
+    <app-ma-auth-shell
+      headline="Manage Badminton Tournaments"
+      accentHeadline="Effortlessly."
+      description="Sign in to your MatchArena workspace to monitor registrations, draws, courts, live scoring, and certificates."
+    >
+      <section class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-100 space-y-6">
+        <div class="text-center space-y-2">
+          <a routerLink="/" class="inline-block">
+            <app-tos-brand-logo theme="light" />
+          </a>
+          <h2 class="text-2xl font-extrabold text-[#14243A] pt-1">Welcome back</h2>
+          <p class="text-xs text-[#64748B]">Log in to manage your tournaments, players, and results.</p>
         </div>
 
-        <!-- Center/Right Login Card -->
-        <section class="lg:col-span-7 flex justify-center">
-          <div class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl space-y-6">
-            <div class="text-center space-y-2">
-              <a routerLink="/" class="inline-block">
-                <app-tos-brand-logo theme="light" />
-              </a>
-              <h2 class="text-2xl font-extrabold text-[#06182F] pt-2">Welcome back</h2>
-              <p class="text-xs text-[#64748B]">Log in to manage your tournaments, players, and results.</p>
+        <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4" novalidate>
+          @if (serverError()) {
+            <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#DC2626]" role="alert">
+              {{ serverError() }}
             </div>
+          }
 
-            <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4" novalidate>
-              @if (serverError()) {
-                <div class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]" role="alert">
-                  {{ serverError() }}
-                </div>
-              }
+          <app-tos-form-field
+            label="Email address"
+            forId="login-email"
+            [required]="true"
+            [error]="fieldError('email', 'Please enter a valid email address.')"
+          >
+            <input id="login-email" type="email" class="tos-input" formControlName="email" placeholder="Enter your email" autocomplete="email" />
+          </app-tos-form-field>
 
-              <app-tos-form-field
-                label="Email address"
-                forId="login-email"
-                [required]="true"
-                [error]="fieldError('email', 'Please enter a valid email address.')"
+          <app-tos-form-field
+            label="Password"
+            forId="login-password"
+            [required]="true"
+            [error]="fieldError('password', 'Password is required.')"
+          >
+            <div class="relative">
+              <input
+                id="login-password"
+                [type]="showPassword() ? 'text' : 'password'"
+                class="tos-input pr-14"
+                formControlName="password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+              />
+              <button
+                type="button"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#64748B] hover:text-[#172033] cursor-pointer"
+                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                (click)="showPassword.set(!showPassword())"
               >
-                <input id="login-email" type="email" class="tos-input" formControlName="email" placeholder="Enter your email" />
-              </app-tos-form-field>
-
-              <app-tos-form-field
-                label="Password"
-                forId="login-password"
-                [required]="true"
-                [error]="fieldError('password', 'Password is required.')"
-              >
-                <div class="relative">
-                  <input
-                    id="login-password"
-                    [type]="showPassword() ? 'text' : 'password'"
-                    class="tos-input pr-12"
-                    formControlName="password"
-                    placeholder="Enter your password"
-                  />
-                  <button
-                    type="button"
-                    class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-                    (click)="showPassword.set(!showPassword())"
-                  >
-                    {{ showPassword() ? 'Hide' : 'Show' }}
-                  </button>
-                </div>
-              </app-tos-form-field>
-
-              <div class="flex items-center justify-between text-xs">
-                <label class="inline-flex items-center gap-2 text-[#0F172A] cursor-pointer">
-                  <input type="checkbox" formControlName="rememberMe" class="h-4 w-4 rounded border-[#E2E8F0] accent-[#0755FF]" />
-                  <span>Remember me</span>
-                </label>
-                <a routerLink="/auth/forgot-password" class="font-semibold text-[#0755FF] hover:underline">
-                  Forgot password?
-                </a>
-              </div>
-
-              <button type="submit" class="tos-btn-primary w-full" [disabled]="submitting()">
-                {{ submitting() ? 'Logging in...' : 'Log in' }}
+                {{ showPassword() ? 'Hide' : 'Show' }}
               </button>
-            </form>
+            </div>
+          </app-tos-form-field>
 
-            <p class="text-center text-xs text-[#64748B] pt-2 border-t border-[#E2E8F0]">
-              Don't have an account?
-              <a routerLink="/auth/register" class="font-semibold text-[#0755FF] hover:underline">Sign up</a>
-            </p>
+          <div class="flex items-center justify-between text-xs">
+            <label class="inline-flex items-center gap-2 text-[#172033] cursor-pointer">
+              <input type="checkbox" formControlName="rememberMe" class="h-4 w-4 rounded border-[#E2E8F0] accent-[#2563EB]" />
+              <span>Remember me</span>
+            </label>
+            <a routerLink="/auth/forgot-password" class="font-semibold text-[#2563EB] hover:underline">
+              Forgot password?
+            </a>
           </div>
-        </section>
-      </div>
-    </div>
+
+          <button type="submit" class="tos-btn-primary w-full" [disabled]="submitting()">
+            @if (submitting()) {
+              <span class="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden="true"></span>
+              <span>Logging in...</span>
+            } @else {
+              <span>Log in →</span>
+            }
+          </button>
+        </form>
+
+        <p class="text-center text-xs text-[#64748B] pt-3 border-t border-[#E2E8F0]">
+          New organization?
+          <a routerLink="/auth/register" class="font-semibold text-[#2563EB] hover:underline">Create Organization Free</a>
+        </p>
+      </section>
+    </app-ma-auth-shell>
   `,
 })
 export class LoginPage {
@@ -139,6 +122,7 @@ export class LoginPage {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.submitting()) return;
     this.submitting.set(true);
     this.serverError.set(null);
 

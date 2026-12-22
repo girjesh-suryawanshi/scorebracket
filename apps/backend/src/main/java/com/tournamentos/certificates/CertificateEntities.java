@@ -29,26 +29,62 @@ class CertificateTemplateEntity {
     @Column(name = "template_type", nullable = false, length = 32)
     private String templateType = "WINNER";
 
+    @Column(name = "preset_key", nullable = false, length = 64)
+    private String presetKey = "PREMIUM_GOLD";
+
+    @Column(nullable = false, length = 16)
+    private String orientation = "LANDSCAPE";
+
+    @Column(name = "background_style", nullable = false, length = 32)
+    private String backgroundStyle = "ROYAL_BORDER";
+
+    @Column(name = "font_family", nullable = false, length = 32)
+    private String fontFamily = "HELVETICA";
+
+    @Column(name = "font_size_scale", nullable = false, length = 16)
+    private String fontSizeScale = "MEDIUM";
+
+    @Column(name = "text_alignment", nullable = false, length = 16)
+    private String textAlignment = "CENTER";
+
     @Column(name = "title_text", nullable = false, length = 180)
-    private String titleText = "Certificate of Achievement";
+    private String titleText = "Certificate of Championship";
 
     @Column(name = "subtitle_text", nullable = false)
-    private String subtitleText = "Presented in recognition of excellence on court";
+    private String subtitleText = "Presented to {{PLAYER_NAME}} for winning {{ACHIEVEMENT}} in {{CATEGORY_NAME}}";
 
     @Column(name = "primary_color", nullable = false, length = 16)
-    private String primaryColor = "#0755FF";
+    private String primaryColor = "#14243A";
 
     @Column(name = "accent_color", nullable = false, length = 16)
-    private String accentColor = "#F4B400";
+    private String accentColor = "#D97706";
 
     @Column(name = "show_qr", nullable = false)
     private boolean showQr = true;
 
+    @Column(name = "include_player_photo", nullable = false)
+    private boolean includePlayerPhoto = true;
+
+    @Column(name = "org_logo_asset_id")
+    private UUID orgLogoAssetId;
+
+    @Column(name = "tournament_logo_asset_id")
+    private UUID tournamentLogoAssetId;
+
     @Column(name = "director_label", nullable = false, length = 120)
     private String directorLabel = "Tournament Director";
 
+    @Column(name = "director_designation", nullable = false, length = 120)
+    private String directorDesignation = "Organizer Signatory";
+
     @Column(name = "referee_label", nullable = false, length = 120)
     private String refereeLabel = "Chief Referee";
+
+    @Column(name = "referee_designation", nullable = false, length = 120)
+    private String refereeDesignation = "Technical Official";
+
+    @Column(name = "layout_config_json", columnDefinition = "TEXT")
+    private String layoutConfigJson;
 
     @Column(nullable = false, length = 32)
     private String status = "ACTIVE";
@@ -62,6 +98,18 @@ class CertificateTemplateEntity {
     public void setName(String name) { this.name = name; }
     public String getTemplateType() { return templateType; }
     public void setTemplateType(String templateType) { this.templateType = templateType; }
+    public String getPresetKey() { return presetKey; }
+    public void setPresetKey(String presetKey) { this.presetKey = presetKey; }
+    public String getOrientation() { return orientation; }
+    public void setOrientation(String orientation) { this.orientation = orientation; }
+    public String getBackgroundStyle() { return backgroundStyle; }
+    public void setBackgroundStyle(String backgroundStyle) { this.backgroundStyle = backgroundStyle; }
+    public String getFontFamily() { return fontFamily; }
+    public void setFontFamily(String fontFamily) { this.fontFamily = fontFamily; }
+    public String getFontSizeScale() { return fontSizeScale; }
+    public void setFontSizeScale(String fontSizeScale) { this.fontSizeScale = fontSizeScale; }
+    public String getTextAlignment() { return textAlignment; }
+    public void setTextAlignment(String textAlignment) { this.textAlignment = textAlignment; }
     public String getTitleText() { return titleText; }
     public void setTitleText(String titleText) { this.titleText = titleText; }
     public String getSubtitleText() { return subtitleText; }
@@ -72,10 +120,22 @@ class CertificateTemplateEntity {
     public void setAccentColor(String accentColor) { this.accentColor = accentColor; }
     public boolean isShowQr() { return showQr; }
     public void setShowQr(boolean showQr) { this.showQr = showQr; }
+    public boolean isIncludePlayerPhoto() { return includePlayerPhoto; }
+    public void setIncludePlayerPhoto(boolean includePlayerPhoto) { this.includePlayerPhoto = includePlayerPhoto; }
+    public UUID getOrgLogoAssetId() { return orgLogoAssetId; }
+    public void setOrgLogoAssetId(UUID orgLogoAssetId) { this.orgLogoAssetId = orgLogoAssetId; }
+    public UUID getTournamentLogoAssetId() { return tournamentLogoAssetId; }
+    public void setTournamentLogoAssetId(UUID tournamentLogoAssetId) { this.tournamentLogoAssetId = tournamentLogoAssetId; }
     public String getDirectorLabel() { return directorLabel; }
     public void setDirectorLabel(String directorLabel) { this.directorLabel = directorLabel; }
+    public String getDirectorDesignation() { return directorDesignation; }
+    public void setDirectorDesignation(String directorDesignation) { this.directorDesignation = directorDesignation; }
     public String getRefereeLabel() { return refereeLabel; }
     public void setRefereeLabel(String refereeLabel) { this.refereeLabel = refereeLabel; }
+    public String getRefereeDesignation() { return refereeDesignation; }
+    public void setRefereeDesignation(String refereeDesignation) { this.refereeDesignation = refereeDesignation; }
+    public String getLayoutConfigJson() { return layoutConfigJson; }
+    public void setLayoutConfigJson(String layoutConfigJson) { this.layoutConfigJson = layoutConfigJson; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 }
@@ -102,6 +162,9 @@ class CertificateEntity {
     @Column(name = "template_id")
     private UUID templateId;
 
+    @Column(name = "certificate_type", nullable = false, length = 32)
+    private String certificateType = "WINNER";
+
     @Column(name = "verification_code", nullable = false, unique = true, length = 64)
     private String verificationCode;
 
@@ -113,6 +176,9 @@ class CertificateEntity {
 
     @Column(name = "category_name", length = 160)
     private String categoryName;
+
+    @Column(name = "player_photo_asset_id")
+    private UUID playerPhotoAssetId;
 
     @Column(nullable = false, length = 32)
     private String status = "ISSUED";
@@ -140,6 +206,8 @@ class CertificateEntity {
     public void setRegistrationId(UUID registrationId) { this.registrationId = registrationId; }
     public UUID getTemplateId() { return templateId; }
     public void setTemplateId(UUID templateId) { this.templateId = templateId; }
+    public String getCertificateType() { return certificateType; }
+    public void setCertificateType(String certificateType) { this.certificateType = certificateType; }
     public String getVerificationCode() { return verificationCode; }
     public void setVerificationCode(String verificationCode) { this.verificationCode = verificationCode; }
     public String getRecipientName() { return recipientName; }
@@ -148,6 +216,8 @@ class CertificateEntity {
     public void setAwardTitle(String awardTitle) { this.awardTitle = awardTitle; }
     public String getCategoryName() { return categoryName; }
     public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+    public UUID getPlayerPhotoAssetId() { return playerPhotoAssetId; }
+    public void setPlayerPhotoAssetId(UUID playerPhotoAssetId) { this.playerPhotoAssetId = playerPhotoAssetId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getRevokedReason() { return revokedReason; }

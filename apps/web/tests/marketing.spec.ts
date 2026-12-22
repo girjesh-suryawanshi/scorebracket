@@ -14,7 +14,8 @@ test.describe('Phase 03 Public Marketing Website', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /Run tournaments\.\s*Not spreadsheets\./i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Every Tournament\.\s*One Powerful Platform\./i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Explore Badminton Tournaments/i })).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://tournamentos.in/');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /badminton tournaments/i);
 
@@ -59,7 +60,7 @@ test.describe('Phase 03 Public Marketing Website', () => {
 
   test('submits contact inquiry to live backend API and displays reference ID', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/contact');
+    await page.goto('/contact', { waitUntil: 'networkidle' });
 
     await page.getByLabel(/Full Name/i).fill('Rohan Kulkarni');
     await page.getByLabel(/Work Email/i).fill('rohan.kulkarni@badminton.test');

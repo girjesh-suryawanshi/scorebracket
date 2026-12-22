@@ -1,66 +1,82 @@
 @import "tailwindcss";
 
 :root {
-  --tos-navy: #06182F;
-  --tos-blue: #0755FF;
-  --tos-indigo: #4F20F5;
-  --tos-cyan: #00DCE5;
-  --tos-bg: #F5F7FC;
-  --tos-surface: #FFFFFF;
-  --tos-text: #0F172A;
-  --tos-secondary: #64748B;
-  --tos-border: #E2E8F0;
-  --tos-success: #16A34A;
-  --tos-warning: #D97706;
-  --tos-error: #DC2626;
-  --tos-sidebar-w: 256px;
-  --tos-sidebar-collapsed-w: 72px;
+  /* Unified MatchArena Design System Palette */
+  --ma-navy: #14243A;
+  --ma-navy-deep: #0B1626;
+  --ma-blue: #2563EB;
+  --ma-blue-indigo: #4F46E5;
+  --ma-teal: #14B8A6;
+  --ma-bg: #F5F7FA;
+  --ma-surface: #FFFFFF;
+  --ma-text: #172033;
+  --ma-secondary: #64748B;
+  --ma-border: #E2E8F0;
+  --ma-success: #16A34A;
+  --ma-warning: #F59E0B;
+  --ma-error: #DC2626;
+
+  /* Backward-compatible semantic aliases */
+  --tos-navy: var(--ma-navy);
+  --tos-blue: var(--ma-blue);
+  --tos-indigo: var(--ma-blue-indigo);
+  --tos-cyan: var(--ma-teal);
+  --tos-bg: var(--ma-bg);
+  --tos-surface: var(--ma-surface);
+  --tos-text: var(--ma-text);
+  --tos-secondary: var(--ma-secondary);
+  --tos-border: var(--ma-border);
+  --tos-success: var(--ma-success);
+  --tos-warning: var(--ma-warning);
+  --tos-error: var(--ma-error);
+  --tos-sidebar-w: 268px;
+  --tos-sidebar-collapsed-w: 76px;
   --tos-header-h: 64px;
-  --tos-radius-card: 12px;
-  --tos-radius-input: 8px;
+  --tos-radius-card: 14px;
+  --tos-radius-input: 10px;
 }
 
 @layer base {
   html,
   body {
-    background-color: var(--tos-bg);
-    color: var(--tos-text);
+    background-color: var(--ma-bg);
+    color: var(--ma-text);
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--tos-blue);
+    outline: 2px solid var(--ma-blue);
     outline-offset: 2px;
   }
 }
 
 .tos-card {
-  background-color: var(--tos-surface);
-  border: 1px solid var(--tos-border);
+  background-color: var(--ma-surface);
+  border: 1px solid var(--ma-border);
   border-radius: var(--tos-radius-card);
-  box-shadow: 0 1px 2px 0 rgb(6 24 47 / 0.04);
+  box-shadow: 0 1px 3px 0 rgb(20 36 58 / 0.05), 0 1px 2px -1px rgb(20 36 58 / 0.04);
 }
 
 .tos-input {
-  height: 40px;
+  height: 42px;
   width: 100%;
   border-radius: var(--tos-radius-input);
-  border: 1px solid var(--tos-border);
-  background-color: var(--tos-surface);
+  border: 1px solid var(--ma-border);
+  background-color: var(--ma-surface);
   padding: 0 12px;
   font-size: 0.875rem;
-  color: var(--tos-text);
+  color: var(--ma-text);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .tos-input::placeholder {
-  color: var(--tos-secondary);
+  color: var(--ma-secondary);
 }
 
 .tos-input:focus {
-  border-color: var(--tos-blue);
-  box-shadow: 0 0 0 3px rgb(7 85 255 / 0.14);
+  border-color: var(--ma-blue);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.14);
   outline: none;
 }
 
@@ -70,18 +86,21 @@
   justify-content: center;
   gap: 8px;
   border-radius: var(--tos-radius-input);
-  background: linear-gradient(135deg, var(--tos-blue) 0%, var(--tos-indigo) 100%);
+  background: linear-gradient(135deg, var(--ma-blue) 0%, var(--ma-blue-indigo) 100%);
   color: #ffffff;
   font-weight: 600;
   font-size: 0.875rem;
-  padding: 9px 16px;
+  padding: 9px 18px;
   min-height: 40px;
-  transition: opacity 150ms ease, transform 100ms ease;
+  box-shadow: 0 4px 12px -2px rgb(37 99 235 / 0.28);
+  transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
   cursor: pointer;
 }
 
 .tos-btn-primary:hover:not(:disabled) {
-  opacity: 0.94;
+  opacity: 0.96;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px -4px rgb(37 99 235 / 0.35);
 }
 
 .tos-btn-primary:disabled {
@@ -95,18 +114,229 @@
   justify-content: center;
   gap: 8px;
   border-radius: var(--tos-radius-input);
-  background-color: var(--tos-surface);
-  border: 1px solid var(--tos-border);
-  color: var(--tos-text);
-  font-weight: 500;
+  background-color: var(--ma-surface);
+  border: 1px solid var(--ma-border);
+  color: var(--ma-text);
+  font-weight: 600;
   font-size: 0.875rem;
   padding: 9px 16px;
   min-height: 40px;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
   cursor: pointer;
 }
 
 .tos-btn-secondary:hover:not(:disabled) {
   background-color: #F8FAFC;
   border-color: #CBD5E1;
+}
+
+.ma-glass-card {
+  background: rgba(11, 22, 38, 0.86);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px -18px rgb(5 10 21 / 0.65);
+}
+
+/* Lightweight MatchArena motion & perspective utilities */
+@keyframes maFloatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(4deg);
+  }
+}
+
+@keyframes maAuroraDriftA {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(28px, -18px) scale(1.08);
+  }
+}
+
+@keyframes maAuroraDriftB {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(-24px, 20px) scale(1.06);
+  }
+}
+
+@keyframes maPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(20, 184, 166, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0);
+  }
+}
+
+@keyframes maTickerScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes maCycleSweep {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@keyframes maSlowSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes maGradientDrift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes maFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes maConfettiFall {
+  0% {
+    transform: translateY(-20px) rotate(0deg) scale(0.9);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(340px) rotate(540deg) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes maTrophyPop {
+  0% {
+    transform: scale(0.6) rotate(-6deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.ma-animate-float {
+  animation: maFloatSlow 6s ease-in-out infinite;
+}
+
+.ma-aurora-a {
+  animation: maAuroraDriftA 18s ease-in-out infinite;
+}
+
+.ma-aurora-b {
+  animation: maAuroraDriftB 22s ease-in-out infinite;
+}
+
+.ma-pulse-ring {
+  animation: maPulseRing 2s ease-out infinite;
+}
+
+.ma-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: maTickerScroll 34s linear infinite;
+}
+
+.ma-ticker-track:hover {
+  animation-play-state: paused;
+}
+
+.ma-cycle-sweep {
+  animation: maCycleSweep 5s linear infinite;
+}
+
+.ma-slow-spin {
+  animation: maSlowSpin 10s linear infinite;
+}
+
+.ma-animate-gradient {
+  background-size: 200% 200%;
+  animation: maGradientDrift 14s ease infinite;
+}
+
+.ma-animate-enter {
+  animation: maFadeSlideUp 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ma-animate-enter-delay-1 {
+  animation: maFadeSlideUp 520ms 90ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ma-animate-enter-delay-2 {
+  animation: maFadeSlideUp 560ms 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ma-animate-trophy {
+  animation: maTrophyPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.ma-confetti-piece {
+  animation: maConfettiFall 2.6s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.ma-court-3d {
+  transform: perspective(900px) rotateX(18deg);
+  transform-style: preserve-3d;
+  transition: transform 300ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ma-animate-float,
+  .ma-aurora-a,
+  .ma-aurora-b,
+  .ma-pulse-ring,
+  .ma-ticker-track,
+  .ma-cycle-sweep,
+  .ma-slow-spin,
+  .ma-animate-gradient,
+  .ma-animate-enter,
+  .ma-animate-enter-delay-1,
+  .ma-animate-enter-delay-2,
+  .ma-animate-trophy,
+  .ma-confetti-piece {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .ma-court-3d {
+    transform: none !important;
+  }
 }

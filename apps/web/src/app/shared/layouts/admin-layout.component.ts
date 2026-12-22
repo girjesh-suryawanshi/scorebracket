@@ -1,31 +1,50 @@
-import { Component, HostListener, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { OrganizationAdminService, SearchHitDto } from '../../core/org/organization-admin.service';
+import {
+  DashboardTournamentItemDto,
+  OrganizationAdminService,
+  SearchHitDto,
+} from '../../core/org/organization-admin.service';
+import { MaSportBadgeComponent } from '../ui/ma-sport-badge.component';
 import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
 import { TosModalShellComponent } from '../ui/tos-modal.component';
+
+export type NavSection = 'main' | 'tournament' | 'organization' | 'billing';
 
 export interface AdminNavItem {
   id: string;
   label: string;
   route: string;
+  icon?: string;
+  section?: NavSection;
+  permission?: string;
   badge?: string;
   comingSoon?: boolean;
 }
 
+export interface WorkflowStepItem {
+  number: number;
+  label: string;
+  route: string;
+  status: 'COMPLETED' | 'IN_PROGRESS' | 'ACTION_REQUIRED' | 'WAITING' | 'NOT_STARTED';
+}
+
 export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', route: '/app/dashboard' },
-  { id: 'organizations', label: 'My Organizations', route: '/app/organizations' },
-  { id: 'tournaments', label: 'Tournaments', route: '/app/tournaments' },
-  { id: 'players', label: 'Players', route: '/app/players' },
-  { id: 'venues', label: 'Venues & Courts', route: '/app/venues' },
-  { id: 'scoring', label: 'Live Scoring', route: '/app/scoring' },
-  { id: 'payments', label: 'Payments & Billing', route: '/app/payments' },
-  { id: 'analytics', label: 'Analytics & Reports', route: '/app/analytics' },
-  { id: 'team', label: 'Team & Roles', route: '/app/team' },
-  { id: 'notifications', label: 'Notifications', route: '/app/notifications' },
-  { id: 'settings', label: 'Settings', route: '/app/settings' },
+  { id: 'dashboard', label: 'Dashboard', route: '/app/dashboard', icon: '📊', section: 'main' },
+  { id: 'tournaments', label: 'My Tournaments', route: '/app/tournaments', icon: '🏆', section: 'main' },
+  { id: 'players', label: 'Players', route: '/app/players', icon: '🏸', section: 'main' },
+  { id: 'scoring', label: 'Live Scoring', route: '/app/scoring', icon: '📡', section: 'main' },
+  { id: 'venues', label: 'Venues & Courts', route: '/app/venues', icon: '🏟', section: 'organization' },
+  { id: 'organizations', label: 'Organization Profile', route: '/app/organizations', icon: '🏢', section: 'organization' },
+  { id: 'team', label: 'Members & Roles', route: '/app/team', icon: '👥', section: 'organization', permission: 'org.manage' },
+  { id: 'analytics', label: 'Reports & Analytics', route: '/app/analytics', icon: '📈', section: 'organization' },
+  { id: 'payments', label: 'Payments & Billing', route: '/app/payments', icon: '💳', section: 'billing', permission: 'finance.view' },
+  { id: 'plans', label: 'Subscription & Plans', route: '/app/billing/plans', icon: '💎', section: 'billing' },
+  { id: 'notifications', label: 'Notifications', route: '/app/notifications', icon: '🔔', section: 'billing' },
+  { id: 'settings', label: 'Settings', route: '/app/settings', icon: '⚙', section: 'billing', permission: 'org.manage' },
 ];
 
 @Component({
@@ -38,30 +57,30 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
     RouterOutlet,
     TosBrandLogoComponent,
     TosModalShellComponent,
+    MaSportBadgeComponent,
   ],
   template: `
-    <div class="min-h-screen flex bg-[#F5F7FC] text-[#0F172A]">
-      <!-- Mobile drawer backdrop -->
+    <div class="min-h-screen flex bg-[#F5F7FA] text-[#172033]">
       @if (mobileDrawerOpen()) {
         <div
-          class="fixed inset-0 z-40 bg-[#06182F]/60 lg:hidden"
+          class="fixed inset-0 z-40 bg-[#14243A]/60 backdrop-blur-[1px] lg:hidden"
           (click)="mobileDrawerOpen.set(false)"
           aria-hidden="true"
         ></div>
       }
 
-      <!-- Sidebar (hidden on mobile unless drawer open; fixed sticky 256/72px on desktop) -->
+      <!-- Sidebar -->
       <aside
         [class]="
           (mobileDrawerOpen() ? 'flex translate-x-0 ' : 'hidden lg:flex ') +
-          'fixed lg:sticky top-0 left-0 z-50 h-screen bg-[#06182F] text-white flex-col border-r border-white/10 transition-all duration-200 shrink-0'
+          'fixed lg:sticky top-0 left-0 z-50 h-screen bg-[#14243A] text-white flex-col border-r border-white/10 transition-all duration-200 shrink-0'
         "
-        [style.width.px]="collapsed() ? 72 : 256"
+        [style.width.px]="collapsed() ? 76 : 268"
         aria-label="Workspace sidebar"
       >
-        <div class="h-16 px-4 flex items-center justify-between border-b border-white/10">
+        <div class="h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
           <a routerLink="/app/dashboard" class="overflow-hidden">
-            <app-tos-brand-logo theme="dark" [showWordmark]="!collapsed()" subtitle="Sports Tournament Management" />
+            <app-tos-brand-logo theme="dark" [showWordmark]="!collapsed()" subtitle="Badminton Organizer" />
           </a>
           <button
             type="button"
@@ -81,53 +100,124 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
           </button>
         </div>
 
-        <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          @for (item of navItems(); track item.id) {
-            @if (item.comingSoon) {
-              <div
-                class="flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400/75 cursor-not-allowed select-none"
-                aria-disabled="true"
-              >
-                <span class="flex items-center gap-3 min-w-0">
-                  <span class="h-2 w-2 rounded-full bg-slate-500 shrink-0" aria-hidden="true"></span>
-                  @if (!collapsed()) {
-                    <span class="truncate">{{ item.label }}</span>
-                  }
-                </span>
-                @if (!collapsed() && item.badge) {
-                  <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 shrink-0">
-                    {{ item.badge }}
-                  </span>
+        <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+          @for (group of navGroups(); track group.key) {
+            <div class="space-y-1">
+              @if (!collapsed() && group.title) {
+                <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {{ group.title }}
+                </p>
+              }
+              @for (item of group.items; track item.id) {
+                @if (item.comingSoon) {
+                  <div
+                    class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-400/75 cursor-not-allowed select-none"
+                    aria-disabled="true"
+                  >
+                    <span class="flex items-center gap-2.5 min-w-0">
+                      <span class="text-sm shrink-0" aria-hidden="true">{{ item.icon || '•' }}</span>
+                      @if (!collapsed()) {
+                        <span class="truncate">{{ item.label }}</span>
+                      }
+                    </span>
+                    @if (!collapsed() && item.badge) {
+                      <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 shrink-0">
+                        {{ item.badge }}
+                      </span>
+                    }
+                  </div>
+                } @else {
+                  <a
+                    [routerLink]="item.route"
+                    routerLinkActive="bg-gradient-to-r from-[#2563EB] to-[#4F46E5] text-white shadow-sm"
+                    class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                    (click)="mobileDrawerOpen.set(false)"
+                  >
+                    <span class="flex items-center gap-2.5 min-w-0">
+                      <span class="text-sm shrink-0" aria-hidden="true">{{ item.icon || '•' }}</span>
+                      @if (!collapsed()) {
+                        <span class="truncate">{{ item.label }}</span>
+                      }
+                    </span>
+                    @if (!collapsed() && item.badge) {
+                      <span class="rounded bg-[#2563EB]/40 px-1.5 py-0.5 text-[10px] font-semibold text-[#5EEAD4] shrink-0">
+                        {{ item.badge }}
+                      </span>
+                    }
+                  </a>
                 }
+              }
+            </div>
+          }
+
+          <!-- Guided 12-Step Tournament Workflow (Shown when active tournament is known & sidebar expanded) -->
+          @if (!collapsed() && activeWorkflowTournament(); as wt) {
+            <div class="rounded-xl border border-white/15 bg-white/5 p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-[#5EEAD4]">
+                  Guided Workflow
+                </p>
+                <span class="text-[10px] font-extrabold text-white tabular-nums">{{ wt.completionPercent }}%</span>
               </div>
-            } @else {
+              <p class="text-xs font-bold text-white truncate" [title]="wt.name">{{ wt.name }}</p>
+              <div class="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                <div class="h-full rounded-full bg-[#14B8A6] transition-all duration-300" [style.width.%]="wt.completionPercent"></div>
+              </div>
+
               <a
-                [routerLink]="item.route"
-                routerLinkActive="bg-gradient-to-r from-[#0755FF] to-[#4F20F5] text-white shadow-sm"
-                class="flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                [routerLink]="wt.nextActionRoute"
+                class="block rounded-lg bg-[#2563EB]/80 hover:bg-[#2563EB] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors"
                 (click)="mobileDrawerOpen.set(false)"
               >
-                <span class="flex items-center gap-3 min-w-0">
-                  <span class="h-2 w-2 rounded-full bg-[#00DCE5] shrink-0" aria-hidden="true"></span>
-                  @if (!collapsed()) {
-                    <span class="truncate">{{ item.label }}</span>
-                  }
-                </span>
-                @if (!collapsed() && item.badge) {
-                  <span class="rounded bg-[#0755FF]/40 px-1.5 py-0.5 text-[10px] font-semibold text-[#00DCE5] shrink-0">
-                    {{ item.badge }}
-                  </span>
-                }
+                Next: {{ wt.nextActionLabel }} →
               </a>
-            }
+
+              <ul class="space-y-0.5 pt-1 max-h-60 overflow-y-auto pr-1">
+                @for (step of workflowSteps(); track step.number) {
+                  <li>
+                    <a
+                      [routerLink]="step.route"
+                      routerLinkActive="bg-white/15 text-white font-semibold"
+                      class="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                      (click)="mobileDrawerOpen.set(false)"
+                    >
+                      <span class="flex items-center gap-2 min-w-0">
+                        <span
+                          class="h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0"
+                          [class]="
+                            step.status === 'COMPLETED'
+                              ? 'bg-[#16A34A] text-white'
+                              : step.status === 'ACTION_REQUIRED'
+                                ? 'bg-[#F59E0B] text-black'
+                                : step.status === 'IN_PROGRESS'
+                                  ? 'bg-[#2563EB] text-white'
+                                  : 'bg-white/15 text-slate-300'
+                          "
+                        >
+                          {{ step.status === 'COMPLETED' ? '✓' : step.number }}
+                        </span>
+                        <span class="truncate">{{ step.label }}</span>
+                      </span>
+                      @if (step.status === 'ACTION_REQUIRED') {
+                        <span class="text-[9px] font-bold text-[#FBBF24] shrink-0">Action</span>
+                      } @else if (step.status === 'WAITING') {
+                        <span class="text-[9px] text-slate-400 shrink-0">Wait</span>
+                      }
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
           }
         </nav>
 
         @if (!collapsed()) {
-          <div class="p-3 m-3 rounded-xl bg-white/5 border border-white/10 text-xs space-y-2">
-            <p class="font-semibold text-white">TournamentOS Workspace</p>
-            <p class="text-slate-300 leading-relaxed">Manage brackets, courts, and live scoring in one place.</p>
-            <a routerLink="/app/billing/plans" class="inline-block text-[#00DCE5] font-semibold hover:underline">
+          <div class="p-3 m-3 rounded-xl bg-white/5 border border-white/10 text-xs space-y-2 shrink-0">
+            <app-ma-sport-badge variant="dark" [showTagline]="true" />
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              Manage brackets, courts, live scoring &amp; branded certificates.
+            </p>
+            <a routerLink="/app/billing/plans" class="inline-block text-[#5EEAD4] font-semibold hover:underline">
               Subscription &amp; Plans →
             </a>
           </div>
@@ -136,20 +226,19 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
 
       <!-- Main column -->
       <div class="flex-1 min-w-0 flex flex-col">
-        <!-- Header (64px) -->
         <header class="sticky top-0 z-30 h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div class="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              class="lg:hidden h-9 w-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] cursor-pointer shrink-0"
+              class="lg:hidden h-9 w-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#172033] cursor-pointer shrink-0"
               aria-label="Open navigation drawer"
               (click)="mobileDrawerOpen.set(true)"
             >
               ☰
             </button>
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-[#0F172A] truncate">{{ headerTitle() }}</p>
-              <a routerLink="/app/organizations" class="text-xs text-[#64748B] hover:text-[#0755FF] truncate block">
+              <p class="text-sm font-bold text-[#14243A] truncate">{{ headerTitle() }}</p>
+              <a routerLink="/app/organizations" class="text-xs text-[#64748B] hover:text-[#2563EB] truncate block">
                 {{ orgName() }} ▾
               </a>
             </div>
@@ -173,7 +262,7 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
               🔔
               @if (unreadCount() > 0) {
                 <span
-                  class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center"
+                  class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center"
                 >
                   {{ unreadCount() > 9 ? '9+' : unreadCount() }}
                 </span>
@@ -181,16 +270,16 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
             </a>
 
             <div class="flex items-center gap-2 pl-2 border-l border-[#E2E8F0]">
-              <div class="h-8 w-8 rounded-full bg-[#0755FF] text-white text-xs font-bold flex items-center justify-center shrink-0">
+              <div class="h-8 w-8 rounded-full bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center shrink-0">
                 {{ userInitials() }}
               </div>
               <div class="hidden md:block leading-tight">
-                <p class="text-xs font-semibold text-[#0F172A]">{{ userName() }}</p>
+                <p class="text-xs font-semibold text-[#172033]">{{ userName() }}</p>
                 <p class="text-[11px] text-[#64748B]">{{ userRole() }}</p>
               </div>
               <button
                 type="button"
-                class="hidden sm:inline-flex ml-1 rounded-md border border-[#E2E8F0] px-2 py-1 text-[11px] font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                class="hidden sm:inline-flex ml-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-[11px] font-semibold text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#172033] cursor-pointer"
                 (click)="onLogout()"
               >
                 Log out
@@ -236,12 +325,12 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
                   (click)="navigateHit(hit.route)"
                 >
                   <div class="min-w-0">
-                    <p class="text-sm font-semibold text-[#0F172A] truncate">{{ hit.title }}</p>
+                    <p class="text-sm font-semibold text-[#172033] truncate">{{ hit.title }}</p>
                     @if (hit.subtitle) {
                       <p class="text-xs text-[#64748B] truncate">{{ hit.subtitle }}</p>
                     }
                   </div>
-                  <span class="text-[10px] font-semibold uppercase tracking-wide rounded bg-[#EFF6FF] text-[#0755FF] px-2 py-0.5 shrink-0">
+                  <span class="text-[10px] font-semibold uppercase tracking-wide rounded bg-[#EFF6FF] text-[#2563EB] px-2 py-0.5 shrink-0">
                     {{ hit.type }}
                   </span>
                 </button>
@@ -253,7 +342,7 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
     </app-tos-modal-shell>
   `,
 })
-export class AdminLayoutComponent {
+export class AdminLayoutComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly orgAdmin = inject(OrganizationAdminService);
   private readonly router = inject(Router);
@@ -263,7 +352,7 @@ export class AdminLayoutComponent {
   readonly orgName = input<string>('Organization Workspace');
   readonly userName = input<string>('Organizer');
   readonly userRole = input<string>('Organization Admin');
-  readonly userInitials = input<string>('TO');
+  readonly userInitials = input<string>('MA');
   readonly unreadCount = input<number>(0);
 
   readonly searchTriggered = output<void>();
@@ -273,7 +362,95 @@ export class AdminLayoutComponent {
   protected readonly searchOpen = signal(false);
   protected readonly searchLoading = signal(false);
   protected readonly searchHits = signal<SearchHitDto[]>([]);
+  protected readonly orgTournaments = signal<DashboardTournamentItemDto[]>([]);
+  protected readonly routeTournamentId = signal<string | null>(null);
   protected searchQuery = '';
+
+  constructor() {
+    effect(() => {
+      const orgId = this.auth.activeOrganization()?.id;
+      if (orgId) {
+        this.orgAdmin.getDashboard(orgId).subscribe({
+          next: (sum) => this.orgTournaments.set(sum.tournaments ?? []),
+          error: () => undefined,
+        });
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.syncRouteTournamentId(this.router.url);
+    this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
+      this.syncRouteTournamentId(e.urlAfterRedirects);
+    });
+  }
+
+  private syncRouteTournamentId(url: string): void {
+    const m = url.match(/\/app\/tournaments\/([0-9a-fA-F-]{36})/);
+    this.routeTournamentId.set(m ? m[1] : null);
+  }
+
+  protected readonly navGroups = computed(() => {
+    const items = this.navItems().filter((i) => !i.permission || this.auth.hasPermission(i.permission));
+    const hasSections = items.some((i) => !!i.section);
+    if (!hasSections) {
+      return [{ key: 'default', title: '', items }];
+    }
+    const defs: { key: NavSection; title: string }[] = [
+      { key: 'main', title: 'Main Navigation' },
+      { key: 'organization', title: 'Organization Management' },
+      { key: 'billing', title: 'Account & Billing' },
+    ];
+    return defs
+      .map((d) => ({
+        key: d.key,
+        title: d.title,
+        items: items.filter((i) => (i.section ?? 'main') === d.key),
+      }))
+      .filter((g) => g.items.length > 0);
+  });
+
+  protected readonly activeWorkflowTournament = computed<DashboardTournamentItemDto | null>(() => {
+    const list = this.orgTournaments();
+    if (list.length === 0) return null;
+    const rid = this.routeTournamentId();
+    if (rid) {
+      return list.find((t) => t.id === rid) ?? list[0];
+    }
+    return list[0];
+  });
+
+  protected readonly workflowSteps = computed<WorkflowStepItem[]>(() => {
+    const t = this.activeWorkflowTournament();
+    if (!t) return [];
+    const tid = t.id;
+    const isPublished = t.status !== 'DRAFT';
+    const hasCats = t.categoryCount > 0;
+    const regOpened = t.status === 'REGISTRATION_OPEN' || t.status === 'REGISTRATION_CLOSED' || t.status === 'CHECK_IN_OPEN' || t.status === 'DRAW_PUBLISHED' || t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS' || t.status === 'COMPLETED';
+    const hasRegs = t.registeredCount > 0;
+    const hasCheckIn = t.checkedInCount > 0;
+    const hasDraw = t.drawCount > 0;
+    const hasSched = t.scheduledCount > 0;
+    const scoringActive = t.liveMatchesCount > 0 || t.completedMatchesCount > 0;
+    const allMatchesDone = t.matchesCount > 0 && t.completedMatchesCount >= t.matchesCount;
+    const isCompleted = t.status === 'COMPLETED';
+    const hasCerts = t.certificatesCount > 0;
+
+    return [
+      { number: 1, label: 'Create Tournament', route: `/app/tournaments/${tid}/wizard`, status: 'COMPLETED' },
+      { number: 2, label: 'Configure Categories', route: `/app/tournaments/${tid}/categories`, status: hasCats ? 'COMPLETED' : 'ACTION_REQUIRED' },
+      { number: 3, label: 'Configure Registration', route: `/app/tournaments/${tid}/form-builder`, status: isPublished ? 'COMPLETED' : hasCats ? 'IN_PROGRESS' : 'WAITING' },
+      { number: 4, label: 'Open Registration', route: `/app/tournaments/${tid}/overview`, status: regOpened ? 'COMPLETED' : isPublished ? 'ACTION_REQUIRED' : 'WAITING' },
+      { number: 5, label: 'Approve Players', route: `/app/tournaments/${tid}/registrations`, status: hasRegs ? (t.pendingCount > 0 ? 'ACTION_REQUIRED' : 'COMPLETED') : regOpened ? 'IN_PROGRESS' : 'WAITING' },
+      { number: 6, label: 'QR Check-In', route: `/app/tournaments/${tid}/check-in`, status: hasCheckIn ? 'COMPLETED' : hasRegs ? 'IN_PROGRESS' : 'WAITING' },
+      { number: 7, label: 'Generate Draws', route: `/app/tournaments/${tid}/draws`, status: hasDraw ? 'COMPLETED' : hasRegs ? 'ACTION_REQUIRED' : 'WAITING' },
+      { number: 8, label: 'Create Schedule', route: `/app/tournaments/${tid}/scheduling`, status: hasSched ? 'COMPLETED' : hasDraw ? 'ACTION_REQUIRED' : 'WAITING' },
+      { number: 9, label: 'Match Operations', route: `/app/tournaments/${tid}/operations`, status: scoringActive ? 'COMPLETED' : hasSched ? 'ACTION_REQUIRED' : 'WAITING' },
+      { number: 10, label: 'Live Scoring', route: '/app/scoring', status: allMatchesDone ? 'COMPLETED' : scoringActive ? 'IN_PROGRESS' : hasSched ? 'NOT_STARTED' : 'WAITING' },
+      { number: 11, label: 'Publish Results', route: `/app/tournaments/${tid}/results`, status: isCompleted ? 'COMPLETED' : allMatchesDone ? 'ACTION_REQUIRED' : 'WAITING' },
+      { number: 12, label: 'Certificates', route: `/app/tournaments/${tid}/certificates`, status: hasCerts ? 'COMPLETED' : isCompleted ? 'ACTION_REQUIRED' : 'WAITING' },
+    ];
+  });
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
@@ -291,9 +468,7 @@ export class AdminLayoutComponent {
 
   protected runSearch(q: string): void {
     const orgId = this.auth.activeOrganization()?.id;
-    if (!orgId) {
-      return;
-    }
+    if (!orgId) return;
     this.searchLoading.set(true);
     this.orgAdmin.searchWorkspace(orgId, q).subscribe({
       next: (hits) => {

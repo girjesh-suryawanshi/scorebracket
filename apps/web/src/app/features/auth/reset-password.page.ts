@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { MaAuthShellComponent } from '../../shared/layouts/ma-auth-shell.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosFormFieldComponent } from '../../shared/ui/tos-form-field.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
@@ -10,10 +11,14 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
 @Component({
   selector: 'app-reset-password-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
+  imports: [ReactiveFormsModule, RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
   template: `
-    <div class="min-h-screen bg-[#F5F7FC] flex items-center justify-center p-4">
-      <div class="w-full max-w-md space-y-5">
+    <app-ma-auth-shell
+      headline="Set a Fresh"
+      accentHeadline="Password."
+      description="All active organization sessions are automatically rotated after resetting your password."
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-100 space-y-5">
         <div class="text-center">
           <a routerLink="/" class="inline-block"><app-tos-brand-logo theme="light" /></a>
         </div>
@@ -25,14 +30,14 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
             description="All previous sessions have been revoked. Log in with your new password."
           />
           <div class="text-center">
-            <a routerLink="/auth/login" class="tos-btn-primary">Log in</a>
+            <a routerLink="/auth/login" class="tos-btn-primary w-full justify-center">Log in →</a>
           </div>
         } @else {
-          <form [formGroup]="form" (ngSubmit)="onSubmit()" class="tos-card p-6 space-y-4">
-            <h1 class="text-xl font-bold text-[#06182F]">Reset Password</h1>
+          <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
+            <h2 class="text-xl font-extrabold text-[#14243A]">Reset Password</h2>
 
             @if (error()) {
-              <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#B91C1C]" role="alert">
+              <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#DC2626]" role="alert">
                 {{ error() }}
               </div>
             }
@@ -47,16 +52,36 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
               [required]="true"
               hint="At least 8 characters with a number and symbol."
             >
-              <input id="reset-pass" type="password" class="tos-input" formControlName="newPassword" placeholder="••••••••••••" />
+              <div class="relative">
+                <input
+                  id="reset-pass"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="tos-input pr-14"
+                  formControlName="newPassword"
+                  placeholder="••••••••••••"
+                />
+                <button
+                  type="button"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#64748B] hover:text-[#172033] cursor-pointer"
+                  (click)="showPassword.set(!showPassword())"
+                >
+                  {{ showPassword() ? 'Hide' : 'Show' }}
+                </button>
+              </div>
             </app-tos-form-field>
 
             <button type="submit" class="tos-btn-primary w-full" [disabled]="submitting()">
-              {{ submitting() ? 'Updating...' : 'Reset Password' }}
+              @if (submitting()) {
+                <span class="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden="true"></span>
+                <span>Updating...</span>
+              } @else {
+                <span>Reset Password</span>
+              }
             </button>
           </form>
         }
       </div>
-    </div>
+    </app-ma-auth-shell>
   `,
 })
 export class ResetPasswordPage implements OnInit {
@@ -65,6 +90,7 @@ export class ResetPasswordPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly done = signal(false);
+  protected readonly showPassword = signal(false);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -81,7 +107,7 @@ export class ResetPasswordPage implements OnInit {
   }
 
   protected onSubmit(): void {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.submitting()) {
       this.form.markAllAsTouched();
       return;
     }

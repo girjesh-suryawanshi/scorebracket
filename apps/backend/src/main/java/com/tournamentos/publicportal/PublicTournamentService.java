@@ -65,8 +65,34 @@ public class PublicTournamentService {
             String city,
             LocalDate startDate,
             LocalDate endDate,
-            String status
-    ) {}
+            String status,
+            String sportCode,
+            String tournamentType,
+            String description,
+            List<String> categoryNames,
+            int categoryCount,
+            long registeredCount,
+            boolean showParticipantCount,
+            boolean registrationOpen,
+            long liveMatchCount,
+            List<String> winnersSummary
+    ) {
+        public PublicTournamentSummaryDto(
+                String slug,
+                String name,
+                String organizationName,
+                String level,
+                String venueName,
+                String city,
+                LocalDate startDate,
+                LocalDate endDate,
+                String status
+        ) {
+            this(slug, name, organizationName, level, venueName, city, startDate, endDate, status,
+                    "BADMINTON", "OPEN", null, List.of(), 0, 0L, true,
+                    "REGISTRATION_OPEN".equals(status) || "PUBLISHED".equals(status), 0L, List.of());
+        }
+    }
 
     public record PublicCategoryDto(
             UUID id,
@@ -242,30 +268,99 @@ public class PublicTournamentService {
         String qNorm = q == null ? "" : q.trim().toLowerCase();
         String cityNorm = city == null ? "" : city.trim().toLowerCase();
         String levelNorm = level == null ? "" : level.trim().toUpperCase();
-        return jdbcTemplate.query("""
-                SELECT t.slug, t.name, o.name AS org_name, t.level, t.venue_name, t.city,
-                       t.start_date, t.end_date, t.status
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT t.id, t.slug, t.name, o.name AS org_name, t.level, t.tournament_type, t.description,
+                       t.venue_name, t.city, t.start_date, t.end_date, t.status,
+                       t.registration_opens_at, t.registration_closes_at, t.wizard_preferences_json,
+                       (SELECT COUNT(*) FROM registrations r WHERE r.tournament_id = t.id AND r.status IN ('APPROVED', 'RESERVED')) AS reg_count,
+                       (SELECT COUNT(*) FROM matches m WHERE m.tournament_id = t.id AND m.status IN ('IN_PROGRESS', 'WARMUP', 'CALLED', 'LIVE')) AS live_count
                 FROM tournaments t
                 JOIN organizations o ON o.id = t.organization_id
-                WHERE t.is_public = TRUE AND t.status NOT IN ('DRAFT', 'CANCELLED', 'ARCHIVED')
+                WHERE t.is_public = TRUE AND t.status NOT IN ('DRAFT', 'CANCELLED', 'ARCHIVED', 'EXPIRED')
                   AND (? = '' OR LOWER(t.name) LIKE '%' || ? || '%' OR LOWER(COALESCE(t.venue_name, '')) LIKE '%' || ? || '%' OR LOWER(o.name) LIKE '%' || ? || '%')
                   AND (? = '' OR LOWER(COALESCE(t.city, '')) LIKE '%' || ? || '%')
                   AND (? = '' OR UPPER(t.level) = ?)
                   AND (? = FALSE OR EXISTS (
                       SELECT 1 FROM tournament_categories c WHERE c.tournament_id = t.id AND c.status = 'ACTIVE' AND c.entry_fee_minor = 0
                   ))
-                ORDER BY t.start_date ASC NULLS LAST, t.created_at DESC
-                """, (rs, idx) -> new PublicTournamentSummaryDto(
-                rs.getString("slug"),
-                rs.getString("name"),
-                rs.getString("org_name"),
-                rs.getString("level"),
-                rs.getString("venue_name"),
-                rs.getString("city"),
-                rs.getObject("start_date", LocalDate.class),
-                rs.getObject("end_date", LocalDate.class),
-                rs.getString("status")
-        ), qNorm, qNorm, qNorm, qNorm, cityNorm, cityNorm, levelNorm, levelNorm, freeOnly);
+                ORDER BY
+                  CASE WHEN t.status = 'IN_PROGRESS' THEN 0
+                       WHEN t.status = 'REGISTRATION_OPEN' THEN 1
+                       WHEN t.status IN ('PUBLISHED', 'CHECK_IN_OPEN', 'DRAW_PUBLISHED', 'SCHEDULED', 'REGISTRATION_CLOSED') THEN 2
+                       ELSE 3 END,
+                  t.start_date ASC NULLS LAST,
+                  t.created_at DESC
+                """, qNorm, qNorm, qNorm, qNorm, cityNorm, cityNorm, levelNorm, levelNorm, freeOnly);
+
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> tournamentIds = rows.stream().map(r -> (UUID) r.get("id")).toList();
+        Map<UUID, List<String>> categoriesByTournament = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT c.tournament_id, c.name
+                FROM tournament_categories c
+                WHERE c.tournament_id = ANY(?) AND c.status = 'ACTIVE'
+                ORDER BY c.sort_order ASC, c.name ASC
+                """, rs -> {
+            categoriesByTournament
+                    .computeIfAbsent(rs.getObject("tournament_id", UUID.class), k -> new ArrayList<>())
+                    .add(rs.getString("name"));
+        }, (Object) tournamentIds.toArray(new UUID[0]));
+
+        Map<UUID, List<String>> winnersByTournament = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT s.tournament_id, c.name AS cat_name, s.participant_name
+                FROM standings s
+                JOIN tournament_categories c ON c.id = s.category_id
+                WHERE s.tournament_id = ANY(?) AND s.rank_position = 1
+                ORDER BY c.sort_order ASC, s.rank_position ASC
+                """, rs -> {
+            winnersByTournament
+                    .computeIfAbsent(rs.getObject("tournament_id", UUID.class), k -> new ArrayList<>())
+                    .add(rs.getString("cat_name") + ": " + rs.getString("participant_name"));
+        }, (Object) tournamentIds.toArray(new UUID[0]));
+
+        Instant now = Instant.now();
+        return rows.stream().map(r -> {
+            UUID tid = (UUID) r.get("id");
+            String status = String.valueOf(r.get("status"));
+            Instant opensAt = toInstant(r.get("registration_opens_at"));
+            Instant closesAt = toInstant(r.get("registration_closes_at"));
+            boolean regOpen = ("REGISTRATION_OPEN".equals(status) || "PUBLISHED".equals(status))
+                    && (opensAt == null || !now.isBefore(opensAt))
+                    && (closesAt == null || !now.isAfter(closesAt));
+            String prefs = (String) r.get("wizard_preferences_json");
+            boolean showCount = prefs == null || !prefs.contains("\"showParticipantCount\":false");
+            long regCount = r.get("reg_count") instanceof Number n ? n.longValue() : 0L;
+            long liveCount = r.get("live_count") instanceof Number n ? n.longValue() : 0L;
+            List<String> cats = categoriesByTournament.getOrDefault(tid, List.of());
+            List<String> winners = "COMPLETED".equals(status)
+                    ? winnersByTournament.getOrDefault(tid, List.of()).stream().limit(3).toList()
+                    : List.of();
+            return new PublicTournamentSummaryDto(
+                    (String) r.get("slug"),
+                    (String) r.get("name"),
+                    (String) r.get("org_name"),
+                    (String) r.get("level"),
+                    (String) r.get("venue_name"),
+                    (String) r.get("city"),
+                    toLocalDate(r.get("start_date")),
+                    toLocalDate(r.get("end_date")),
+                    status,
+                    "BADMINTON",
+                    r.get("tournament_type") != null ? String.valueOf(r.get("tournament_type")) : "OPEN",
+                    (String) r.get("description"),
+                    cats.stream().limit(6).toList(),
+                    cats.size(),
+                    showCount ? regCount : 0L,
+                    showCount,
+                    regOpen,
+                    liveCount,
+                    winners
+            );
+        }).toList();
     }
 
     @Transactional(readOnly = true)

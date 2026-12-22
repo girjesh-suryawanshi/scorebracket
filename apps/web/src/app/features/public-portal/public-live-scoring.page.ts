@@ -39,9 +39,9 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </p>
             </section>
           } @else {
-            <section class="rounded-2xl bg-gradient-to-r from-[#0B2D5B] to-[#0755FF] p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4">
+            <section class="rounded-2xl bg-gradient-to-r from-[#14243A] via-[#1D3557] to-[#2563EB] p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4 border border-white/15">
               <div>
-                <p class="text-xs font-semibold text-[#00DCE5]">{{ d.tournament.organizationName }} · {{ d.tournament.level }}</p>
+                <p class="text-xs font-semibold text-[#5EEAD4]">{{ d.tournament.organizationName }} · Badminton · {{ d.tournament.level }}</p>
                 <h1 class="text-xl sm:text-3xl font-black">{{ d.tournament.name }}</h1>
                 <p class="text-xs text-slate-200 mt-1">
                   {{ d.tournament.venueName || 'Venue' }}{{ d.tournament.city ? ' · ' + d.tournament.city : '' }}
@@ -49,14 +49,14 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </div>
               <div class="text-right space-y-1">
                 <app-tos-status-badge [label]="d.tournament.status" tone="success" />
-                <p class="text-[11px] text-slate-200">Public Read-Only View</p>
+                <p class="text-[11px] text-slate-200">Public Read-Only Scoreboard</p>
               </div>
             </section>
 
             <!-- Live Court Cards -->
             <section class="space-y-3">
               <div class="flex items-center justify-between">
-                <h2 class="text-base font-bold text-[#00DCE5]">Live &amp; Recent Court Matches ({{ d.liveMatches.length }})</h2>
+                <h2 class="text-base font-bold text-[#5EEAD4]">Live &amp; Recent Court Matches ({{ d.liveMatches.length }})</h2>
                 <span class="text-[11px] text-slate-300">Updates automatically — no refresh needed</span>
               </div>
 
@@ -67,18 +67,24 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               } @else {
                 <div class="grid gap-4 md:grid-cols-2">
                   @for (lm of d.liveMatches; track lm.matchId) {
-                    <div class="rounded-2xl border border-white/15 bg-white/5 p-5 space-y-3">
+                    <div class="rounded-2xl border border-white/15 bg-white/5 p-5 space-y-3 ma-animate-enter">
                       <div class="flex items-center justify-between text-xs">
-                        <span class="font-bold text-[#00DCE5]">{{ lm.courtName || 'Court Assigned' }} · {{ lm.matchCode }}</span>
+                        <span class="font-bold text-[#5EEAD4]">{{ lm.courtName || 'Court Assigned' }} · {{ lm.matchCode }}</span>
                         <app-tos-status-badge [label]="lm.status" [tone]="lm.status === 'IN_PROGRESS' ? 'live' : 'success'" />
                       </div>
                       <p class="text-xs text-slate-300">{{ lm.categoryName }} · {{ lm.roundName }}</p>
                       <div class="grid grid-cols-3 items-center gap-2 py-2 border-y border-white/10">
-                        <p class="text-sm sm:text-base font-bold text-white truncate">{{ lm.player1Name }}</p>
-                        <p class="text-center font-mono text-2xl sm:text-3xl font-black text-[#00DCE5]">
+                        <p class="text-sm sm:text-base font-bold text-white truncate">
+                          @if (lm.servingSide === 1) { <span class="text-[#14B8A6]">● </span> }
+                          {{ lm.player1Name }}
+                        </p>
+                        <p class="text-center font-mono text-2xl sm:text-3xl font-black text-[#5EEAD4] tabular-nums">
                           {{ lm.side1Points }} – {{ lm.side2Points }}
                         </p>
-                        <p class="text-sm sm:text-base font-bold text-white text-right truncate">{{ lm.player2Name }}</p>
+                        <p class="text-sm sm:text-base font-bold text-white text-right truncate">
+                          {{ lm.player2Name }}
+                          @if (lm.servingSide === 2) { <span class="text-[#14B8A6]"> ●</span> }
+                        </p>
                       </div>
                       <div class="flex items-center justify-between text-[11px] text-slate-300">
                         <span>Game {{ lm.currentGame }}</span>

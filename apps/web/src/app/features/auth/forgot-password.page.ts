@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { MaAuthShellComponent } from '../../shared/layouts/ma-auth-shell.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosFormFieldComponent } from '../../shared/ui/tos-form-field.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
@@ -10,10 +11,14 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
 @Component({
   selector: 'app-forgot-password-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
+  imports: [ReactiveFormsModule, RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
   template: `
-    <div class="min-h-screen bg-[#F5F7FC] flex items-center justify-center p-4">
-      <div class="w-full max-w-md space-y-5">
+    <app-ma-auth-shell
+      headline="Recover Access"
+      accentHeadline="Safely."
+      description="Request a single-use password reset token to regain secure control of your MatchArena organization."
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-100 space-y-5">
         <div class="text-center">
           <a routerLink="/" class="inline-block"><app-tos-brand-logo theme="light" /></a>
         </div>
@@ -24,16 +29,19 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
             title="Reset Instructions Issued"
             description="If an account matches that email, a single-use password reset link has been sent."
           />
-          <div class="text-center">
-            <a routerLink="/auth/reset-password" class="tos-btn-primary">Enter Reset Token</a>
+          <div class="text-center space-y-2">
+            <a routerLink="/auth/reset-password" class="tos-btn-primary w-full justify-center">Enter Reset Token →</a>
+            <a routerLink="/auth/login" class="block text-xs font-semibold text-[#2563EB] hover:underline pt-1">Back to Log in</a>
           </div>
         } @else {
-          <form [formGroup]="form" (ngSubmit)="onSubmit()" class="tos-card p-6 space-y-4">
-            <h1 class="text-xl font-bold text-[#06182F]">Forgot Password</h1>
-            <p class="text-xs text-[#64748B]">Enter your account email and we will issue a single-use reset link.</p>
+          <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
+            <div class="space-y-1">
+              <h2 class="text-xl font-extrabold text-[#14243A]">Forgot Password</h2>
+              <p class="text-xs text-[#64748B]">Enter your account email and we will issue a single-use reset link.</p>
+            </div>
 
             @if (error()) {
-              <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#B91C1C]" role="alert">
+              <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#DC2626]" role="alert">
                 {{ error() }}
               </div>
             }
@@ -43,16 +51,21 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
             </app-tos-form-field>
 
             <button type="submit" class="tos-btn-primary w-full" [disabled]="submitting()">
-              {{ submitting() ? 'Sending...' : 'Send Reset Instructions' }}
+              @if (submitting()) {
+                <span class="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden="true"></span>
+                <span>Sending...</span>
+              } @else {
+                <span>Send Reset Instructions</span>
+              }
             </button>
 
-            <div class="text-center text-xs text-[#64748B]">
-              <a routerLink="/auth/login" class="text-[#0755FF] hover:underline">Back to Log in</a>
+            <div class="text-center text-xs text-[#64748B] pt-2 border-t border-[#E2E8F0]">
+              <a routerLink="/auth/login" class="font-semibold text-[#2563EB] hover:underline">Back to Log in</a>
             </div>
           </form>
         }
       </div>
-    </div>
+    </app-ma-auth-shell>
   `,
 })
 export class ForgotPasswordPage {
@@ -68,7 +81,7 @@ export class ForgotPasswordPage {
   });
 
   protected onSubmit(): void {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.submitting()) {
       this.form.markAllAsTouched();
       return;
     }

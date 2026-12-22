@@ -24,6 +24,13 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this._user() !== null);
   readonly activeOrganization = computed(() => this._user()?.activeOrganization ?? null);
 
+  hasPermission(permission: string): boolean {
+    const u = this._user();
+    if (!u) return false;
+    if (u.platformAdmin || u.roleCode === 'ORG_OWNER' || u.roleCode === 'ORG_ADMIN') return true;
+    return u.permissions?.includes(permission) ?? false;
+  }
+
   async ensureSessionLoaded(): Promise<AuthMeResponse | null> {
     if (!isPlatformBrowser(this.platformId)) {
       return null;

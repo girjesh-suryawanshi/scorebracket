@@ -50,6 +50,16 @@ export interface PublicTournamentSummaryDto {
   startDate: string | null;
   endDate: string | null;
   status: string;
+  sportCode?: string;
+  tournamentType?: string;
+  description?: string | null;
+  categoryNames?: string[];
+  categoryCount?: number;
+  registeredCount?: number;
+  showParticipantCount?: boolean;
+  registrationOpen?: boolean;
+  liveMatchCount?: number;
+  winnersSummary?: string[];
 }
 
 export interface PublicMatchDto {

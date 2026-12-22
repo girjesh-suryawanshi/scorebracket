@@ -4,6 +4,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { StompRealtimeService, WsConnectionState } from '../../core/realtime/stomp-realtime.service';
 import { ScoringApiService, ScoringSessionDto } from '../../core/scoring/scoring.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import {
+  CelebrationBannerState,
+  MaCelebrationOverlayComponent,
+} from '../../shared/ui/ma-celebration-overlay.component';
+import { MaCourtVisualizerComponent } from '../../shared/ui/ma-court-visualizer.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
@@ -14,6 +19,8 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     RouterLink,
     AdminLayoutComponent,
     TosStatusBadgeComponent,
+    MaCourtVisualizerComponent,
+    MaCelebrationOverlayComponent,
   ],
   template: `
     <app-admin-layout
@@ -46,6 +53,13 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </button>
                 }
                 <app-tos-status-badge [label]="s.status" [tone]="s.status === 'IN_PROGRESS' ? 'live' : 'success'" />
+                <button
+                  type="button"
+                  class="rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 font-semibold cursor-pointer"
+                  (click)="soundEnabled.set(!soundEnabled())"
+                >
+                  {{ soundEnabled() ? '🔊 Sound On' : '🔇 Muted' }}
+                </button>
                 <a routerLink="/app/scoring" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold">← Live Matches</a>
               </div>
             </div>
@@ -93,47 +107,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           </section>
 
           <div class="grid gap-4 lg:grid-cols-12 items-start">
-            <!-- Left: SVG Badminton Court & Service Box Visualization matching 031 / 043 -->
+            <!-- Left: Interactive 3D/2D Badminton Court & Service Box Visualization -->
             <section class="min-w-0 lg:col-span-5 tos-card p-5 space-y-3">
-              <h2 class="text-sm font-bold text-[#0F172A]">Live Court Positions</h2>
-              <svg viewBox="0 0 360 200" class="w-full rounded-xl bg-emerald-700 border-2 border-emerald-900">
-                <rect x="20" y="20" width="320" height="160" fill="none" stroke="white" stroke-width="2" />
-                <!-- Center net -->
-                <line x1="180" y1="15" x2="180" y2="185" stroke="#E2E8F0" stroke-width="3" stroke-dasharray="4 3" />
-                <!-- Service lines -->
-                <line x1="20" y1="100" x2="340" y2="100" stroke="white" stroke-width="1.5" />
-                <line x1="125" y1="20" x2="125" y2="180" stroke="white" stroke-width="1.5" />
-                <line x1="235" y1="20" x2="235" y2="180" stroke="white" stroke-width="1.5" />
-
-                <!-- Highlight active server quadrant -->
-                @if (s.servingSide === 1) {
-                  <rect
-                    [attr.x]="22"
-                    [attr.y]="s.serviceCourtSide === 'RIGHT' ? 102 : 22"
-                    width="100"
-                    height="76"
-                    fill="#00DCE5"
-                    opacity="0.35"
-                    rx="4"
-                  />
-                } @else {
-                  <rect
-                    [attr.x]="237"
-                    [attr.y]="s.serviceCourtSide === 'RIGHT' ? 22 : 102"
-                    width="100"
-                    height="76"
-                    fill="#00DCE5"
-                    opacity="0.35"
-                    rx="4"
-                  />
-                }
-
-                <text x="72" y="18" fill="white" font-size="10" font-weight="bold" text-anchor="middle">{{ s.player1Name }}</text>
-                <text x="288" y="18" fill="white" font-size="10" font-weight="bold" text-anchor="middle">{{ s.player2Name }}</text>
-                <text x="180" y="196" fill="#A7F3D0" font-size="10" font-weight="bold" text-anchor="middle">
-                  Server: Side {{ s.servingSide }} · {{ s.serviceCourtSide }} Court
-                </text>
-              </svg>
+              <app-ma-court-visualizer
+                [player1Name]="s.player1Name"
+                [player2Name]="s.player2Name"
+                [servingSide]="s.servingSide"
+                [serviceCourtSide]="s.serviceCourtSide"
+                [currentGame]="s.currentGame"
+                [doubles]="s.doubles"
+              />
 
               <!-- Game-by-game score breakdown -->
               <div class="grid grid-cols-3 gap-2 pt-2">
@@ -221,6 +204,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           </div>
         </div>
       }
+      <app-ma-celebration-overlay [state]="celebration()" (dismiss)="celebration.set(null)" />
     </app-admin-layout>
   `,
 })
@@ -236,6 +220,11 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
   protected readonly busy = signal(false);
   protected readonly mode = signal<'scorer' | 'umpire' | 'display'>('scorer');
   protected readonly offlineQueueCount = signal(0);
+  protected readonly soundEnabled = signal(true);
+  protected readonly celebration = signal<CelebrationBannerState | null>(null);
+  private readonly celebratedGames = new Set<number>();
+  private celebratedMatch = false;
+  private celebrationTimer?: ReturnType<typeof setTimeout>;
   private unsubWs?: () => void;
   private onlineHandler?: () => void;
 
@@ -278,6 +267,7 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.unsubWs?.();
+    if (this.celebrationTimer) clearTimeout(this.celebrationTimer);
     if (typeof window !== 'undefined' && this.onlineHandler) {
       window.removeEventListener('online', this.onlineHandler);
     }
@@ -285,6 +275,12 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
 
   private bindSession(orgId: string, s: ScoringSessionDto): void {
     this.session.set(s);
+    for (const g of s.games) {
+      if (g.winnerSlot != null) this.celebratedGames.add(g.gameNumber);
+    }
+    if (s.status === 'COMPLETED') {
+      this.celebratedMatch = true;
+    }
     if (!this.unsubWs) {
       this.unsubWs = this.stomp.subscribe<ScoringSessionDto>(
         `/topic/org/${orgId}/matches/${s.matchId}/scoring`,
@@ -377,6 +373,11 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
         next: (updated) => {
           this.session.set(updated);
           this.busy.set(false);
+          if (commandType === 'UNDO') {
+            this.syncCelebrationStateAfterUndo(updated);
+          } else if (commandType === 'POINT' || commandType === 'RETIRE') {
+            this.evaluateVictoryCelebration(updated);
+          }
           if (updated.status === 'COMPLETED') {
             this.toast.show({ title: `Match completed (${updated.scoreSummary})! Bracket advanced.`, tone: 'success' });
           }
@@ -418,5 +419,87 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
 
   private syncOfflineCount(matchId: string): void {
     this.offlineQueueCount.set(this.readQueue(matchId).length);
+  }
+
+  private syncCelebrationStateAfterUndo(updated: ScoringSessionDto): void {
+    this.celebration.set(null);
+    for (const g of updated.games) {
+      if (g.winnerSlot == null) this.celebratedGames.delete(g.gameNumber);
+    }
+    if (updated.status !== 'COMPLETED') {
+      this.celebratedMatch = false;
+    }
+  }
+
+  private evaluateVictoryCelebration(updated: ScoringSessionDto): void {
+    const completedSet = updated.games.find(
+      (g) => g.winnerSlot != null && !this.celebratedGames.has(g.gameNumber),
+    );
+    if (completedSet) {
+      this.celebratedGames.add(completedSet.gameNumber);
+    }
+
+    if (updated.status === 'COMPLETED' && !this.celebratedMatch) {
+      this.celebratedMatch = true;
+      const s1Wins = updated.games.filter((g) => g.winnerSlot === 1).length;
+      const s2Wins = updated.games.filter((g) => g.winnerSlot === 2).length;
+      const s1Won = s1Wins >= s2Wins;
+      if (this.celebrationTimer) clearTimeout(this.celebrationTimer);
+      this.celebration.set({
+        kind: 'MATCH',
+        title: 'Congratulations, Champion!',
+        subtitle: 'Match Won · Bracket Progressed',
+        winnerName: s1Won ? updated.player1Name : updated.player2Name,
+        opponentName: s1Won ? updated.player2Name : updated.player1Name,
+        scoreText: updated.scoreSummary || `${s1Wins}–${s2Wins}`,
+        categoryName: `${updated.categoryName} · ${updated.roundName}`,
+      });
+      this.playCelebrationChime(true);
+      return;
+    }
+
+    if (completedSet) {
+      const winnerName = completedSet.winnerSlot === 1 ? updated.player1Name : updated.player2Name;
+      if (this.celebrationTimer) clearTimeout(this.celebrationTimer);
+      this.celebration.set({
+        kind: 'SET',
+        title: 'Congratulations! Set Won!',
+        subtitle: `Game ${completedSet.gameNumber}`,
+        winnerName,
+        scoreText: `${completedSet.side1Points} – ${completedSet.side2Points}`,
+      });
+      this.playCelebrationChime(false);
+      this.celebrationTimer = setTimeout(() => {
+        if (this.celebration()?.kind === 'SET') {
+          this.celebration.set(null);
+        }
+      }, 4500);
+    }
+  }
+
+  private playCelebrationChime(isMatch: boolean): void {
+    if (!this.soundEnabled() || typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = isMatch ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const start = ctx.currentTime + idx * 0.09;
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.3);
+      });
+    } catch {
+      // Audio playback blocked by browser autoplay policy or headless environment
+    }
   }
 }

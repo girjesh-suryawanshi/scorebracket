@@ -2,16 +2,21 @@ import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
+import { MaAuthShellComponent } from '../../shared/layouts/ma-auth-shell.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
 
 @Component({
   selector: 'app-auth-status-page',
   standalone: true,
-  imports: [RouterLink, TosBrandLogoComponent, TosStatePanelComponent],
+  imports: [RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosStatePanelComponent],
   template: `
-    <div class="min-h-screen bg-[#F5F7FC] flex items-center justify-center p-4">
-      <div class="w-full max-w-md space-y-5 text-center">
+    <app-ma-auth-shell
+      [headline]="mode() === 'expired' ? 'Session Timed' : 'Protected'"
+      [accentHeadline]="mode() === 'expired' ? 'Out.' : 'Workspace.'"
+      description="Your tournament data remains safely isolated inside your active organization workspace."
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-100 space-y-5 text-center">
         <a routerLink="/" class="inline-block"><app-tos-brand-logo theme="light" /></a>
         <app-tos-state-panel
           [kind]="mode() === 'expired' ? 'warning' : 'error'"
@@ -23,11 +28,11 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
           "
         />
         <div class="flex justify-center gap-3">
-          <a routerLink="/auth/login" class="tos-btn-primary">Log in</a>
+          <a routerLink="/auth/login" class="tos-btn-primary">Log in →</a>
           <a routerLink="/" class="tos-btn-secondary">Back to Home</a>
         </div>
       </div>
-    </div>
+    </app-ma-auth-shell>
   `,
 })
 export class AuthStatusPage {

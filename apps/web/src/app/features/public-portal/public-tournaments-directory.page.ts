@@ -6,13 +6,13 @@ import {
   PublicRankingDto,
   PublicTournamentSummaryDto,
 } from '../../core/public/public-portal.service';
+import { MaPublicTournamentCardComponent } from '../../shared/ui/ma-public-tournament-card.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
-import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-tournaments-directory-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent],
+  imports: [FormsModule, RouterLink, TosBrandLogoComponent, MaPublicTournamentCardComponent],
   template: `
     <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
       <header class="bg-white border-b border-[#E2E8F0]">
@@ -77,28 +77,9 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               No published tournaments matched your filters.
             </section>
           } @else {
-            <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <section class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               @for (t of tournaments(); track t.slug) {
-                <article class="tos-card p-5 flex flex-col justify-between gap-4">
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-[11px] font-bold text-[#0755FF]">{{ t.level }}</span>
-                      <app-tos-status-badge [label]="t.status" [tone]="t.status === 'REGISTRATION_OPEN' ? 'success' : 'info'" />
-                    </div>
-                    <h2 class="text-base font-bold text-[#0F172A]">{{ t.name }}</h2>
-                    <p class="text-xs text-[#64748B]">{{ t.organizationName }}</p>
-                    <p class="text-xs text-[#475569]">
-                      📍 {{ t.venueName || 'Venue TBA' }}{{ t.city ? ', ' + t.city : '' }}
-                    </p>
-                    @if (t.startDate) {
-                      <p class="text-xs text-[#475569]">📅 {{ t.startDate }}{{ t.endDate ? ' – ' + t.endDate : '' }}</p>
-                    }
-                  </div>
-                  <div class="flex gap-2 pt-2 border-t border-[#F1F5F9]">
-                    <a [routerLink]="['/t', t.slug]" class="tos-btn-secondary flex-1 justify-center text-xs py-1.5">Details</a>
-                    <a [routerLink]="['/t', t.slug, 'register']" class="tos-btn-primary flex-1 justify-center text-xs py-1.5">Register →</a>
-                  </div>
-                </article>
+                <app-ma-public-tournament-card [tournament]="t" />
               }
             </section>
           }
