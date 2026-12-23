@@ -1,8 +1,10 @@
 import { Component, computed, input, signal } from '@angular/core';
+import { MaPlayerAvatarGroupComponent, PlayerAvatarItem } from './ma-player-avatar-group.component';
 
 @Component({
   selector: 'app-ma-court-visualizer',
   standalone: true,
+  imports: [MaPlayerAvatarGroupComponent],
   template: `
     <div class="space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -21,7 +23,30 @@ import { Component, computed, input, signal } from '@angular/core';
         </button>
       </div>
 
-      <div class="rounded-2xl bg-gradient-to-b from-[#0B1626] to-[#14243A] p-3 sm:p-4 overflow-hidden shadow-inner">
+      <div class="rounded-2xl bg-gradient-to-b from-[#0B1626] to-[#14243A] p-3 sm:p-4 overflow-hidden shadow-inner space-y-2.5">
+        <div class="flex items-center justify-between gap-2 text-[11px] text-white">
+          <div class="flex items-center gap-2 min-w-0">
+            <app-ma-player-avatar-group
+              [players]="side1Players()"
+              [fallbackName]="player1Name()"
+              size="sm"
+              [serving]="servingSide() === 1"
+              [activeMemberIndex]="servingSide() === 1 ? serverMemberIndex() : receiverMemberIndex()"
+            />
+            <span class="font-semibold truncate">{{ side1Label() }}</span>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">VS</span>
+          <div class="flex items-center gap-2 min-w-0 justify-end">
+            <span class="font-semibold truncate text-right">{{ side2Label() }}</span>
+            <app-ma-player-avatar-group
+              [players]="side2Players()"
+              [fallbackName]="player2Name()"
+              size="sm"
+              [serving]="servingSide() === 2"
+              [activeMemberIndex]="servingSide() === 2 ? serverMemberIndex() : receiverMemberIndex()"
+            />
+          </div>
+        </div>
         <div [class]="perspective3d() ? 'ma-court-3d' : ''">
           <svg viewBox="0 0 440 220" class="w-full rounded-xl bg-emerald-700 border-2 border-emerald-950 shadow-2xl">
             <defs>
@@ -122,7 +147,11 @@ import { Component, computed, input, signal } from '@angular/core';
 export class MaCourtVisualizerComponent {
   readonly player1Name = input.required<string>();
   readonly player2Name = input.required<string>();
+  readonly side1Players = input<PlayerAvatarItem[]>([]);
+  readonly side2Players = input<PlayerAvatarItem[]>([]);
   readonly servingSide = input<number>(1);
+  readonly serverMemberIndex = input<number>(0);
+  readonly receiverMemberIndex = input<number>(0);
   readonly serviceCourtSide = input<string>('RIGHT');
   readonly currentGame = input<number>(1);
   readonly doubles = input<boolean>(false);

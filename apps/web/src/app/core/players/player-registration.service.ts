@@ -23,6 +23,8 @@ export interface PlayerDto extends Record<string, unknown> {
   playingHand: string;
   baiId: string | null;
   rankingPoints: number;
+  photoAssetId?: string | null;
+  photoUrl?: string | null;
 }
 
 export interface ImportRowResultDto {
@@ -221,6 +223,16 @@ export class PlayerRegistrationService {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<PlayerDto>(`/api/v1/organizations/${orgId}/players/${playerId}/consent`, payload),
+      ),
+    );
+  }
+
+  uploadPlayerPhoto(orgId: string, playerId: string, file: File) {
+    const fd = new FormData();
+    fd.append('file', file);
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<PlayerDto>(`/api/v1/organizations/${orgId}/players/${playerId}/photo`, fd),
       ),
     );
   }

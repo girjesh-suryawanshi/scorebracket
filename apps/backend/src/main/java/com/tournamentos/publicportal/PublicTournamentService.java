@@ -4,6 +4,7 @@ import com.tournamentos.payments.PaymentService;
 import com.tournamentos.players.PlayerService;
 import com.tournamentos.registrations.DynamicRegistrationFormService;
 import com.tournamentos.registrations.RegistrationService;
+import com.tournamentos.scoring.ScoringService;
 import com.tournamentos.scoring.ScoringStreamService;
 import com.tournamentos.shared.PublicFileAssetHelper;
 import com.tournamentos.shared.PublicLinkSupport;
@@ -171,7 +172,9 @@ public class PublicTournamentService {
             int servingSide,
             int shuttlesUsed,
             String scoreSummary,
-            String status
+            String status,
+            List<ScoringService.PlayerAvatarDto> side1Players,
+            List<ScoringService.PlayerAvatarDto> side2Players
     ) {}
 
     public record PublicRegistrationRequest(
@@ -765,7 +768,47 @@ public class PublicTournamentService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public PublicFileAssetHelper.LoadedFileDto loadPublicPlayerPhoto(String slug, UUID playerId) {
+        Map<String, Object> t = requirePublishedTournament(slug);
+        UUID tid = (UUID) t.get("id");
+        UUID orgId = (UUID) t.get("organization_id");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT p.is_minor,
+                       COALESCE(
+                           p.photo_asset_id,
+                           (SELECT v.file_asset_id
+                            FROM registration_custom_values v
+                            WHERE v.registration_id = rp.registration_id
+                              AND (v.player_id IS NULL OR v.player_id = p.id)
+                              AND v.file_asset_id IS NOT NULL
+                              AND (LOWER(v.field_key) LIKE '%photo%' OR LOWER(v.field_label) LIKE '%photo%')
+                            ORDER BY v.created_at DESC
+                            LIMIT 1)
+                       ) AS effective_photo_asset_id
+                FROM registration_participants rp
+                JOIN registrations r ON r.id = rp.registration_id
+                JOIN players p ON p.id = rp.player_id
+                WHERE r.tournament_id = ? AND p.id = ? AND rp.active_flag = TRUE
+                LIMIT 1
+                """, tid, playerId);
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found in public tournament.");
+        }
+        Map<String, Object> row = rows.get(0);
+        if (Boolean.TRUE.equals(row.get("is_minor"))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Minor athlete photograph is private.");
+        }
+        UUID assetId = (UUID) row.get("effective_photo_asset_id");
+        if (assetId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player photo unavailable.");
+        }
+        return fileAssetHelper.loadOwnedAsset(orgId, assetId);
+    }
+
     private List<PublicLiveMatchDto> loadLiveScores(UUID tid) {
+        List<Map<String, Object>> tRows = jdbcTemplate.queryForList("SELECT slug FROM tournaments WHERE id = ?", tid);
+        String slug = tRows.isEmpty() ? null : (String) tRows.get(0).get("slug");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT ss.match_id, m.match_code, c.name AS cat_name, m.round_name,
                        ct.name AS court_name, ss.current_game, ss.serving_side, ss.shuttles_used, ss.status, m.score_summary,
@@ -782,10 +825,12 @@ public class PublicTournamentService {
                 """, tid);
 
         Map<UUID, List<String>> names = loadParticipantNames(tid);
+        Map<UUID, Map<Integer, List<ScoringService.PlayerAvatarDto>>> sidePlayers = loadPublicSidePlayers(tid, slug);
         List<PublicLiveMatchDto> list = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             UUID mid = (UUID) r.get("match_id");
             List<String> ps = names.getOrDefault(mid, List.of("Player 1", "Player 2"));
+            Map<Integer, List<ScoringService.PlayerAvatarDto>> sides = sidePlayers.getOrDefault(mid, Map.of());
             list.add(new PublicLiveMatchDto(
                     mid, (String) r.get("match_code"), (String) r.get("cat_name"), (String) r.get("round_name"),
                     (String) r.get("court_name"), ps.size() >= 1 ? ps.get(0) : "Player 1", ps.size() >= 2 ? ps.get(1) : "Player 2",
@@ -795,10 +840,55 @@ public class PublicTournamentService {
                     r.get("serving_side") != null ? ((Number) r.get("serving_side")).intValue() : 1,
                     r.get("shuttles_used") != null ? ((Number) r.get("shuttles_used")).intValue() : 0,
                     (String) r.get("score_summary"),
-                    (String) r.get("status")
+                    (String) r.get("status"),
+                    sides.getOrDefault(1, List.of()),
+                    sides.getOrDefault(2, List.of())
             ));
         }
         return list;
+    }
+
+    private Map<UUID, Map<Integer, List<ScoringService.PlayerAvatarDto>>> loadPublicSidePlayers(UUID tid, String slug) {
+        Map<UUID, Map<Integer, List<ScoringService.PlayerAvatarDto>>> map = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT mp.match_id, mp.slot_number, mp.display_name,
+                       p.id AS player_id, p.full_name AS player_name, p.is_minor,
+                       COALESCE(
+                           p.photo_asset_id,
+                           (SELECT v.file_asset_id
+                            FROM registration_custom_values v
+                            WHERE v.registration_id = mp.registration_id
+                              AND (v.player_id IS NULL OR v.player_id = p.id)
+                              AND v.file_asset_id IS NOT NULL
+                              AND (LOWER(v.field_key) LIKE '%photo%' OR LOWER(v.field_label) LIKE '%photo%')
+                            ORDER BY v.created_at DESC
+                            LIMIT 1)
+                       ) AS effective_photo_asset_id
+                FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                LEFT JOIN registration_participants rp ON rp.registration_id = mp.registration_id AND rp.active_flag = TRUE
+                LEFT JOIN players p ON p.id = rp.player_id
+                WHERE m.tournament_id = ?
+                ORDER BY mp.match_id, mp.slot_number ASC, rp.created_at ASC, rp.id ASC
+                """, rs -> {
+            UUID mid = rs.getObject("match_id", UUID.class);
+            int slot = rs.getInt("slot_number");
+            if (slot != 1 && slot != 2) return;
+            UUID playerId = rs.getObject("player_id", UUID.class);
+            String name = rs.getString("player_name");
+            if (name == null || name.isBlank()) {
+                name = rs.getString("display_name");
+            }
+            boolean isMinor = rs.getBoolean("is_minor");
+            UUID assetId = rs.getObject("effective_photo_asset_id", UUID.class);
+            String photoUrl = (!isMinor && slug != null && playerId != null && assetId != null)
+                    ? "/api/v1/public/tournaments/" + slug + "/players/" + playerId + "/photo?v=" + assetId
+                    : null;
+            map.computeIfAbsent(mid, k -> new HashMap<>())
+                    .computeIfAbsent(slot, k -> new ArrayList<>())
+                    .add(new ScoringService.PlayerAvatarDto(playerId, name, photoUrl));
+        }, tid);
+        return map;
     }
 
     private UUID findOrCreatePlayer(

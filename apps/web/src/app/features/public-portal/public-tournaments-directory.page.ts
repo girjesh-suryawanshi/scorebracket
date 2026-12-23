@@ -27,21 +27,41 @@ import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component'
         </div>
       </header>
 
-      <main class="max-w-6xl mx-auto px-4 py-7 space-y-6">
-        <section class="rounded-2xl bg-gradient-to-r from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p class="text-xs font-semibold text-[#00DCE5]">MatchArena Public Badminton Hub</p>
-            <h1 class="text-2xl sm:text-3xl font-black">
+      <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
+        <section class="relative overflow-hidden rounded-3xl bg-[#06183A] text-white p-6 sm:p-9 flex flex-wrap items-center justify-between gap-6 shadow-xl">
+          <img
+            src="/images/tournaments-hero-banner.webp"
+            width="1600"
+            height="560"
+            fetchpriority="high"
+            alt="Female badminton player swinging at shuttlecock in stadium"
+            class="pointer-events-none absolute inset-y-0 right-0 h-full w-full lg:w-[78%] object-cover object-right opacity-95"
+          />
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06183A] via-[#06183A]/90 to-transparent"
+          ></div>
+          <div class="relative z-10 max-w-xl space-y-3">
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[#22E3D1]/30 bg-white/8 px-3 py-1 text-[11px] font-semibold text-[#5EEAD4]">
+              🏸 Badminton Tournament Management SaaS
+            </span>
+            <h1 class="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
               {{ tab() === 'rankings' ? 'Badminton ELO Leaderboard' : 'Discover Public Badminton Tournaments' }}
             </h1>
-          </div>
-          <div class="flex gap-2 text-xs font-semibold">
-            <button type="button" class="rounded-lg px-3.5 py-2 cursor-pointer" [class]="tab() === 'tournaments' ? 'bg-white text-[#06182F]' : 'bg-white/15 text-white'" (click)="switchTab('tournaments')">
-              Tournaments
-            </button>
-            <button type="button" class="rounded-lg px-3.5 py-2 cursor-pointer" [class]="tab() === 'rankings' ? 'bg-white text-[#06182F]' : 'bg-white/15 text-white'" (click)="switchTab('rankings')">
-              Rankings Leaderboard
-            </button>
+            <p class="text-xs sm:text-sm text-slate-200/90 max-w-lg">
+              Find and participate in live, upcoming, and registration-open badminton events across clubs, schools, colleges, and corporates.
+            </p>
+            <div class="flex flex-wrap gap-2.5 pt-1 text-xs font-bold">
+              <button type="button" class="rounded-full px-4 py-2 cursor-pointer shadow-sm transition-all" [class]="tab() === 'tournaments' ? 'bg-white text-[#06182F]' : 'bg-[#0B2242]/80 border border-white/25 text-white hover:bg-white/15'" (click)="switchTab('tournaments')">
+                Explore Tournaments
+              </button>
+              <button type="button" class="rounded-full px-4 py-2 cursor-pointer shadow-sm transition-all" [class]="tab() === 'rankings' ? 'bg-white text-[#06182F]' : 'bg-[#0B2242]/80 border border-white/25 text-white hover:bg-white/15'" (click)="switchTab('rankings')">
+                Rankings Leaderboard
+              </button>
+              <a routerLink="/auth/register" class="rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] px-4 py-2 text-white shadow-md">
+                + Create Tournament
+              </a>
+            </div>
           </div>
         </section>
 

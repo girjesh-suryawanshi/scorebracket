@@ -8,12 +8,13 @@ import {
   PublicPortalApiService,
   TokenizedLiveScoringDto,
 } from '../../core/public/public-portal.service';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-live-tv-overlay-page',
   standalone: true,
-  imports: [TosStatusBadgeComponent],
+  imports: [TosStatusBadgeComponent, MaPlayerAvatarGroupComponent],
   template: `
     @if (displayMode() === 'overlay') {
       <!-- Broadcast OBS / YouTube Lower-Third Overlay -->
@@ -31,23 +32,15 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </div>
               <div class="divide-y divide-white/10">
                 <div class="px-4 py-2.5 flex items-center justify-between gap-4">
-                  <div class="flex items-center gap-2 min-w-0">
-                    @if ((lm.servingSide ?? 1) === 1) {
-                      <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0"></span>
-                    } @else {
-                      <span class="h-2.5 w-2.5 shrink-0"></span>
-                    }
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <app-ma-player-avatar-group [players]="lm.side1Players ?? []" [fallbackName]="lm.player1Name" size="sm" [serving]="(lm.servingSide ?? 1) === 1" />
                     <span class="font-bold text-sm sm:text-base truncate">{{ lm.player1Name }}</span>
                   </div>
                   <span class="font-mono text-2xl font-black text-[#00DCE5] tabular-nums">{{ lm.side1Points }}</span>
                 </div>
                 <div class="px-4 py-2.5 flex items-center justify-between gap-4">
-                  <div class="flex items-center gap-2 min-w-0">
-                    @if (lm.servingSide === 2) {
-                      <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0"></span>
-                    } @else {
-                      <span class="h-2.5 w-2.5 shrink-0"></span>
-                    }
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <app-ma-player-avatar-group [players]="lm.side2Players ?? []" [fallbackName]="lm.player2Name" size="sm" [serving]="lm.servingSide === 2" />
                     <span class="font-bold text-sm sm:text-base truncate">{{ lm.player2Name }}</span>
                   </div>
                   <span class="font-mono text-2xl font-black text-[#00DCE5] tabular-nums">{{ lm.side2Points }}</span>
@@ -107,19 +100,15 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 
                     <div class="space-y-2 py-2 border-y border-white/10">
                       <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 min-w-0">
-                          @if ((lm.servingSide ?? 1) === 1) {
-                            <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0"></span>
-                          }
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <app-ma-player-avatar-group [players]="lm.side1Players ?? []" [fallbackName]="lm.player1Name" size="sm" [serving]="(lm.servingSide ?? 1) === 1" />
                           <span class="text-lg font-bold truncate">{{ lm.player1Name }}</span>
                         </div>
                         <span class="font-mono text-3xl font-black text-[#00DCE5] tabular-nums">{{ lm.side1Points }}</span>
                       </div>
                       <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 min-w-0">
-                          @if (lm.servingSide === 2) {
-                            <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0"></span>
-                          }
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <app-ma-player-avatar-group [players]="lm.side2Players ?? []" [fallbackName]="lm.player2Name" size="sm" [serving]="lm.servingSide === 2" />
                           <span class="text-lg font-bold truncate">{{ lm.player2Name }}</span>
                         </div>
                         <span class="font-mono text-3xl font-black text-[#00DCE5] tabular-nums">{{ lm.side2Points }}</span>

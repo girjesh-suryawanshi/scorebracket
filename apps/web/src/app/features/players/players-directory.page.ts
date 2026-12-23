@@ -8,6 +8,7 @@ import {
   PlayerRegistrationService,
 } from '../../core/players/player-registration.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosFileUploadComponent } from '../../shared/ui/tos-file-upload.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
 import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
@@ -26,6 +27,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStatusBadgeComponent,
     TosModalShellComponent,
     TosFileUploadComponent,
+    MaPlayerAvatarGroupComponent,
   ],
   template: `
     <app-admin-layout
@@ -103,8 +105,18 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 @for (p of players(); track p.id) {
                   <tr class="hover:bg-[#F8FAFC]">
                     <td class="px-4 py-3">
-                      <p class="font-semibold text-[#0F172A]">{{ p.fullName }}</p>
-                      <p class="text-[11px] font-mono text-[#64748B]">{{ p.playerCode }}</p>
+                      <div class="flex items-center gap-3">
+                        <app-ma-player-avatar-group
+                          [players]="[{ playerId: p.id, fullName: p.fullName, photoUrl: p.photoUrl ?? null }]"
+                          [fallbackName]="p.fullName"
+                          size="sm"
+                          theme="light"
+                        />
+                        <div>
+                          <p class="font-semibold text-[#0F172A]">{{ p.fullName }}</p>
+                          <p class="text-[11px] font-mono text-[#64748B]">{{ p.playerCode }}</p>
+                        </div>
+                      </div>
                     </td>
                     <td class="px-4 py-3 text-xs text-[#475569]">
                       <p>{{ p.email || '—' }}</p>

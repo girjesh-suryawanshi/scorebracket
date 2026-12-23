@@ -36,13 +36,25 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     >
       @if (tournament(); as t) {
         <div class="max-w-7xl mx-auto space-y-5">
-          <div class="rounded-2xl bg-gradient-to-r from-[#06182F] to-[#0B346D] text-white p-5 flex flex-wrap items-center justify-between gap-4 print:hidden">
-            <div>
-              <p class="text-xs text-[#00DCE5] font-semibold">{{ t.name }} · Match-Day Desk</p>
+          <div class="relative overflow-hidden rounded-2xl bg-[#06182F] text-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 print:hidden shadow-md">
+            <img
+              src="/images/qr-checkin-banner.webp"
+              width="1200"
+              height="480"
+              alt=""
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-2/3 object-cover object-right opacity-80"
+            />
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06182F] via-[#06182F]/92 to-transparent"
+            ></div>
+            <div class="relative z-10">
+              <p class="text-xs text-[#22E3D1] font-semibold">{{ t.name }} · Match-Day Desk</p>
               <h1 class="text-2xl font-bold">QR Check-In &amp; Live Attendance Dashboard</h1>
-              <p class="text-xs text-slate-300">Generate tournament, category, or match QR codes. Players self-verify and mark attendance automatically.</p>
+              <p class="text-xs text-slate-200">Generate tournament, category, or match QR codes. Players self-verify and mark attendance automatically.</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="relative z-10 flex flex-wrap gap-2">
               <button type="button" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold cursor-pointer" (click)="refreshAll()">
                 ↻ Refresh Live Stats
               </button>

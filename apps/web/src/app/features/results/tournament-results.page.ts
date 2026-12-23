@@ -35,10 +35,22 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
       @if (data(); as d) {
         <div class="max-w-7xl mx-auto space-y-5">
           <!-- Banner matching 016 / 032 -->
-          <section class="rounded-2xl bg-gradient-to-r from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-5 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-4">
+          <section class="relative overflow-hidden rounded-2xl bg-[#06182F] text-white p-5 sm:p-6 space-y-3 shadow-md">
+            <img
+              src="/images/certificates-podium-banner.webp"
+              width="1600"
+              height="620"
+              alt=""
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-2/3 object-cover object-right opacity-85"
+            />
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06182F] via-[#06182F]/90 to-transparent"
+            ></div>
+            <div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p class="text-xs text-[#00DCE5] font-semibold">{{ d.tournamentName }} · Official Results &amp; Rankings</p>
+                <p class="text-xs text-[#22E3D1] font-semibold">{{ d.tournamentName }} · Official Results &amp; Rankings</p>
                 <h1 class="text-2xl font-bold">Tournament Results, Podium &amp; Standings</h1>
               </div>
               <div class="flex flex-wrap items-center gap-2">

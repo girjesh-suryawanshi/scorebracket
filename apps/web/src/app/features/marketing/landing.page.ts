@@ -91,87 +91,30 @@ type DiscoveryTab = 'ALL' | 'LIVE' | 'REGISTRATION_OPEN' | 'UPCOMING' | 'COMPLET
               </div>
             </div>
 
-            <!-- Right Hero Dynamic Badminton Stadium Artwork -->
+            <!-- Right Hero Dynamic Badminton Stadium Artwork (Real Championship Visual) -->
             <div class="lg:col-span-6">
-              <div class="relative mx-auto max-w-xl rounded-3xl border border-white/15 bg-gradient-to-br from-[#0A2549]/85 via-[#091D39]/90 to-[#06293E]/90 p-4 sm:p-5 shadow-[0_30px_70px_-20px_rgba(3,12,28,0.85)]">
-                <!-- Glowing floodlight SVG illustration: Athlete silhouette + Racket Smash + Feathered Shuttlecock + Stadium Court -->
-                <div class="relative overflow-hidden rounded-2xl bg-[#071830] aspect-[16/10]">
-                  <svg viewBox="0 0 640 400" class="h-full w-full" aria-label="Badminton championship stadium illustration">
-                    <defs>
-                      <radialGradient id="hero-floodlight" cx="76%" cy="22%" r="65%">
-                        <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55" />
-                        <stop offset="45%" stop-color="#14B8A6" stop-opacity="0.22" />
-                        <stop offset="100%" stop-color="#071830" stop-opacity="0" />
-                      </radialGradient>
-                      <linearGradient id="court-floor" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#0E4A5C" stop-opacity="0.65" />
-                        <stop offset="100%" stop-color="#062238" stop-opacity="0.95" />
-                      </linearGradient>
-                      <linearGradient id="speed-ribbon" x1="0" y1="1" x2="1" y2="0">
-                        <stop offset="0%" stop-color="#2563EB" stop-opacity="0.1" />
-                        <stop offset="50%" stop-color="#14B8A6" stop-opacity="0.7" />
-                        <stop offset="100%" stop-color="#22E3D1" stop-opacity="0.95" />
-                      </linearGradient>
-                    </defs>
-
-                    <!-- Backdrop -->
-                    <rect width="640" height="400" fill="#071830" />
-                    <rect width="640" height="400" fill="url(#hero-floodlight)" />
-
-                    <!-- Distant Stadium Floodlight Beams -->
-                    <polygon points="480,0 640,0 410,360 220,360" fill="#38BDF8" opacity="0.06" />
-                    <polygon points="560,0 640,40 520,360 360,360" fill="#14B8A6" opacity="0.07" />
-                    <circle cx="520" cy="42" r="26" fill="#E0F2FE" opacity="0.18" />
-                    <circle cx="520" cy="42" r="7" fill="#FFFFFF" opacity="0.85" />
-                    <circle cx="576" cy="54" r="18" fill="#BAE6FD" opacity="0.16" />
-                    <circle cx="576" cy="54" r="5" fill="#FFFFFF" opacity="0.75" />
-
-                    <!-- Perspective Badminton Court -->
-                    <polygon points="40,385 180,265 620,265 570,385" fill="url(#court-floor)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
-                    <line x1="250" y1="265" x2="160" y2="385" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" />
-                    <line x1="480" y1="265" x2="430" y2="385" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" />
-                    <line x1="115" y1="322" x2="594" y2="322" stroke="rgba(255,255,255,0.38)" stroke-width="1.6" stroke-dasharray="6 4" />
-
-                    <!-- Dynamic Neon Motion Arcs -->
-                    <path d="M60 320 C190 290, 320 205, 515 112" fill="none" stroke="url(#speed-ribbon)" stroke-width="5" stroke-linecap="round" opacity="0.85" />
-                    <path d="M100 348 C240 310, 370 232, 540 132" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" opacity="0.55" />
-
-                    <!-- Stylized Badminton Smash Athlete Silhouette + Racket -->
-                    <g transform="translate(215 62)">
-                      <!-- Torso & Jersey -->
-                      <path d="M118 118 C132 106, 165 112, 182 135 L208 228 L138 232 L110 165 Z" fill="#1E40AF" stroke="#60A5FA" stroke-width="1.5" />
-                      <!-- MatchArena chest mark -->
-                      <path d="M148 148 l6 -10 l6 7 l6 -7 l6 10" fill="none" stroke="#22E3D1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                      <!-- Head -->
-                      <circle cx="144" cy="76" r="24" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
-                      <!-- Extended Smash Arm -->
-                      <path d="M122 126 L68 96 L46 72" fill="none" stroke="#38BDF8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" />
-                      <path d="M174 138 L228 164 L268 158" fill="none" stroke="#1D4ED8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
-                      <!-- Badminton Racket held forward -->
-                      <g transform="translate(-14 -8) rotate(-26 60 72)">
-                        <line x1="60" y1="78" x2="26" y2="128" stroke="#E2E8F0" stroke-width="4" stroke-linecap="round" />
-                        <ellipse cx="76" cy="48" rx="34" ry="44" fill="rgba(56,189,248,0.12)" stroke="#38BDF8" stroke-width="3" />
-                        <line x1="52" y1="48" x2="100" y2="48" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                        <line x1="54" y1="30" x2="98" y2="30" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                        <line x1="54" y1="66" x2="98" y2="66" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                        <line x1="76" y1="8" x2="76" y2="88" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                        <line x1="62" y1="14" x2="62" y2="82" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                        <line x1="90" y1="14" x2="90" y2="82" stroke="rgba(226,232,240,0.45)" stroke-width="1" />
-                      </g>
-                    </g>
-
-                    <!-- Feathered Shuttlecock soaring in top-right -->
-                    <g transform="translate(505 64) rotate(-24)" class="ma-float-slow">
-                      <polygon points="18,4 54,18 44,44 6,28" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2" />
-                      <line x1="16" y1="12" x2="48" y2="24" stroke="#CBD5E1" stroke-width="1" />
-                      <line x1="12" y1="20" x2="44" y2="34" stroke="#CBD5E1" stroke-width="1" />
-                      <circle cx="9" cy="15" r="10" fill="#FFFFFF" stroke="#14B8A6" stroke-width="2" />
-                      <path d="M5 10 A8 8 0 0 1 13 20" fill="none" stroke="#14B8A6" stroke-width="2" />
-                    </g>
-                  </svg>
+              <div class="relative mx-auto max-w-2xl">
+                <div class="relative overflow-hidden rounded-3xl aspect-[16/10] shadow-[0_32px_80px_-20px_rgba(3,12,28,0.85)]">
+                  <img
+                    src="/images/hero-players.webp"
+                    width="1600"
+                    height="1000"
+                    fetchpriority="high"
+                    alt="Male and female badminton players competing in championship stadium"
+                    class="h-full w-full object-cover object-center transition-transform duration-700 hover:scale-[1.02]"
+                  />
+                  <!-- Soft left & bottom stadium navy edge blend -->
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A2141]/75 via-transparent to-transparent"
+                  ></div>
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#061326]/80 via-transparent to-transparent"
+                  ></div>
 
                   <!-- Crisp floating micro court tag -->
-                  <div class="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-[#071529]/85 backdrop-blur-md border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white">
+                  <div class="absolute bottom-3.5 left-4 flex items-center gap-2 rounded-full bg-[#071529]/85 backdrop-blur-md border border-white/15 px-3.5 py-1.5 text-[11px] font-semibold text-white">
                     <span class="h-2 w-2 rounded-full bg-[#22E3D1] animate-pulse"></span>
                     Real-Time BWF Scoring &amp; Automated Brackets
                   </div>

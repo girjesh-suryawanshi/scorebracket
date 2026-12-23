@@ -14,72 +14,31 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
   imports: [ReactiveFormsModule, RouterLink, MaAmbientCanvasComponent, TosBrandLogoComponent],
   template: `
     <div class="relative min-h-screen w-full overflow-hidden bg-gradient-to-b from-[#06152B] via-[#092145] to-[#061936] text-white flex flex-col justify-between">
-      <!-- Stadium Floodlights & Animated Sports Backdrop -->
-      <app-ma-ambient-canvas variant="dark" [opacity]="0.35" />
-
-      <!-- Glowing Top Floodlight Halos -->
+      <!-- Real Badminton Stadium Backdrop + Ambient Sports Layer -->
+      <img
+        src="/images/login-backdrop.webp"
+        width="1600"
+        height="900"
+        fetchpriority="high"
+        alt=""
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-85"
+      />
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute -top-24 -left-20 h-96 w-96 rounded-full bg-[#38BDF8]/22 blur-[110px]"
+        class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(6,21,43,0.45)_0%,rgba(6,21,43,0.22)_52%,rgba(6,21,43,0.78)_100%)]"
       ></div>
-      <div
+      <app-ma-ambient-canvas variant="dark" [opacity]="0.22" />
+
+      <!-- Court Floor Carbon Racket & Feathered Shuttlecock Accent (screen-blended cleanly above footer) -->
+      <img
+        src="/images/login-court-floor.webp"
+        width="1200"
+        height="400"
+        alt=""
         aria-hidden="true"
-        class="pointer-events-none absolute -top-16 -right-16 h-96 w-96 rounded-full bg-[#14B8A6]/18 blur-[110px]"
-      ></div>
-
-      <!-- Top-right Translucent Floating Racket Outline + Bottom Glossy Court & Shuttlecock/Racket Art -->
-      <svg
-        viewBox="0 0 1200 900"
-        preserveAspectRatio="xMidYMid slice"
-        class="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="login-court-gloss" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#0C3559" stop-opacity="0" />
-            <stop offset="50%" stop-color="#0D4873" stop-opacity="0.35" />
-            <stop offset="100%" stop-color="#06213F" stop-opacity="0.88" />
-          </linearGradient>
-        </defs>
-
-        <!-- Upper-right decorative badminton racket -->
-        <g transform="translate(880 -30) rotate(24)" opacity="0.28">
-          <ellipse cx="110" cy="110" rx="84" ry="104" fill="rgba(56,189,248,0.06)" stroke="#7DD3FC" stroke-width="3.5" />
-          <line x1="65" y1="22" x2="65" y2="198" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="90" y1="12" x2="90" y2="208" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="115" y1="10" x2="115" y2="210" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="140" y1="16" x2="140" y2="204" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="34" y1="75" x2="186" y2="75" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="28" y1="110" x2="192" y2="110" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="34" y1="145" x2="186" y2="145" stroke="#BAE6FD" stroke-width="1" />
-          <line x1="110" y1="214" x2="110" y2="320" stroke="#7DD3FC" stroke-width="6" />
-        </g>
-
-        <!-- Glossy Blue Stadium Court Floor Reflection -->
-        <rect x="0" y="610" width="1200" height="290" fill="url(#login-court-gloss)" />
-        <line x1="0" y1="715" x2="1200" y2="715" stroke="rgba(186,230,253,0.22)" stroke-width="2" />
-        <line x1="160" y1="900" x2="420" y2="635" stroke="rgba(186,230,253,0.16)" stroke-width="2" />
-        <line x1="1040" y1="900" x2="780" y2="635" stroke="rgba(186,230,253,0.16)" stroke-width="2" />
-
-        <!-- Left Court Resting Shuttlecock (tucked left of card) -->
-        <g transform="translate(150 610) rotate(-18)" opacity="0.55">
-          <polygon points="18,6 76,22 66,64 6,42" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5" />
-          <line x1="16" y1="16" x2="70" y2="32" stroke="#CBD5E1" stroke-width="1.2" />
-          <line x1="12" y1="28" x2="66" y2="48" stroke="#CBD5E1" stroke-width="1.2" />
-          <circle cx="11" cy="24" r="14" fill="#FFFFFF" stroke="#22E3D1" stroke-width="2" />
-        </g>
-
-        <!-- Right Court Resting Racket (above trust bar) -->
-        <g transform="translate(830 565) rotate(-12)" opacity="0.42">
-          <ellipse cx="150" cy="48" rx="112" ry="38" fill="rgba(56,189,248,0.08)" stroke="#93C5FD" stroke-width="4" />
-          <line x1="58" y1="48" x2="242" y2="48" stroke="rgba(226,232,240,0.35)" stroke-width="1" />
-          <line x1="88" y1="20" x2="88" y2="76" stroke="rgba(226,232,240,0.35)" stroke-width="1" />
-          <line x1="128" y1="12" x2="128" y2="84" stroke="rgba(226,232,240,0.35)" stroke-width="1" />
-          <line x1="168" y1="12" x2="168" y2="84" stroke="rgba(226,232,240,0.35)" stroke-width="1" />
-          <line x1="208" y1="20" x2="208" y2="76" stroke="rgba(226,232,240,0.35)" stroke-width="1" />
-          <line x1="38" y1="48" x2="-90" y2="52" stroke="#60A5FA" stroke-width="7" stroke-linecap="round" />
-        </g>
-      </svg>
+        class="pointer-events-none hidden sm:block absolute bottom-20 left-1/2 -translate-x-1/2 w-[520px] max-w-[88vw] opacity-75 mix-blend-screen select-none"
+      />
 
       <!-- Top Header with Centered Logo + Subtle Back Link -->
       <header class="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-6 sm:px-8">
@@ -362,7 +321,7 @@ export class LoginPage implements OnInit {
           return;
         }
         if (me.platformAdmin && !me.activeOrganization) {
-          void this.router.navigateByUrl('/platform-admin');
+          void this.router.navigateByUrl('/admin');
           return;
         }
         void this.router.navigateByUrl('/app/dashboard');

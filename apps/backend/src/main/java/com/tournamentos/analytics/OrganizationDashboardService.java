@@ -287,7 +287,7 @@ public class OrganizationDashboardService {
                        (SELECT COUNT(*) FROM matches m WHERE m.tournament_id = t.id AND m.status IN ('LIVE', 'IN_PROGRESS', 'WARMUP')) AS live_cnt,
                        (SELECT COUNT(*) FROM certificates cf WHERE cf.tournament_id = t.id AND cf.status = 'ISSUED') AS cert_cnt
                 FROM tournaments t
-                WHERE t.organization_id = ? AND t.status NOT IN ('CANCELLED', 'ARCHIVED')
+                WHERE t.organization_id = ? AND t.deleted_at IS NULL AND t.status NOT IN ('CANCELLED', 'ARCHIVED')
                 ORDER BY CASE WHEN t.status = 'IN_PROGRESS' THEN 0 WHEN t.status = 'REGISTRATION_OPEN' THEN 1 ELSE 2 END, t.updated_at DESC
                 LIMIT 8
                 """, orgId);

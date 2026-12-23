@@ -64,6 +64,9 @@ class PlayerEntity {
     @Column(nullable = false, length = 32)
     private String status;
 
+    @Column(name = "photo_asset_id")
+    private UUID photoAssetId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -129,6 +132,11 @@ class PlayerEntity {
     String getGuardianPhone() { return guardianPhone; }
     String getGuardianEmail() { return guardianEmail; }
     String getStatus() { return status; }
+    UUID getPhotoAssetId() { return photoAssetId; }
+    void setPhotoAssetId(UUID photoAssetId, Instant now) {
+        this.photoAssetId = photoAssetId;
+        this.updatedAt = now;
+    }
 
     void update(
             String fullName, String email, String phone, String gender,

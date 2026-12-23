@@ -13,55 +13,18 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
     >
       <!-- Top Visual Stadium Header -->
       <div class="relative h-32 w-full overflow-hidden" [class]="headerGradient()">
-        <!-- Atmospheric stadium lights + court SVG matching reference cards -->
-        <svg viewBox="0 0 400 140" class="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <radialGradient [attr.id]="'glow-' + t.slug" cx="72%" cy="30%" r="65%">
-              <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.42" />
-              <stop offset="55%" stop-color="#14B8A6" stop-opacity="0.16" />
-              <stop offset="100%" stop-color="#071529" stop-opacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="400" height="140" [attr.fill]="'url(#glow-' + t.slug + ')'" />
-          <!-- Perspective badminton court lines -->
-          <path d="M20 132 L130 82 L390 82 L360 132 Z" fill="rgba(16,185,129,0.16)" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
-          <line x1="175" y1="82" x2="110" y2="132" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
-          <line x1="80" y1="106" x2="375" y2="106" stroke="rgba(255,255,255,0.2)" stroke-width="1" stroke-dasharray="4 3" />
+        <img
+          [src]="bannerImage()"
+          [alt]="t.name + ' badminton tournament banner'"
+          width="960"
+          height="360"
+          loading="lazy"
+          class="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+        />
 
-          @if (effectiveStatus() === 'LIVE' || effectiveStatus() === 'REGISTRATION_OPEN') {
-            <!-- Tilted Badminton Racket & Feathered Shuttlecock -->
-            <g transform="translate(225 22) rotate(14)">
-              <ellipse cx="75" cy="48" rx="44" ry="26" fill="rgba(56,189,248,0.1)" stroke="rgba(226,232,240,0.65)" stroke-width="2" />
-              <line x1="40" y1="48" x2="110" y2="48" stroke="rgba(226,232,240,0.25)" stroke-width="0.9" />
-              <line x1="55" y1="28" x2="55" y2="68" stroke="rgba(226,232,240,0.25)" stroke-width="0.9" />
-              <line x1="75" y1="23" x2="75" y2="73" stroke="rgba(226,232,240,0.25)" stroke-width="0.9" />
-              <line x1="95" y1="28" x2="95" y2="68" stroke="rgba(226,232,240,0.25)" stroke-width="0.9" />
-              <line x1="31" y1="48" x2="-22" y2="54" stroke="rgba(226,232,240,0.6)" stroke-width="2.5" stroke-linecap="round" />
-            </g>
-            <!-- Shuttlecock highlight -->
-            <g transform="translate(290 42) rotate(-18)" class="transition-transform duration-500 group-hover:scale-105">
-              <polygon points="10,2 34,12 28,28 2,18" fill="rgba(255,255,255,0.9)" stroke="rgba(148,163,184,0.5)" stroke-width="0.8" />
-              <circle cx="5" cy="10" r="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-              <path d="M2 10 L32 18" stroke="#14B8A6" stroke-width="1.2" opacity="0.6" />
-            </g>
-          } @else if (effectiveStatus() === 'COMPLETED') {
-            <!-- Championship Gold Trophy Accent -->
-            <g transform="translate(290 22)">
-              <circle cx="38" cy="40" r="34" fill="rgba(245,158,11,0.18)" />
-              <path d="M22 24h32v14c0 10-7 18-16 18s-16-8-16-18V24Z" fill="#FBBF24" opacity="0.92" />
-              <path d="M34 56h8v12h-8zM26 68h24v6H26z" fill="#F59E0B" />
-              <path d="M22 28h-7c0 10 3 14 7 14M54 28h7c0 10-3 14-7 14" fill="none" stroke="#FDE68A" stroke-width="2.2" />
-            </g>
-          } @else {
-            <!-- Stadium floodlights & shuttle arc -->
-            <circle cx="330" cy="24" r="32" fill="rgba(56,189,248,0.22)" />
-            <circle cx="330" cy="24" r="10" fill="rgba(255,255,255,0.8)" />
-            <path d="M180 96 Q250 38 338 56" fill="none" stroke="rgba(34,227,209,0.55)" stroke-width="1.6" stroke-dasharray="4 4" />
-          }
-        </svg>
-
-        <!-- Bottom subtle fade -->
-        <div class="absolute inset-0 bg-gradient-to-t from-[#061428]/70 via-transparent to-transparent"></div>
+        <!-- Subtle left & bottom contrast gradient for pill/readability -->
+        <div class="absolute inset-0 bg-gradient-to-r from-[#061428]/55 via-transparent to-transparent"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#061428]/65 via-transparent to-transparent"></div>
 
         <!-- Top-left Status Badge -->
         <div class="relative z-10 flex items-start justify-between p-3.5">
@@ -192,6 +155,19 @@ export class MaPublicTournamentCardComponent {
     if (t.status === 'REGISTRATION_OPEN' || t.registrationOpen) return 'REGISTRATION_OPEN';
     if (t.status === 'COMPLETED') return 'COMPLETED';
     return 'UPCOMING';
+  });
+
+  protected readonly bannerImage = computed(() => {
+    switch (this.effectiveStatus()) {
+      case 'LIVE':
+        return '/images/card-live.webp';
+      case 'REGISTRATION_OPEN':
+        return '/images/card-registration.webp';
+      case 'COMPLETED':
+        return '/images/card-completed.webp';
+      default:
+        return '/images/card-upcoming.webp';
+    }
   });
 
   protected readonly headerGradient = computed(() => {

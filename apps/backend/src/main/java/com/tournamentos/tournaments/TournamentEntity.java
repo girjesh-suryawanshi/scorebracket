@@ -120,6 +120,12 @@ class TournamentEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by_user_id")
+    private UUID deletedByUserId;
+
     protected TournamentEntity() {
     }
 
@@ -211,6 +217,8 @@ class TournamentEntity {
     Instant getPublishedAt() { return publishedAt; }
     Instant getCreatedAt() { return createdAt; }
     Instant getUpdatedAt() { return updatedAt; }
+    Instant getDeletedAt() { return deletedAt; }
+    UUID getDeletedByUserId() { return deletedByUserId; }
 
     void setName(String name) { this.name = name; }
     void setSlug(String slug) { this.slug = slug; }
@@ -240,6 +248,14 @@ class TournamentEntity {
     void setLogoAssetId(UUID logoAssetId) { this.logoAssetId = logoAssetId; }
     void setCurrentWizardStep(int currentWizardStep) { this.currentWizardStep = currentWizardStep; }
     void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    void markArchived(UUID actorUserId, String archivedSlug, Instant now) {
+        this.status = "ARCHIVED";
+        this.publicTournament = false;
+        this.slug = archivedSlug;
+        this.deletedAt = now;
+        this.deletedByUserId = actorUserId;
+        this.updatedAt = now;
+    }
 
     void transitionStatus(String nextStatus, Instant now) {
         this.status = nextStatus;

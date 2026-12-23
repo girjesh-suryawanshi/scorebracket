@@ -5,6 +5,7 @@ import { TournamentApiService, TournamentDetailDto } from '../../core/tournament
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { PublicShareLinksCardComponent } from '../../shared/ui/public-share-links-card.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
+import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
 import { StepItem, TosStepperComponent } from '../../shared/ui/tos-stepper.component';
 import { StatusTone, TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
@@ -19,6 +20,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStepperComponent,
     TosKpiCardComponent,
     PublicShareLinksCardComponent,
+    TosModalShellComponent,
   ],
   template: `
     <app-admin-layout
@@ -57,8 +59,19 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     Transition → {{ next }}
                   </button>
                 }
+                <a [routerLink]="['/app/tournaments', t.id, 'wizard']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white">
+                  Edit
+                </a>
                 <button type="button" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer" (click)="duplicate()">
                   Duplicate
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg bg-red-500/80 hover:bg-red-600 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  [disabled]="t.status === 'IN_PROGRESS'"
+                  (click)="deleteConfirmOpen.set(true)"
+                >
+                  Delete
                 </button>
               </div>
             </div>
@@ -170,6 +183,28 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </section>
           </div>
         </div>
+
+        <app-tos-modal-shell
+          [open]="deleteConfirmOpen()"
+          title="Delete Tournament?"
+          subtitle="Empty drafts are permanently deleted; tournaments with existing registrations or matches are safely archived."
+          (closed)="deleteConfirmOpen.set(false)"
+        >
+          <p class="text-sm text-[#334155]">
+            Are you sure you want to delete <strong class="text-[#0F172A]">{{ t.name }}</strong>?
+          </p>
+          <ng-container modalActions>
+            <button type="button" class="tos-btn-secondary" (click)="deleteConfirmOpen.set(false)">Cancel</button>
+            <button
+              type="button"
+              class="rounded-xl bg-[#DC2626] hover:bg-red-700 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+              [disabled]="deleting()"
+              (click)="confirmDelete()"
+            >
+              {{ deleting() ? 'Deleting...' : 'Confirm Delete' }}
+            </button>
+          </ng-container>
+        </app-tos-modal-shell>
       }
     </app-admin-layout>
   `,
@@ -182,6 +217,8 @@ export class TournamentOverviewPage implements OnInit {
   private readonly toast = inject(TosToastService);
 
   protected readonly detail = signal<TournamentDetailDto | null>(null);
+  protected readonly deleteConfirmOpen = signal(false);
+  protected readonly deleting = signal(false);
 
   protected readonly totalCapacity = computed(() =>
     (this.detail()?.categories ?? []).reduce((sum, c) => sum + c.maxEntries, 0),
@@ -255,6 +292,25 @@ export class TournamentOverviewPage implements OnInit {
       next: (copy) => {
         this.toast.show({ title: 'Tournament duplicated cleanly as Draft.', tone: 'success' });
         void this.router.navigate(['/app/tournaments', copy.id, 'overview']);
+      },
+    });
+  }
+
+  protected confirmDelete(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.detail()?.id;
+    if (!orgId || !id || this.deleting()) return;
+    this.deleting.set(true);
+    this.api.deleteTournament(orgId, id).subscribe({
+      next: (res) => {
+        this.deleting.set(false);
+        this.deleteConfirmOpen.set(false);
+        this.toast.show({ title: res.message, tone: 'success' });
+        void this.router.navigate(['/app/tournaments']);
+      },
+      error: (err) => {
+        this.deleting.set(false);
+        this.toast.show({ title: err?.error?.detail ?? 'Unable to delete tournament.', tone: 'error' });
       },
     });
   }

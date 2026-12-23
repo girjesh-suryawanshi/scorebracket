@@ -203,11 +203,14 @@ public class TournamentService {
 
     public record AssignStaffRequest(UUID userId, @NotBlank String staffRole) {}
 
+    public record DeleteTournamentResponse(UUID tournamentId, String mode, String message) {}
+
     @Transactional(readOnly = true)
     public List<TournamentSummaryDto> listForOrganization(UUID orgId, String statusFilter, String search) {
         String normStatus = statusFilter != null ? statusFilter.trim().toUpperCase(Locale.ROOT) : "";
         String q = search != null ? search.trim().toLowerCase(Locale.ROOT) : "";
         return tournamentRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+                .filter(t -> t.getDeletedAt() == null && !"ARCHIVED".equals(t.getStatus()))
                 .filter(t -> normStatus.isEmpty() || "ALL".equals(normStatus) || normStatus.equals(t.getStatus()))
                 .filter(t -> q.isEmpty() || t.getName().toLowerCase(Locale.ROOT).contains(q)
                         || (t.getCity() != null && t.getCity().toLowerCase(Locale.ROOT).contains(q)))
@@ -538,9 +541,66 @@ public class TournamentService {
         auditService.record(orgId, actorUserId, "TOURNAMENT_STAFF_REMOVED", "TOURNAMENT", tournamentId.toString(), null);
     }
 
+    @Transactional
+    public DeleteTournamentResponse deleteOrArchive(UUID orgId, UUID tournamentId, UUID actorUserId) {
+        TournamentEntity entity = findOwned(orgId, tournamentId);
+        if ("IN_PROGRESS".equals(entity.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Live tournament cannot be deleted while matches are in progress. Complete or cancel it first."
+            );
+        }
+
+        Integer regs = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM registrations WHERE tournament_id = ?", Integer.class, tournamentId);
+        Integer playedMatches = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matches WHERE tournament_id = ? AND is_bye = FALSE AND status IN ('LIVE','IN_PROGRESS','COMPLETED')",
+                Integer.class, tournamentId);
+        Integer certs = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM certificates WHERE tournament_id = ?", Integer.class, tournamentId);
+        Integer payments = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_orders WHERE tournament_id = ?", Integer.class, tournamentId);
+
+        boolean hasProtectedActivity = (regs != null && regs > 0)
+                || (playedMatches != null && playedMatches > 0)
+                || (certs != null && certs > 0)
+                || (payments != null && payments > 0);
+
+        if (!hasProtectedActivity) {
+            tournamentRepo.delete(entity);
+            auditService.record(orgId, actorUserId, "TOURNAMENT_DELETED", "TOURNAMENT", tournamentId.toString(),
+                    "{\"name\":\"" + entity.getName().replace("\"", "'") + "\"}");
+            return new DeleteTournamentResponse(tournamentId, "DELETED", "Tournament permanently deleted.");
+        }
+
+        String previousStatus = entity.getStatus();
+        Instant now = Instant.now();
+        String shortSuffix = "-archived-" + tournamentId.toString().substring(0, 8);
+        String baseSlug = entity.getSlug() != null ? entity.getSlug() : "tournament";
+        int maxBase = Math.max(1, 175 - shortSuffix.length());
+        String archivedSlug = (baseSlug.length() > maxBase ? baseSlug.substring(0, maxBase) : baseSlug) + shortSuffix;
+
+        entity.markArchived(actorUserId, archivedSlug, now);
+        tournamentRepo.save(entity);
+        historyRepo.save(new TournamentStatusHistoryEntity(
+                UUID.randomUUID(), tournamentId, previousStatus, "ARCHIVED", actorUserId,
+                "Archived by organization administrator", now
+        ));
+        auditService.record(orgId, actorUserId, "TOURNAMENT_ARCHIVED", "TOURNAMENT", tournamentId.toString(), null);
+        return new DeleteTournamentResponse(
+                tournamentId,
+                "ARCHIVED",
+                "Tournament has existing registrations or results and was archived safely."
+        );
+    }
+
     private TournamentEntity findOwned(UUID orgId, UUID tournamentId) {
-        return tournamentRepo.findByIdAndOrganizationId(tournamentId, orgId)
+        TournamentEntity entity = tournamentRepo.findByIdAndOrganizationId(tournamentId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found."));
+        if (entity.getDeletedAt() != null || "ARCHIVED".equals(entity.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+        return entity;
     }
 
     private ReadinessDto computeReadiness(TournamentEntity e) {

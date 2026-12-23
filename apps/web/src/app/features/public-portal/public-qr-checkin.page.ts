@@ -28,22 +28,36 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
             <p class="text-sm text-[#475569]">{{ loadError() }}</p>
           </div>
         } @else if (ctx(); as c) {
-          <section class="rounded-2xl bg-gradient-to-br from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-6 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-[#00DCE5]">{{ c.scopeType }} CHECK-IN</span>
-              <app-tos-status-badge [label]="c.accessible ? 'OPEN' : 'CLOSED'" [tone]="c.accessible ? 'live' : 'warning'" />
+          <section class="relative overflow-hidden rounded-2xl bg-[#06182F] text-white p-6 space-y-2 shadow-lg">
+            <img
+              src="/images/qr-checkin-banner.webp"
+              width="1200"
+              height="480"
+              alt=""
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-2/3 object-cover object-right opacity-80"
+            />
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06182F] via-[#06182F]/92 to-transparent"
+            ></div>
+            <div class="relative z-10 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-[#22E3D1]">{{ c.scopeType }} CHECK-IN</span>
+                <app-tos-status-badge [label]="c.accessible ? 'OPEN' : 'CLOSED'" [tone]="c.accessible ? 'live' : 'warning'" />
+              </div>
+              <h1 class="text-2xl font-extrabold">{{ c.tournamentName }}</h1>
+              <p class="text-xs text-slate-200">
+                {{ c.sessionTitle }}
+                @if (c.venueName) { · 📍 {{ c.venueName }}{{ c.city ? ', ' + c.city : '' }} }
+              </p>
+              @if (c.categoryName) {
+                <p class="text-xs font-semibold text-[#22E3D1]">Category: {{ c.categoryName }}</p>
+              }
+              @if (c.matchCode) {
+                <p class="text-xs font-semibold text-[#22E3D1]">Match {{ c.matchCode }}: {{ c.matchSummary }}</p>
+              }
             </div>
-            <h1 class="text-2xl font-extrabold">{{ c.tournamentName }}</h1>
-            <p class="text-xs text-slate-200">
-              {{ c.sessionTitle }}
-              @if (c.venueName) { · 📍 {{ c.venueName }}{{ c.city ? ', ' + c.city : '' }} }
-            </p>
-            @if (c.categoryName) {
-              <p class="text-xs font-semibold text-[#00DCE5]">Category: {{ c.categoryName }}</p>
-            }
-            @if (c.matchCode) {
-              <p class="text-xs font-semibold text-[#00DCE5]">Match {{ c.matchCode }}: {{ c.matchSummary }}</p>
-            }
           </section>
 
           @if (!c.accessible) {

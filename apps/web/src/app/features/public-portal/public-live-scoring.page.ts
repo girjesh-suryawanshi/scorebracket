@@ -3,13 +3,14 @@ import { Component, inject, OnDestroy, OnInit, PLATFORM_ID, signal } from '@angu
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PublicPortalApiService, TokenizedLiveScoringDto } from '../../core/public/public-portal.service';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-live-scoring-page',
   standalone: true,
-  imports: [RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent],
+  imports: [RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, MaPlayerAvatarGroupComponent],
   template: `
     <div class="min-h-screen bg-[#06182F] text-white">
       <header class="border-b border-white/10 bg-[#041122]">
@@ -39,15 +40,27 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </p>
             </section>
           } @else {
-            <section class="rounded-2xl bg-gradient-to-r from-[#14243A] via-[#1D3557] to-[#2563EB] p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4 border border-white/15">
-              <div>
+            <section class="relative overflow-hidden rounded-2xl bg-[#06182F] p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4 border border-white/15 shadow-lg">
+              <img
+                src="/images/card-live.webp"
+                width="960"
+                height="360"
+                alt=""
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-2/3 object-cover object-center opacity-70"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06182F] via-[#06182F]/90 to-[#06182F]/35"
+              ></div>
+              <div class="relative z-10">
                 <p class="text-xs font-semibold text-[#5EEAD4]">{{ d.tournament.organizationName }} · Badminton · {{ d.tournament.level }}</p>
                 <h1 class="text-xl sm:text-3xl font-black">{{ d.tournament.name }}</h1>
                 <p class="text-xs text-slate-200 mt-1">
                   {{ d.tournament.venueName || 'Venue' }}{{ d.tournament.city ? ' · ' + d.tournament.city : '' }}
                 </p>
               </div>
-              <div class="text-right space-y-1">
+              <div class="relative z-10 text-right space-y-1">
                 <app-tos-status-badge [label]="d.tournament.status" tone="success" />
                 <p class="text-[11px] text-slate-200">Public Read-Only Scoreboard</p>
               </div>
@@ -74,17 +87,31 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                       </div>
                       <p class="text-xs text-slate-300">{{ lm.categoryName }} · {{ lm.roundName }}</p>
                       <div class="grid grid-cols-3 items-center gap-2 py-2 border-y border-white/10">
-                        <p class="text-sm sm:text-base font-bold text-white truncate">
-                          @if (lm.servingSide === 1) { <span class="text-[#14B8A6]">● </span> }
-                          {{ lm.player1Name }}
-                        </p>
+                        <div class="flex items-center gap-2 min-w-0">
+                          <app-ma-player-avatar-group
+                            [players]="lm.side1Players ?? []"
+                            [fallbackName]="lm.player1Name"
+                            size="sm"
+                            [serving]="lm.servingSide === 1"
+                          />
+                          <p class="text-sm sm:text-base font-bold text-white truncate">
+                            {{ lm.player1Name }}
+                          </p>
+                        </div>
                         <p class="text-center font-mono text-2xl sm:text-3xl font-black text-[#5EEAD4] tabular-nums">
                           {{ lm.side1Points }} – {{ lm.side2Points }}
                         </p>
-                        <p class="text-sm sm:text-base font-bold text-white text-right truncate">
-                          {{ lm.player2Name }}
-                          @if (lm.servingSide === 2) { <span class="text-[#14B8A6]"> ●</span> }
-                        </p>
+                        <div class="flex items-center justify-end gap-2 min-w-0">
+                          <p class="text-sm sm:text-base font-bold text-white text-right truncate">
+                            {{ lm.player2Name }}
+                          </p>
+                          <app-ma-player-avatar-group
+                            [players]="lm.side2Players ?? []"
+                            [fallbackName]="lm.player2Name"
+                            size="sm"
+                            [serving]="lm.servingSide === 2"
+                          />
+                        </div>
                       </div>
                       <div class="flex items-center justify-between text-[11px] text-slate-300">
                         <span>Game {{ lm.currentGame }}</span>

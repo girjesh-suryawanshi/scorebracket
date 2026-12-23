@@ -84,6 +84,17 @@ public class TournamentController {
         return tournamentService.update(orgId, tournamentId, principal.userId(), request);
     }
 
+    @DeleteMapping("/{tournamentId}")
+    @Operation(summary = "Delete an empty tournament or safely archive one with existing activity")
+    public TournamentService.DeleteTournamentResponse deleteTournament(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "tournament.manage");
+        return tournamentService.deleteOrArchive(orgId, tournamentId, principal.userId());
+    }
+
     @PostMapping("/{tournamentId}/transition")
     @Operation(summary = "Transition tournament lifecycle status with completeness validation")
     public TournamentService.TournamentDetailDto transitionTournament(

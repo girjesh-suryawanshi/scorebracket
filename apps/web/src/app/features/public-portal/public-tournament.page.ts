@@ -16,13 +16,14 @@ import {
   PublicTournamentDetailDto,
 } from '../../core/public/public-portal.service';
 import { DynamicFormFieldsRendererComponent } from '../../shared/ui/dynamic-form-fields-renderer.component';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-tournament-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent],
+  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent, MaPlayerAvatarGroupComponent],
   template: `
     <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
       <!-- Top Bar -->
@@ -237,10 +238,16 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         <span class="text-[#00DCE5] font-bold">{{ lm.courtName || 'Court' }} · {{ lm.matchCode }}</span>
                         <app-tos-status-badge [label]="lm.status" tone="live" />
                       </div>
-                      <div class="flex items-center justify-between text-sm font-bold">
-                        <span>{{ lm.player1Name }}</span>
-                        <span class="font-mono text-xl text-[#00DCE5]">{{ lm.side1Points }} – {{ lm.side2Points }}</span>
-                        <span>{{ lm.player2Name }}</span>
+                      <div class="flex items-center justify-between gap-2 text-sm font-bold">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <app-ma-player-avatar-group [players]="lm.side1Players ?? []" [fallbackName]="lm.player1Name" size="sm" [serving]="(lm.servingSide ?? 1) === 1" />
+                          <span class="truncate">{{ lm.player1Name }}</span>
+                        </div>
+                        <span class="font-mono text-xl text-[#00DCE5] shrink-0">{{ lm.side1Points }} – {{ lm.side2Points }}</span>
+                        <div class="flex items-center justify-end gap-2 min-w-0">
+                          <span class="truncate text-right">{{ lm.player2Name }}</span>
+                          <app-ma-player-avatar-group [players]="lm.side2Players ?? []" [fallbackName]="lm.player2Name" size="sm" [serving]="lm.servingSide === 2" />
+                        </div>
                       </div>
                       <p class="text-[11px] text-slate-300">Game {{ lm.currentGame }} · {{ lm.scoreSummary || '' }}</p>
                     </div>

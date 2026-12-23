@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { CustomValueInput, DynamicFormFieldDto, UploadedAssetDto } from '../players/player-registration.service';
+import { PlayerAvatarDto } from '../scoring/scoring.service';
 
 export interface PublicCategoryDto {
   id: string;
@@ -92,6 +93,8 @@ export interface PublicLiveMatchDto {
   shuttlesUsed?: number;
   scoreSummary: string | null;
   status: string;
+  side1Players?: PlayerAvatarDto[];
+  side2Players?: PlayerAvatarDto[];
 }
 
 export interface PublicRankingDto {

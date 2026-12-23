@@ -9,6 +9,7 @@ import {
   MaCelebrationOverlayComponent,
 } from '../../shared/ui/ma-celebration-overlay.component';
 import { MaCourtVisualizerComponent } from '../../shared/ui/ma-court-visualizer.component';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
@@ -21,6 +22,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStatusBadgeComponent,
     MaCourtVisualizerComponent,
     MaCelebrationOverlayComponent,
+    MaPlayerAvatarGroupComponent,
   ],
   template: `
     <app-admin-layout
@@ -67,17 +69,26 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
           <!-- Centerpiece Scoreboard Strip -->
           <section class="rounded-2xl bg-[#06182F] text-white p-5 grid gap-4 md:grid-cols-12 items-center">
-            <div class="md:col-span-4 text-center md:text-left space-y-1">
-              <div class="flex items-center justify-center md:justify-start gap-2">
-                @if (s.servingSide === 1) {
-                  <span class="h-3 w-3 rounded-full bg-[#00DCE5]" title="Serving"></span>
-                }
-                <h2 class="text-lg font-bold">{{ s.player1Name }}</h2>
+            <div class="md:col-span-4 flex items-center justify-center md:justify-start gap-3">
+              <app-ma-player-avatar-group
+                [players]="s.side1Players ?? []"
+                [fallbackName]="s.player1Name"
+                size="lg"
+                [serving]="s.servingSide === 1"
+                [activeMemberIndex]="s.servingSide === 1 ? s.serverMemberIndex : s.receiverMemberIndex"
+              />
+              <div class="text-left space-y-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  @if (s.servingSide === 1) {
+                    <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0" title="Serving"></span>
+                  }
+                  <h2 class="text-lg font-bold truncate">{{ s.player1Name }}</h2>
+                </div>
+                <p class="text-xs text-slate-300">
+                  Games Won: {{ side1GamesWon() }}
+                  @if (s.servingSide === 1) { · Serving ({{ s.serviceCourtSide }}) }
+                </p>
               </div>
-              <p class="text-xs text-slate-300">
-                Games Won: {{ side1GamesWon() }}
-                @if (s.servingSide === 1) { · Serving ({{ s.serviceCourtSide }}) }
-              </p>
             </div>
 
             <div class="md:col-span-4 flex items-center justify-center gap-4">
@@ -92,17 +103,26 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               <div class="rounded-xl bg-[#1E293B] px-6 py-3 text-4xl font-black tabular-nums">{{ curGame()?.side2Points ?? 0 }}</div>
             </div>
 
-            <div class="md:col-span-4 text-center md:text-right space-y-1">
-              <div class="flex items-center justify-center md:justify-end gap-2">
-                <h2 class="text-lg font-bold">{{ s.player2Name }}</h2>
-                @if (s.servingSide === 2) {
-                  <span class="h-3 w-3 rounded-full bg-[#00DCE5]" title="Serving"></span>
-                }
+            <div class="md:col-span-4 flex items-center justify-center md:justify-end gap-3">
+              <div class="text-right space-y-1 min-w-0">
+                <div class="flex items-center justify-end gap-2">
+                  <h2 class="text-lg font-bold truncate">{{ s.player2Name }}</h2>
+                  @if (s.servingSide === 2) {
+                    <span class="h-2.5 w-2.5 rounded-full bg-[#00DCE5] shrink-0" title="Serving"></span>
+                  }
+                </div>
+                <p class="text-xs text-slate-300">
+                  Games Won: {{ side2GamesWon() }}
+                  @if (s.servingSide === 2) { · Serving ({{ s.serviceCourtSide }}) }
+                </p>
               </div>
-              <p class="text-xs text-slate-300">
-                Games Won: {{ side2GamesWon() }}
-                @if (s.servingSide === 2) { · Serving ({{ s.serviceCourtSide }}) }
-              </p>
+              <app-ma-player-avatar-group
+                [players]="s.side2Players ?? []"
+                [fallbackName]="s.player2Name"
+                size="lg"
+                [serving]="s.servingSide === 2"
+                [activeMemberIndex]="s.servingSide === 2 ? s.serverMemberIndex : s.receiverMemberIndex"
+              />
             </div>
           </section>
 
@@ -112,7 +132,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               <app-ma-court-visualizer
                 [player1Name]="s.player1Name"
                 [player2Name]="s.player2Name"
+                [side1Players]="s.side1Players ?? []"
+                [side2Players]="s.side2Players ?? []"
                 [servingSide]="s.servingSide"
+                [serverMemberIndex]="s.serverMemberIndex"
+                [receiverMemberIndex]="s.receiverMemberIndex"
                 [serviceCourtSide]="s.serviceCourtSide"
                 [currentGame]="s.currentGame"
                 [doubles]="s.doubles"
@@ -139,20 +163,34 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <button
                       type="button"
                       [disabled]="busy() || s.status !== 'IN_PROGRESS'"
-                      class="min-h-[76px] rounded-xl bg-[#0755FF] hover:bg-blue-700 disabled:opacity-50 text-white p-4 text-left cursor-pointer transition-colors"
+                      class="min-h-[76px] rounded-xl bg-[#0755FF] hover:bg-blue-700 disabled:opacity-50 text-white p-4 text-left cursor-pointer transition-colors flex items-center gap-3"
                       (click)="scorePoint(1)"
                     >
-                      <span class="block text-xs opacity-80">+1 Point</span>
-                      <span class="block text-lg font-bold">{{ s.player1Name }}</span>
+                      <app-ma-player-avatar-group
+                        [players]="s.side1Players ?? []"
+                        [fallbackName]="s.player1Name"
+                        size="md"
+                      />
+                      <span class="min-w-0">
+                        <span class="block text-xs opacity-80">+1 Point</span>
+                        <span class="block text-lg font-bold truncate">{{ s.player1Name }}</span>
+                      </span>
                     </button>
                     <button
                       type="button"
                       [disabled]="busy() || s.status !== 'IN_PROGRESS'"
-                      class="min-h-[76px] rounded-xl bg-[#0F172A] hover:bg-slate-800 disabled:opacity-50 text-white p-4 text-left cursor-pointer transition-colors"
+                      class="min-h-[76px] rounded-xl bg-[#0F172A] hover:bg-slate-800 disabled:opacity-50 text-white p-4 text-left cursor-pointer transition-colors flex items-center gap-3"
                       (click)="scorePoint(2)"
                     >
-                      <span class="block text-xs opacity-80">+1 Point</span>
-                      <span class="block text-lg font-bold">{{ s.player2Name }}</span>
+                      <app-ma-player-avatar-group
+                        [players]="s.side2Players ?? []"
+                        [fallbackName]="s.player2Name"
+                        size="md"
+                      />
+                      <span class="min-w-0">
+                        <span class="block text-xs opacity-80">+1 Point</span>
+                        <span class="block text-lg font-bold truncate">{{ s.player2Name }}</span>
+                      </span>
                     </button>
                   </div>
 

@@ -36,8 +36,24 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
     await page.getByRole('button', { name: /Show password/i }).click();
     await expect(page.locator('#login-password')).toHaveAttribute('type', 'text');
 
+    await page.goto('/pricing');
+    await expect(page.getByRole('heading', { name: /Database-Driven SaaS Plans/i })).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-pricing-1440.png', fullPage: true });
+
+    await page.goto('/tournaments');
+    await expect(page.getByRole('heading', { name: /Discover Public Badminton Tournaments/i })).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-tournaments-1440.png', fullPage: false });
+
     // 2. Register Org & Setup Public Tournament
     await page.goto('/auth/register');
+    await expect(page.getByRole('heading', { name: /Set Up Your Organization/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Create Your Organization/i })).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-register-1440.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const regOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(regOverflow, 'Register overflow at 390').toBe(false);
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-register-390.png', fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByLabel(/Organization Name/i).fill(`Modern Shuttle Club ${ts}`);
     await page.getByLabel(/Administrator Name/i).fill('Ananya Rao');
     await page.getByLabel(/Work Email/i).fill(orgEmail);
@@ -46,6 +62,7 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: /Create Organization/i }).click();
     await expect(page).toHaveURL(/\/auth\/onboarding/, { timeout: 15000 });
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-onboarding-1440.png', fullPage: true });
     await page.getByRole('button', { name: /Complete Setup/i }).click();
     await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15000 });
 

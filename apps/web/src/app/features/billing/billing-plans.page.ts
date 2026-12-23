@@ -5,14 +5,13 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { CouponPreviewDto, PlanDto, SubscriptionApiService } from '../../core/billing/subscription.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
-import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
-import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
+import { MaPlanCatalogShellComponent } from '../../shared/ui/ma-plan-catalog-shell.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
 @Component({
   selector: 'app-billing-plans-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, AdminLayoutComponent, TosStatusBadgeComponent, TosStatePanelComponent],
+  imports: [FormsModule, RouterLink, AdminLayoutComponent, MaPlanCatalogShellComponent],
   template: `
     <app-admin-layout
       headerTitle="Subscription Plans"
@@ -21,103 +20,62 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
       [userRole]="auth.user()?.roleCode ?? 'Member'"
       [userInitials]="(auth.user()?.fullName ?? 'TO').slice(0, 2).toUpperCase()"
     >
-      <div class="max-w-5xl mx-auto space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 class="text-2xl font-bold text-[#06182F]">Subscription Plans</h1>
-            <p class="text-sm text-[#64748B]">Database-driven plan tiers, quotas, and organization entitlements.</p>
+      <div class="max-w-7xl mx-auto">
+        <app-ma-plan-catalog-shell
+          [plans]="plans()"
+          [loading]="loading()"
+          mode="billing"
+          pageHeading="Subscription Plans"
+          pageSubtitle="Choose your plan — database-driven badminton tiers, quotas, and marketing promo coupon support."
+          [appliedCoupon]="appliedCoupon()"
+          (trialClicked)="onTrial($event)"
+          (selectClicked)="onSelectPlan($event)"
+        >
+          <div headerActions class="flex flex-wrap gap-2">
+            <a routerLink="/app/billing/subscription" class="tos-btn-secondary text-xs">Current Subscription</a>
+            <a routerLink="/app/billing/invoices" class="tos-btn-secondary text-xs">Invoices</a>
           </div>
-          <div class="flex gap-2">
-            <a routerLink="/app/billing/subscription" class="tos-btn-secondary">Current Subscription</a>
-            <a routerLink="/app/billing/invoices" class="tos-btn-secondary">Invoices</a>
-          </div>
-        </div>
 
-        <section class="tos-card p-5 flex flex-wrap items-end justify-between gap-4 bg-gradient-to-r from-[#EFF6FF] to-white border-[#BFDBFE]">
-          <div class="space-y-1 flex-1 min-w-60">
-            <p class="text-xs font-bold text-[#0755FF] uppercase tracking-wide">Marketing Launch Promo</p>
-            <h2 class="text-sm font-bold text-[#06182F]">Have a Marketing Coupon Code?</h2>
-            <p class="text-xs text-[#64748B]">Apply a promotional code (e.g., 100% Free Exploration Offer) to unlock paid plans free of charge.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <label for="billing-coupon" class="sr-only">Promo coupon code</label>
-            <input
-              id="billing-coupon"
-              type="text"
-              class="tos-input w-48 font-mono uppercase"
-              placeholder="Enter coupon code"
-              [(ngModel)]="couponInput"
-            />
-            <button type="button" class="tos-btn-primary text-xs" (click)="applyCoupon()" [disabled]="!couponInput.trim() || plans().length === 0">
-              Apply Offer
-            </button>
-            @if (appliedCoupon()) {
-              <button type="button" class="tos-btn-secondary text-xs" (click)="clearCoupon()">Clear</button>
-            }
-          </div>
-          @if (appliedCoupon(); as cp) {
-            <div class="w-full rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 flex items-center justify-between">
-              <span><strong>{{ cp.code }}</strong> applied: {{ cp.title }}</span>
-              <span class="font-bold">{{ cp.discountType === 'FREE_100' ? '100% FREE UNLOCK' : (cp.discountValue + '% / Discount Active') }}</span>
+          <section
+            promoSlot
+            class="rounded-2xl border border-[#BFDBFE] bg-gradient-to-r from-[#EFF6FF] to-white p-4 sm:p-5 flex flex-wrap items-end justify-between gap-4 shadow-sm"
+          >
+            <div class="space-y-1 flex-1 min-w-56">
+              <p class="text-[11px] font-bold text-[#0755FF] uppercase tracking-wider">Marketing Launch Promo</p>
+              <h3 class="text-sm font-bold text-[#06182F]">Have a Marketing Coupon Code?</h3>
+              <p class="text-xs text-[#64748B]">
+                Apply a promotional code (e.g., 100% Free Exploration Offer) to unlock paid plans free of charge.
+              </p>
             </div>
-          }
-        </section>
-
-        @if (loading()) {
-          <app-tos-state-panel kind="loading" title="Loading subscription plans" />
-        } @else if (plans().length === 0) {
-          <app-tos-state-panel
-            kind="empty"
-            title="No plans published yet"
-            description="Commercial subscription plans have not been published in this environment."
-          />
-        } @else {
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            @for (plan of plans(); track plan.id) {
-              <article class="tos-card p-6 flex flex-col justify-between gap-5">
-                <div class="space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-lg font-bold text-[#06182F]">{{ plan.name }}</h2>
-                    <app-tos-status-badge [label]="plan.billingCycle" tone="info" />
-                  </div>
-                  <p class="text-2xl font-extrabold text-[#0F172A] tabular-nums">
-                    @if (appliedCoupon(); as cp) {
-                      <span class="line-through text-base text-[#94A3B8] mr-2">{{ formatPrice(plan.priceMinor, plan.currency) }}</span>
-                      <span class="text-emerald-600">{{ formatPrice(discountedPrice(plan.priceMinor, cp), plan.currency) }}</span>
-                    } @else {
-                      {{ formatPrice(plan.priceMinor, plan.currency) }}
-                    }
-                    <span class="text-xs font-medium text-[#64748B]">/ {{ plan.billingCycle.toLowerCase() }}</span>
-                  </p>
-                  @if (plan.description) {
-                    <p class="text-xs text-[#64748B]">{{ plan.description }}</p>
-                  }
-                  <ul class="space-y-1.5 pt-2 border-t border-[#E2E8F0] text-xs text-[#0F172A]">
-                    @for (ent of plan.entitlements; track ent.key) {
-                      <li class="flex items-center justify-between">
-                        <span class="font-mono text-[#64748B]">{{ ent.key }}</span>
-                        <span class="font-semibold">
-                          @if (!ent.enabled) { Disabled } @else if (ent.limitValue !== null) { {{ ent.limitValue }} } @else { Enabled }
-                        </span>
-                      </li>
-                    }
-                  </ul>
-                </div>
-
-                <div class="flex flex-wrap gap-2.5 pt-2">
-                  @if (plan.trialDays > 0) {
-                    <button type="button" class="tos-btn-secondary flex-1" (click)="onTrial(plan.code)">
-                      Start {{ plan.trialDays }}-Day Trial
-                    </button>
-                  }
-                  <button type="button" class="tos-btn-primary flex-1" (click)="onSelectPlan(plan.code)">
-                    Select Plan
-                  </button>
-                </div>
-              </article>
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="billing-coupon" class="sr-only">Promo coupon code</label>
+              <input
+                id="billing-coupon"
+                type="text"
+                class="tos-input w-48 font-mono uppercase bg-white"
+                placeholder="Enter coupon code"
+                [(ngModel)]="couponInput"
+              />
+              <button
+                type="button"
+                class="tos-btn-primary text-xs"
+                (click)="applyCoupon()"
+                [disabled]="!couponInput.trim() || plans().length === 0"
+              >
+                Apply Offer
+              </button>
+              @if (appliedCoupon()) {
+                <button type="button" class="tos-btn-secondary text-xs" (click)="clearCoupon()">Clear</button>
+              }
+            </div>
+            @if (appliedCoupon(); as cp) {
+              <div class="w-full rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 flex items-center justify-between">
+                <span><strong>{{ cp.code }}</strong> applied: {{ cp.title }}</span>
+                <span class="font-bold">{{ cp.discountType === 'FREE_100' ? '100% FREE UNLOCK' : (cp.discountValue + '% / Discount Active') }}</span>
+              </div>
             }
-          </div>
-        }
+          </section>
+        </app-ma-plan-catalog-shell>
       </div>
     </app-admin-layout>
   `,
@@ -162,17 +120,6 @@ export class BillingPlansPage implements OnInit {
   protected clearCoupon(): void {
     this.appliedCoupon.set(null);
     this.couponInput = '';
-  }
-
-  protected discountedPrice(originalMinor: number, cp: CouponPreviewDto): number {
-    if (cp.discountType === 'FREE_100') return 0;
-    if (cp.discountType === 'PERCENT') return Math.max(0, originalMinor - Math.floor((originalMinor * cp.discountValue) / 100));
-    return Math.max(0, originalMinor - cp.discountValue);
-  }
-
-  protected formatPrice(minor: number, currency: string): string {
-    const major = minor / 100;
-    return `${currency === 'INR' ? '₹' : currency + ' '}${major.toLocaleString('en-IN')}`;
   }
 
   protected onTrial(planCode: string): void {

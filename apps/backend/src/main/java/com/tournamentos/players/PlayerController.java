@@ -5,8 +5,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -81,6 +85,36 @@ public class PlayerController {
     ) {
         requirePermission(principal, orgId, "registration.manage");
         return playerService.update(orgId, playerId, principal.userId(), request, verificationStatus);
+    }
+
+    @PostMapping(value = "/{playerId}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload or replace player portrait photograph")
+    public PlayerService.PlayerDto uploadPlayerPhoto(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) throws IOException {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.uploadPhoto(
+                orgId, playerId, principal.userId(),
+                file.getOriginalFilename(), file.getContentType(), file.getBytes()
+        );
+    }
+
+    @GetMapping("/{playerId}/photo")
+    @Operation(summary = "Fetch player portrait photograph")
+    public ResponseEntity<byte[]> getPlayerPhoto(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        var loaded = playerService.loadPhoto(orgId, playerId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+                .header(HttpHeaders.CONTENT_TYPE, loaded.mimeType())
+                .body(loaded.bytes());
     }
 
     @GetMapping("/{playerId}/stats")

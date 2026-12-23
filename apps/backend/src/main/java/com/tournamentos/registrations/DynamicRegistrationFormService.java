@@ -354,6 +354,15 @@ public class DynamicRegistrationFormService {
                     UUID.randomUUID(), orgId, tournamentId, registrationId, playerId,
                     field.id(), field.fieldKey(), field.label(), storedValue, fileAssetId
             );
+
+            if (fileAssetId != null && playerId != null
+                    && "FILE".equals(field.fieldType())
+                    && (lookupKey.contains("photo") || field.label().toLowerCase(Locale.ROOT).contains("photo"))) {
+                jdbcTemplate.update(
+                        "UPDATE players SET photo_asset_id = ?, updated_at = NOW() WHERE id = ? AND organization_id = ?",
+                        fileAssetId, playerId, orgId
+                );
+            }
         }
     }
 

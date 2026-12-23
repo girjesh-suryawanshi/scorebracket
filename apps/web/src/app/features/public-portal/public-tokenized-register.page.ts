@@ -54,19 +54,33 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               }
             </section>
           } @else {
-            <section class="rounded-2xl bg-gradient-to-r from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-5 sm:p-6 space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-[#00DCE5]">{{ p.tournament.organizationName }} · {{ p.tournament.level }}</span>
-                <app-tos-status-badge label="REGISTRATION OPEN" tone="success" />
+            <section class="relative overflow-hidden rounded-2xl bg-[#06182F] text-white p-5 sm:p-6 space-y-2 shadow-lg">
+              <img
+                src="/images/card-registration.webp"
+                width="960"
+                height="360"
+                alt=""
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-2/3 object-cover object-center opacity-70"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06182F] via-[#06182F]/90 to-[#06182F]/40"
+              ></div>
+              <div class="relative z-10 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[#22E3D1]">{{ p.tournament.organizationName }} · {{ p.tournament.level }}</span>
+                  <app-tos-status-badge label="REGISTRATION OPEN" tone="success" />
+                </div>
+                <h1 class="text-xl sm:text-3xl font-black">{{ p.tournament.name }}</h1>
+                <p class="text-xs text-slate-200">
+                  📍 {{ p.tournament.venueName || 'Venue TBA' }}{{ p.tournament.city ? ', ' + p.tournament.city : '' }}
+                  @if (p.tournament.startDate) { · 📅 {{ p.tournament.startDate }}{{ p.tournament.endDate ? ' – ' + p.tournament.endDate : '' }} }
+                </p>
+                @if (p.tournament.description) {
+                  <p class="text-xs text-slate-300 leading-relaxed pt-1">{{ p.tournament.description }}</p>
+                }
               </div>
-              <h1 class="text-xl sm:text-3xl font-black">{{ p.tournament.name }}</h1>
-              <p class="text-xs text-slate-200">
-                📍 {{ p.tournament.venueName || 'Venue TBA' }}{{ p.tournament.city ? ', ' + p.tournament.city : '' }}
-                @if (p.tournament.startDate) { · 📅 {{ p.tournament.startDate }}{{ p.tournament.endDate ? ' – ' + p.tournament.endDate : '' }} }
-              </p>
-              @if (p.tournament.description) {
-                <p class="text-xs text-slate-300 leading-relaxed pt-1">{{ p.tournament.description }}</p>
-              }
             </section>
 
             @if (regResult(); as res) {

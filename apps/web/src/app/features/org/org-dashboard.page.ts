@@ -52,9 +52,21 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
           <!-- Row 1: Hero Banner & Quick Actions -->
           <div class="grid gap-4 lg:grid-cols-12">
             <section
-              class="min-w-0 lg:col-span-8 rounded-2xl bg-gradient-to-br from-[#14243A] via-[#1D3557] to-[#2563EB] text-white p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-md ma-animate-enter"
+              class="relative overflow-hidden min-w-0 lg:col-span-8 rounded-2xl bg-[#06183A] text-white p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-md ma-animate-enter"
             >
-              <div class="space-y-2 max-w-2xl">
+              <img
+                src="/images/dashboard-arena-banner.webp"
+                width="1600"
+                height="520"
+                alt=""
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 right-0 h-full w-full sm:w-3/4 object-cover object-right opacity-90"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06183A] via-[#06183A]/85 to-transparent"
+              ></div>
+              <div class="relative z-10 space-y-2 max-w-2xl">
                 <p class="text-xs font-semibold uppercase tracking-wider text-[#5EEAD4]">
                   {{ summary()?.organization?.orgType ?? auth.activeOrganization()?.orgType }} ·
                   {{ summary()?.organization?.timezone ?? auth.activeOrganization()?.timezone }}
@@ -85,7 +97,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 }
               </div>
 
-              <div class="flex flex-wrap items-center gap-3">
+              <div class="relative z-10 flex flex-wrap items-center gap-3">
                 <a routerLink="/app/tournaments/new" class="rounded-[10px] bg-[#16A34A] hover:bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors">
                   + Create Tournament
                 </a>

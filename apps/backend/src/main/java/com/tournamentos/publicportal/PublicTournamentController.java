@@ -93,6 +93,16 @@ public class PublicTournamentController {
         return portalService.getLiveScores(slug);
     }
 
+    @GetMapping("/tournaments/{slug}/players/{playerId}/photo")
+    @Operation(summary = "Fetch non-minor player portrait image for public live scoreboard")
+    public ResponseEntity<byte[]> getPublicPlayerPhoto(@PathVariable String slug, @PathVariable UUID playerId) {
+        PublicFileAssetHelper.LoadedFileDto loaded = portalService.loadPublicPlayerPhoto(slug, playerId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
+                .contentType(MediaType.parseMediaType(loaded.mimeType()))
+                .body(loaded.bytes());
+    }
+
     @GetMapping("/tournaments/{slug}/results")
     @Operation(summary = "Get public standings & podiums")
     public List<PublicTournamentService.PublicStandingDto> getResults(@PathVariable String slug) {

@@ -163,6 +163,12 @@ export interface UpdatePublicLinkConfigPayload {
   closesAt?: string | null;
 }
 
+export interface DeleteTournamentResponse {
+  tournamentId: string;
+  mode: 'DELETED' | 'ARCHIVED';
+  message: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class TournamentApiService {
   private readonly http = inject(HttpClient);
@@ -216,6 +222,16 @@ export class TournamentApiService {
         this.http.post<TournamentDetailDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/duplicate`,
           {},
+        ),
+      ),
+    );
+  }
+
+  deleteTournament(orgId: string, tournamentId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.delete<DeleteTournamentResponse>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}`,
         ),
       ),
     );

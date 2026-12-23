@@ -1,6 +1,7 @@
 package com.tournamentos.players;
 
 import com.tournamentos.audit.AuditService;
+import com.tournamentos.shared.PublicFileAssetHelper;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
@@ -33,19 +34,22 @@ public class PlayerService {
     private final ConsentRecordRepository consentRepo;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final PublicFileAssetHelper fileAssetHelper;
 
     PlayerService(
             PlayerRepository playerRepo,
             PlayerProfileRepository profileRepo,
             ConsentRecordRepository consentRepo,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate
+            JdbcTemplate jdbcTemplate,
+            PublicFileAssetHelper fileAssetHelper
     ) {
         this.playerRepo = playerRepo;
         this.profileRepo = profileRepo;
         this.consentRepo = consentRepo;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.fileAssetHelper = fileAssetHelper;
     }
 
     public record RatingHistoryDto(UUID matchId, String matchCode, int oldElo, int newElo, int delta, Instant createdAt) {}
@@ -79,7 +83,9 @@ public class PlayerService {
             String guardianPhone,
             String playingHand,
             String baiId,
-            int rankingPoints
+            int rankingPoints,
+            UUID photoAssetId,
+            String photoUrl
     ) {}
 
     public record CreatePlayerRequest(
@@ -460,6 +466,45 @@ public class PlayerService {
         );
     }
 
+    @Transactional
+    public PlayerDto uploadPhoto(UUID orgId, UUID playerId, UUID actorUserId, String filename, String mimeType, byte[] bytes) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        String normMime = mimeType != null ? mimeType.trim().toLowerCase(Locale.ROOT) : "";
+        if (!Set.of("image/png", "image/jpeg", "image/webp").contains(normMime)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player photo must be a PNG, JPEG, or WEBP image.");
+        }
+        var stored = fileAssetHelper.storeUpload(orgId, "PLAYER_PHOTO", playerId, filename, normMime, bytes, 5);
+        p.setPhotoAssetId(stored.assetId(), Instant.now());
+        PlayerEntity saved = playerRepo.save(p);
+        auditService.record(orgId, actorUserId, "PLAYER_PHOTO_UPDATED", "PLAYER", playerId.toString(), null);
+        return toDto(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public PublicFileAssetHelper.LoadedFileDto loadPhoto(UUID orgId, UUID playerId) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        UUID assetId = resolveEffectivePhotoAssetId(orgId, p);
+        if (assetId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player photo not uploaded.");
+        }
+        return fileAssetHelper.loadOwnedAsset(orgId, assetId);
+    }
+
+    private UUID resolveEffectivePhotoAssetId(UUID orgId, PlayerEntity p) {
+        if (p.getPhotoAssetId() != null) {
+            return p.getPhotoAssetId();
+        }
+        List<UUID> fallback = jdbcTemplate.queryForList("""
+                SELECT v.file_asset_id
+                FROM registration_custom_values v
+                WHERE v.organization_id = ? AND v.player_id = ? AND v.file_asset_id IS NOT NULL
+                  AND (LOWER(v.field_key) LIKE '%photo%' OR LOWER(v.field_label) LIKE '%photo%')
+                ORDER BY v.created_at DESC
+                LIMIT 1
+                """, UUID.class, orgId, p.getId());
+        return fallback.isEmpty() ? null : fallback.get(0);
+    }
+
     private PlayerEntity findOwned(UUID orgId, UUID playerId) {
         return playerRepo.findByIdAndOrganizationId(playerId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found."));
@@ -468,6 +513,10 @@ public class PlayerService {
     private PlayerDto toDto(PlayerEntity p) {
         var prof = profileRepo.findByPlayerId(p.getId()).orElse(null);
         boolean hasConsent = consentRepo.existsByPlayerIdAndAcceptedTrue(p.getId());
+        UUID effectiveAssetId = resolveEffectivePhotoAssetId(p.getOrganizationId(), p);
+        String photoUrl = effectiveAssetId != null
+                ? "/api/v1/organizations/" + p.getOrganizationId() + "/players/" + p.getId() + "/photo?v=" + effectiveAssetId
+                : null;
         return new PlayerDto(
                 p.getId(), p.getOrganizationId(), p.getPlayerCode(), p.getFullName(),
                 p.getEmail(), p.getPhone(), p.getGender(), p.getDateOfBirth(),
@@ -475,7 +524,9 @@ public class PlayerService {
                 p.isMinor(), hasConsent, p.getGuardianName(), p.getGuardianPhone(),
                 prof != null ? prof.getPlayingHand() : "RIGHT",
                 prof != null ? prof.getBaiId() : null,
-                prof != null ? prof.getRankingPoints() : 0
+                prof != null ? prof.getRankingPoints() : 0,
+                effectiveAssetId,
+                photoUrl
         );
     }
 

@@ -4,13 +4,15 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PlayerDto, PlayerRegistrationService, PlayerStatsDto } from '../../core/players/player-registration.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
+import { TosFileUploadComponent } from '../../shared/ui/tos-file-upload.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
 @Component({
   selector: 'app-player-profile-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, AdminLayoutComponent, TosStatusBadgeComponent],
+  imports: [ReactiveFormsModule, RouterLink, AdminLayoutComponent, TosStatusBadgeComponent, MaPlayerAvatarGroupComponent, TosFileUploadComponent],
   template: `
     <app-admin-layout
       headerTitle="Player Profile"
@@ -24,14 +26,24 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="space-y-1">
               <a routerLink="/app/players" class="text-xs font-semibold text-[#0755FF] hover:underline">← Back to Players</a>
-              <div class="flex items-center gap-3">
-                <h1 class="text-2xl font-bold text-[#06182F]">{{ p.fullName }}</h1>
-                <app-tos-status-badge
-                  [label]="p.verificationStatus"
-                  [tone]="p.verificationStatus === 'VERIFIED' ? 'success' : 'warning'"
+              <div class="flex items-center gap-3.5 pt-1">
+                <app-ma-player-avatar-group
+                  [players]="[{ playerId: p.id, fullName: p.fullName, photoUrl: p.photoUrl ?? null }]"
+                  [fallbackName]="p.fullName"
+                  size="lg"
+                  theme="light"
                 />
+                <div>
+                  <div class="flex items-center gap-3">
+                    <h1 class="text-2xl font-bold text-[#06182F]">{{ p.fullName }}</h1>
+                    <app-tos-status-badge
+                      [label]="p.verificationStatus"
+                      [tone]="p.verificationStatus === 'VERIFIED' ? 'success' : 'warning'"
+                    />
+                  </div>
+                  <p class="text-xs font-mono text-[#64748B] mt-0.5">{{ p.playerCode }} · {{ p.gender }} · {{ p.clubName || 'Independent' }}</p>
+                </div>
               </div>
-              <p class="text-xs font-mono text-[#64748B]">{{ p.playerCode }} · {{ p.gender }} · {{ p.clubName || 'Independent' }}</p>
             </div>
             @if (p.verificationStatus !== 'VERIFIED') {
               <button type="button" class="tos-btn-primary" (click)="markVerified()">Verify Athlete</button>
@@ -69,6 +81,15 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <label for="pp-bai" class="block text-xs font-semibold text-[#334155] mb-1">BAI / National ID</label>
                   <input id="pp-bai" type="text" class="tos-input" formControlName="baiId" />
                 </div>
+              </div>
+              <div class="pt-2 border-t border-[#E2E8F0]">
+                <app-tos-file-upload
+                  label="Athlete Portrait Photo (shown in Live Scoring &amp; Certificates)"
+                  hint="PNG, JPEG, or WEBP up to 5 MB"
+                  accept="image/png,image/jpeg,image/webp"
+                  [maxBytes]="5 * 1024 * 1024"
+                  (fileSelected)="uploadPhoto($event)"
+                />
               </div>
               <div class="flex justify-end">
                 <button type="submit" class="tos-btn-primary">Save Athlete Profile</button>
@@ -234,6 +255,22 @@ export class PlayerProfilePage implements OnInit {
         this.applyPlayer(updated);
         this.toast.show({ title: 'Athlete profile saved.', tone: 'success' });
       });
+  }
+
+  protected uploadPhoto(file: File | null): void {
+    if (!file) return;
+    const orgId = this.auth.activeOrganization()?.id;
+    const p = this.player();
+    if (!orgId || !p) return;
+    this.api.uploadPlayerPhoto(orgId, p.id, file).subscribe({
+      next: (updated) => {
+        this.applyPlayer(updated);
+        this.toast.show({ title: 'Player portrait uploaded.', tone: 'success' });
+      },
+      error: (err) => {
+        this.toast.show({ title: err?.error?.detail ?? 'Unable to upload portrait photo.', tone: 'error' });
+      },
+    });
   }
 
   protected saveConsent(): void {

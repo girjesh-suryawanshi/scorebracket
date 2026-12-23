@@ -10,6 +10,12 @@ export interface GameScoreDto {
   winnerSlot: number | null;
 }
 
+export interface PlayerAvatarDto {
+  playerId: string | null;
+  fullName: string;
+  photoUrl: string | null;
+}
+
 export interface ScoringEventDto {
   id: string;
   sequenceNumber: number;
@@ -56,6 +62,8 @@ export interface ScoringSessionDto {
   scorerUserId: string | null;
   games: GameScoreDto[];
   recentEvents: ScoringEventDto[];
+  side1Players?: PlayerAvatarDto[];
+  side2Players?: PlayerAvatarDto[];
 }
 
 export interface ReadyMatchDto {
@@ -66,6 +74,8 @@ export interface ReadyMatchDto {
   status: string;
   player1Name: string;
   player2Name: string;
+  side1Players?: PlayerAvatarDto[];
+  side2Players?: PlayerAvatarDto[];
 }
 
 export interface LiveOverviewDto {
