@@ -17,15 +17,22 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Every Tournament\.\s*One Powerful Platform\./i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Explore Badminton Tournaments/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Ongoing & Upcoming Badminton Tournaments/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Built for Modern Badminton Operations/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /How MatchArena Works/i })).toBeVisible();
-    await page.getByRole('button', { name: 'Auto Draws' }).click();
-    await expect(page.getByText(/AUTO DRAWS & DRAG-DROP EDITOR/i)).toBeVisible();
-    await page.getByRole('button', { name: 'Live Court' }).click();
-    await expect(page.getByText(/LIVE BADMINTON COURT ENGINE/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Ready to Organize Your Next Tournament\?/i })).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-landing-1440.png', fullPage: true });
 
     await page.goto('/auth/login');
-    await expect(page.getByRole('heading', { name: /Welcome back/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Welcome Back/i })).toBeVisible();
+    await expect(page.getByText(/Login to your MatchArena account/i)).toBeVisible();
+    await expect(page.getByText(/Secure & Safe/i)).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-login-1440.png', fullPage: false });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const loginOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(loginOverflow, 'Login overflow at 390').toBe(false);
+    await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-login-390.png', fullPage: false });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: /Show password/i }).click();
     await expect(page.locator('#login-password')).toHaveAttribute('type', 'text');
 
@@ -44,9 +51,10 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
 
     const created = await page.evaluate(async (stamp) => {
       const getCsrf = async () => {
-        const res = await fetch('/api/v1/auth/csrf', { credentials: 'include' });
+        const res = await fetch('/api/v1/auth/csrf', { cache: 'no-store', credentials: 'include' });
         const d = await res.json();
-        return decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? d.token);
+        const cookieRow = document.cookie.split('; ').find((row) => row.startsWith('XSRF-TOKEN='));
+        return cookieRow ? decodeURIComponent(cookieRow.slice('XSRF-TOKEN='.length)) : (d.token as string);
       };
       const post = async (url: string, body: unknown) => {
         const token = await getCsrf();
@@ -56,7 +64,7 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
           headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
           body: JSON.stringify(body),
         });
-        if (!r.ok) throw new Error(`${url} failed: ${r.status}`);
+        if (!r.ok) throw new Error(`${url} failed: ${r.status} ${await r.text()}`);
         return r.json();
       };
       const me = await (await fetch('/api/v1/auth/me', { credentials: 'include' })).json();
@@ -131,7 +139,7 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
     await page.goto('/');
     await page.locator('#lp-search').fill(created.tName);
     await expect(page.getByText(created.tName).first()).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('link', { name: /View Tournament/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /View Details/i }).first()).toBeVisible();
 
     // 5. Scoring Page: 3D Court Toggle + Set/Match Victory Celebration
     await page.goto(`/app/scoring/${created.matchId}`);
@@ -173,6 +181,10 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
       await page.goto('/');
       const lpOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       expect(lpOverflow, `Landing overflow at ${vp.width}`).toBe(false);
+      if (vp.width === 390) {
+        await expect(page.getByRole('heading', { name: /Every Tournament\./i })).toBeVisible();
+        await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-landing-390.png', fullPage: false });
+      }
 
       await page.goto('/app/dashboard');
       const dashOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

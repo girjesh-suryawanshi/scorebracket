@@ -15,7 +15,7 @@ test.describe('Phase 03 Public Marketing Website', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Every Tournament\.\s*One Powerful Platform\./i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Explore Badminton Tournaments/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Ongoing & Upcoming Badminton Tournaments/i })).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://tournamentos.in/');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /badminton tournaments/i);
 

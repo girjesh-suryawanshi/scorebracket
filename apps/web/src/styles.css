@@ -51,83 +51,85 @@
   }
 }
 
-.tos-card {
-  background-color: var(--ma-surface);
-  border: 1px solid var(--ma-border);
-  border-radius: var(--tos-radius-card);
-  box-shadow: 0 1px 3px 0 rgb(20 36 58 / 0.05), 0 1px 2px -1px rgb(20 36 58 / 0.04);
-}
+@layer components {
+  .tos-card {
+    background-color: var(--ma-surface);
+    border: 1px solid var(--ma-border);
+    border-radius: var(--tos-radius-card);
+    box-shadow: 0 1px 3px 0 rgb(20 36 58 / 0.05), 0 1px 2px -1px rgb(20 36 58 / 0.04);
+  }
 
-.tos-input {
-  height: 42px;
-  width: 100%;
-  border-radius: var(--tos-radius-input);
-  border: 1px solid var(--ma-border);
-  background-color: var(--ma-surface);
-  padding: 0 12px;
-  font-size: 0.875rem;
-  color: var(--ma-text);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
+  .tos-input {
+    height: 42px;
+    width: 100%;
+    border-radius: var(--tos-radius-input);
+    border: 1px solid var(--ma-border);
+    background-color: var(--ma-surface);
+    padding: 0 12px;
+    font-size: 0.875rem;
+    color: var(--ma-text);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
 
-.tos-input::placeholder {
-  color: var(--ma-secondary);
-}
+  .tos-input::placeholder {
+    color: var(--ma-secondary);
+  }
 
-.tos-input:focus {
-  border-color: var(--ma-blue);
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.14);
-  outline: none;
-}
+  .tos-input:focus {
+    border-color: var(--ma-blue);
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.14);
+    outline: none;
+  }
 
-.tos-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--tos-radius-input);
-  background: linear-gradient(135deg, var(--ma-blue) 0%, var(--ma-blue-indigo) 100%);
-  color: #ffffff;
-  font-weight: 600;
-  font-size: 0.875rem;
-  padding: 9px 18px;
-  min-height: 40px;
-  box-shadow: 0 4px 12px -2px rgb(37 99 235 / 0.28);
-  transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
-  cursor: pointer;
-}
+  .tos-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--tos-radius-input);
+    background: linear-gradient(135deg, var(--ma-blue) 0%, var(--ma-blue-indigo) 100%);
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 9px 18px;
+    min-height: 40px;
+    box-shadow: 0 4px 12px -2px rgb(37 99 235 / 0.28);
+    transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+    cursor: pointer;
+  }
 
-.tos-btn-primary:hover:not(:disabled) {
-  opacity: 0.96;
-  transform: translateY(-1px);
-  box-shadow: 0 8px 18px -4px rgb(37 99 235 / 0.35);
-}
+  .tos-btn-primary:hover:not(:disabled) {
+    opacity: 0.96;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -4px rgb(37 99 235 / 0.35);
+  }
 
-.tos-btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+  .tos-btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-.tos-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--tos-radius-input);
-  background-color: var(--ma-surface);
-  border: 1px solid var(--ma-border);
-  color: var(--ma-text);
-  font-weight: 600;
-  font-size: 0.875rem;
-  padding: 9px 16px;
-  min-height: 40px;
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
-  cursor: pointer;
-}
+  .tos-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--tos-radius-input);
+    background-color: var(--ma-surface);
+    border: 1px solid var(--ma-border);
+    color: var(--ma-text);
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 9px 16px;
+    min-height: 40px;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+    cursor: pointer;
+  }
 
-.tos-btn-secondary:hover:not(:disabled) {
-  background-color: #F8FAFC;
-  border-color: #CBD5E1;
+  .tos-btn-secondary:hover:not(:disabled) {
+    background-color: #F8FAFC;
+    border-color: #CBD5E1;
+  }
 }
 
 .ma-glass-card {

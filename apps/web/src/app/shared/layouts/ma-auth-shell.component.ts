@@ -1,109 +1,160 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MaAmbientCanvasComponent } from '../ui/ma-ambient-canvas.component';
-import { MaSportBadgeComponent } from '../ui/ma-sport-badge.component';
 import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
 
 @Component({
   selector: 'app-ma-auth-shell',
   standalone: true,
-  imports: [RouterLink, TosBrandLogoComponent, MaSportBadgeComponent, MaAmbientCanvasComponent],
+  imports: [RouterLink, TosBrandLogoComponent, MaAmbientCanvasComponent],
   template: `
-    <div class="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#050A15] via-[#14243A] to-[#0F274A] flex flex-col">
-      <!-- Sports Arena Canvas (Flying shuttles, rackets, stadium floodlights & cricket arcs) + Aurora orbs -->
-      <app-ma-ambient-canvas [opacity]="0.9" [density]="24" />
-      <div
-        class="absolute -top-28 right-8 h-96 w-96 rounded-full bg-[#14B8A6]/20 blur-3xl pointer-events-none ma-aurora-a"
-        aria-hidden="true"
-      ></div>
-      <div
-        class="absolute -bottom-28 left-8 h-96 w-96 rounded-full bg-[#2563EB]/25 blur-3xl pointer-events-none ma-aurora-b"
-        aria-hidden="true"
-      ></div>
-
-      <!-- Glassmorphic header bar -->
-      <header class="relative z-10 h-16 border-b border-white/10 bg-[#050A15]/75 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          <a routerLink="/" class="rounded-lg">
-            <app-tos-brand-logo theme="dark" />
-          </a>
-          <div class="flex items-center gap-3">
-            <span class="hidden sm:inline-flex">
-              <app-ma-sport-badge variant="dark" />
-            </span>
-            <a
-              routerLink="/"
-              class="rounded-[10px] border border-white/20 bg-white/5 hover:bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors"
-            >
-              ← Back to Home
-            </a>
-          </div>
-        </div>
+    <div class="min-h-screen flex flex-col lg:grid lg:grid-cols-12 bg-[#F5F7FA] overflow-x-clip">
+      <!-- Mobile Compact Navy Top Bar -->
+      <header class="lg:hidden bg-[#14243A] text-white px-4 py-3.5 flex items-center justify-between border-b border-white/10">
+        <a routerLink="/" class="rounded-lg">
+          <app-tos-brand-logo theme="dark" [size]="32" />
+        </a>
+        <a
+          routerLink="/"
+          class="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white"
+        >
+          ← Back to Home
+        </a>
       </header>
 
-      <main class="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <!-- Left Executive Visual Panel -->
-          <div class="hidden lg:block lg:col-span-5 text-white space-y-6 ma-animate-enter">
-            <div class="inline-flex items-center gap-2 rounded-full border border-[#14B8A6]/35 bg-[#14B8A6]/10 px-3 py-1 text-[11px] font-bold text-[#5EEAD4]">
-              <span class="h-2 w-2 rounded-full bg-[#14B8A6] ma-pulse-ring"></span>
-              REAL-TIME TOURNAMENT ENGINE
-            </div>
+      <!-- Left Dark Navy Brand & Sports Visual Panel (Desktop lg:col-span-5/6 split) -->
+      <aside class="hidden lg:flex lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#0E1B2E] via-[#14243A] to-[#1A355B] text-white flex-col justify-between p-10 xl:p-12">
+        <!-- Subtle Sports Motion Canvas -->
+        <app-ma-ambient-canvas [opacity]="0.34" [density]="16" />
 
-            <h1 class="text-4xl font-black leading-tight tracking-tight">
-              {{ headline() }} <span class="text-[#14B8A6]">{{ accentHeadline() }}</span>
+        <!-- Signature Diagonal Teal Light Wave Sweep (inspired by reference auth images) -->
+        <div
+          class="pointer-events-none absolute -bottom-28 -right-24 h-[420px] w-[420px] rounded-full bg-gradient-to-tr from-[#2563EB]/30 via-[#14B8A6]/45 to-[#5EEAD4]/25 blur-3xl ma-aurora-a"
+          aria-hidden="true"
+        ></div>
+        <div
+          class="pointer-events-none absolute top-0 right-0 bottom-0 w-16 bg-gradient-to-l from-[#14B8A6]/15 to-transparent"
+          aria-hidden="true"
+        ></div>
+
+        <!-- Top Branding + Pill -->
+        <div class="relative z-10 space-y-6 ma-animate-enter">
+          <a routerLink="/" class="inline-block rounded-lg">
+            <app-tos-brand-logo theme="dark" [size]="38" />
+          </a>
+
+          <div class="space-y-4 max-w-lg pt-2">
+            <span class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-semibold text-[#5EEAD4]">
+              🏸 Badminton Tournament Management SaaS
+            </span>
+
+            <h1 class="text-4xl xl:text-[42px] font-black leading-[1.1] tracking-tight">
+              {{ headline() }}<br />
+              <span class="text-[#14B8A6]">{{ accentHeadline() }}</span>
             </h1>
-            <p class="text-sm text-slate-300 leading-relaxed max-w-md">{{ description() }}</p>
 
-            <!-- Glassmorphic Terminal Preview Card inspired by EmployeeSync & LuminaQuant -->
-            <div class="ma-glass-card rounded-2xl p-4 space-y-3.5 ma-animate-enter-delay-1">
-              <div class="flex items-center justify-between text-[11px]">
-                <span class="font-bold text-[#5EEAD4] tracking-wider uppercase">MatchArena Control Deck</span>
-                <span class="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
-                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 ma-pulse-ring"></span>
-                  LIVE READY
-                </span>
-              </div>
-
-              <svg viewBox="0 0 340 112" class="w-full rounded-xl bg-emerald-800/80 border border-white/15 shadow-inner" aria-hidden="true">
-                <rect x="14" y="12" width="312" height="88" fill="none" stroke="white" stroke-opacity="0.82" stroke-width="1.8" />
-                <line x1="170" y1="8" x2="170" y2="104" stroke="#14B8A6" stroke-width="2.5" stroke-dasharray="4 3" />
-                <line x1="14" y1="56" x2="326" y2="56" stroke="white" stroke-opacity="0.65" stroke-width="1.2" />
-                <line x1="115" y1="12" x2="115" y2="100" stroke="white" stroke-opacity="0.65" stroke-width="1.2" />
-                <line x1="225" y1="12" x2="225" y2="100" stroke="white" stroke-opacity="0.65" stroke-width="1.2" />
-                <circle cx="72" cy="76" r="7" fill="#2563EB" stroke="white" stroke-width="1.5" />
-                <circle cx="272" cy="34" r="7" fill="#14B8A6" stroke="white" stroke-width="1.5" />
-                <path d="M78 72 Q170 16 265 36" stroke="#5EEAD4" stroke-width="1.8" stroke-dasharray="4 4" fill="none" />
-              </svg>
-
-              <!-- Pipeline bridge inspired by EmployeeSync -->
-              <div class="flex items-center justify-between gap-2 pt-1 text-[11px] font-bold">
-                <span class="rounded-lg bg-[#2563EB]/25 border border-[#2563EB]/40 px-2.5 py-1.5 text-blue-200 flex-1 text-center">
-                  QR Registration
-                </span>
-                <span class="h-7 w-7 rounded-full border border-[#14B8A6]/40 bg-[#0B1626] text-[#5EEAD4] flex items-center justify-center ma-slow-spin shrink-0">
-                  ⟳
-                </span>
-                <span class="rounded-lg bg-[#14B8A6]/20 border border-[#14B8A6]/40 px-2.5 py-1.5 text-[#5EEAD4] flex-1 text-center">
-                  Draws &amp; Live PDF
-                </span>
-              </div>
-            </div>
+            <p class="text-sm xl:text-base text-slate-200 leading-relaxed max-w-md">
+              {{ description() }}
+            </p>
           </div>
 
-          <!-- Right Card Container -->
-          <div class="lg:col-span-7 flex justify-center w-full ma-animate-enter-delay-1">
+          <!-- 2x2 Capability Chips -->
+          <div class="grid grid-cols-2 gap-3 max-w-md pt-2 text-xs font-semibold">
+            <div class="flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5">
+              <span class="h-7 w-7 rounded-lg bg-[#2563EB]/35 text-[#5EEAD4] flex items-center justify-center shrink-0">🏆</span>
+              <span>Tournaments &amp; Draws</span>
+            </div>
+            <div class="flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5">
+              <span class="h-7 w-7 rounded-lg bg-[#14B8A6]/25 text-[#5EEAD4] flex items-center justify-center shrink-0">👥</span>
+              <span>Players &amp; QR Check-In</span>
+            </div>
+            <div class="flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5">
+              <span class="h-7 w-7 rounded-lg bg-[#2563EB]/35 text-[#5EEAD4] flex items-center justify-center shrink-0">📅</span>
+              <span>Courts &amp; Scheduling</span>
+            </div>
+            <div class="flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5">
+              <span class="h-7 w-7 rounded-lg bg-[#14B8A6]/25 text-[#5EEAD4] flex items-center justify-center shrink-0">📡</span>
+              <span>Live Scoring &amp; PDFs</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Sports Arena Illustration (Prominent Badminton Smash + Court + Shuttle) -->
+        <div class="relative z-10 pt-4 max-w-lg ma-animate-enter-delay-1">
+          <svg viewBox="0 0 460 175" class="w-full h-auto" aria-hidden="true">
+            <defs>
+              <linearGradient id="authTealSweep" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.1" />
+                <stop offset="100%" stop-color="#14B8A6" stop-opacity="0.55" />
+              </linearGradient>
+            </defs>
+            <!-- Diagonal Teal Arena Beam -->
+            <polygon points="90,175 460,30 460,175" fill="url(#authTealSweep)" />
+            <!-- Court Net Line -->
+            <line x1="20" y1="152" x2="430" y2="152" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5" />
+            <line x1="230" y1="126" x2="230" y2="165" stroke="#5EEAD4" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 3" />
+
+            <!-- Badminton Player Smash Silhouette -->
+            <g transform="translate(120, 26)">
+              <circle cx="52" cy="22" r="13" fill="#1E3A8A" stroke="#5EEAD4" stroke-width="1.4" />
+              <path d="M44 37 C60 36 74 48 76 68 L72 114 L92 142 L78 146 L54 114 L32 146 L18 140 L40 100 L38 64 L16 44 L24 34 Z" fill="#0B1626" stroke="#38BDF8" stroke-opacity="0.35" />
+              <path d="M62 42 L94 16 L102 22 L72 52 Z" fill="#2563EB" />
+            </g>
+
+            <!-- Badminton Racket & Shuttlecock Trajectory -->
+            <g transform="translate(226, 28) rotate(32)">
+              <ellipse cx="0" cy="-24" rx="20" ry="27" fill="#14B8A6" fill-opacity="0.12" stroke="#5EEAD4" stroke-width="2.5" />
+              <line x1="0" y1="3" x2="0" y2="38" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+            </g>
+            <path d="M242 22 Q320 4 384 52" stroke="#5EEAD4" stroke-width="2" stroke-dasharray="4 4" fill="none" />
+            <g transform="translate(388, 56) rotate(22)" class="ma-animate-float">
+              <circle cx="0" cy="8" r="6" fill="#FFFFFF" />
+              <polygon points="-5,2 -13,-14 13,-14 5,2" fill="#FFFFFF" fill-opacity="0.88" />
+              <rect x="-5" y="1" width="10" height="3" fill="#14B8A6" />
+            </g>
+          </svg>
+        </div>
+      </aside>
+
+      <!-- Right Crisp Light Form Area -->
+      <main class="lg:col-span-6 relative flex-1 flex flex-col justify-between p-5 sm:p-10 bg-gradient-to-br from-[#F5F7FA] via-[#F8FAFC] to-[#ECFEFF]/60 overflow-hidden">
+        <!-- Soft decorative corner waves matching reference clean white/blue cards -->
+        <div class="pointer-events-none hidden sm:block absolute -top-20 -right-20 h-72 w-72 rounded-full bg-[#14B8A6]/12 blur-2xl" aria-hidden="true"></div>
+        <div class="pointer-events-none hidden sm:block absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-[#2563EB]/10 blur-2xl" aria-hidden="true"></div>
+
+        <!-- Top Desktop Navigation -->
+        <div class="relative z-10 hidden lg:flex items-center justify-between max-w-md w-full mx-auto">
+          <a routerLink="/" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#14243A] transition-colors">
+            ← Back to Home
+          </a>
+          <a routerLink="/tournaments" class="text-xs font-semibold text-[#2563EB] hover:underline">
+            Explore Tournaments
+          </a>
+        </div>
+
+        <!-- Centered Form Container -->
+        <div class="relative z-10 flex-1 flex items-center justify-center py-6">
+          <div class="w-full flex justify-center ma-animate-enter">
             <ng-content />
           </div>
+        </div>
+
+        <!-- Subtle Compliance Footer Links -->
+        <div class="relative z-10 flex flex-wrap items-center justify-center gap-4 text-[11px] text-[#64748B] max-w-md w-full mx-auto">
+          <a routerLink="/" class="hover:text-[#172033]">Back to Home</a>
+          <span aria-hidden="true">·</span>
+          <a routerLink="/legal/privacy" class="hover:text-[#172033]">Privacy Policy</a>
+          <span aria-hidden="true">·</span>
+          <a routerLink="/legal/terms" class="hover:text-[#172033]">Terms and Conditions</a>
         </div>
       </main>
     </div>
   `,
 })
 export class MaAuthShellComponent {
-  readonly headline = input<string>('Manage Badminton Tournaments');
-  readonly accentHeadline = input<string>('Effortlessly.');
+  readonly headline = input<string>('Your Tournament.');
+  readonly accentHeadline = input<string>('Your Arena.');
   readonly description = input<string>(
-    'From smart player registration and QR check-in to automated draws, court scheduling, live scoring, and verified certificates.',
+    'Manage every match, player and tournament with confidence.',
   );
 }
