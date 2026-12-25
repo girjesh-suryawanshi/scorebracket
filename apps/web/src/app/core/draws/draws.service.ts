@@ -61,6 +61,34 @@ export interface DrawRevisionDto {
   createdAt: string;
 }
 
+export interface IncompleteEntryDto {
+  registrationId: string;
+  registrationCode: string;
+  participantName: string;
+  reason: string;
+}
+
+export interface DrawReadinessDto {
+  categoryId: string;
+  categoryName: string;
+  discipline: string;
+  matchFormat: string;
+  defaultDrawFormat: string;
+  totalRegistrations: number;
+  approvedEligible: number;
+  pendingRegistrations: number;
+  incompleteDoublesCount: number;
+  incompleteEntries: IncompleteEntryDto[];
+  recommendedBracketSize: number;
+  requiredByes: number;
+  seededCount: number;
+  hasExistingDraw: boolean;
+  existingDrawStatus: string | null;
+  safeToRegenerate: boolean;
+  readyToGenerate: boolean;
+  guidanceMessages: string[];
+}
+
 export interface DrawViewDto {
   id: string;
   categoryId: string;
@@ -298,5 +326,19 @@ export class DrawsApiService {
         ),
       ),
     );
+  }
+
+  getReadiness(orgId: string, tournamentId: string, categoryId: string) {
+    return this.http.get<DrawReadinessDto>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/readiness`,
+    );
+  }
+
+  getCategoryDrawPdfUrl(orgId: string, tournamentId: string, categoryId: string, pageSize: 'A4' | 'A3' = 'A4') {
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/pdf?pageSize=${pageSize}`;
+  }
+
+  getTournamentDrawPdfUrl(orgId: string, tournamentId: string, pageSize: 'A4' | 'A3' = 'A4') {
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/draws/pdf?pageSize=${pageSize}`;
   }
 }

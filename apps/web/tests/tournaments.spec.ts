@@ -80,7 +80,7 @@ test.describe('Phase 08 Tournament Management', () => {
     // Duplicate check from list page
     await page.goto('/app/tournaments');
     await page.getByRole('button', { name: 'Duplicate' }).first().click();
-    await expect(page.getByText(/\(Copy\)/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /\(Copy\)/ })).toBeVisible();
 
     expect(errors).toEqual([]);
   });

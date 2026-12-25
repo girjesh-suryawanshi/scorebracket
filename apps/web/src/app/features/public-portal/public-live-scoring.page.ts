@@ -12,7 +12,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
   standalone: true,
   imports: [RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, MaPlayerAvatarGroupComponent],
   template: `
-    <div class="min-h-screen bg-[#06182F] text-white">
+    <div class="min-h-screen bg-[#06182F] text-white overflow-x-hidden">
       <header class="border-b border-white/10 bg-[#041122]">
         <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <a routerLink="/"><app-tos-brand-logo theme="dark" /></a>
@@ -62,7 +62,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </div>
               <div class="relative z-10 text-right space-y-1">
                 <app-tos-status-badge [label]="d.tournament.status" tone="success" />
-                <p class="text-[11px] text-slate-200">Public Read-Only Scoreboard</p>
+                <p class="text-[11px] text-slate-200">Public Read-Only View</p>
               </div>
             </section>
 
@@ -78,46 +78,116 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   No active scoring sessions at the moment. Live scores will appear automatically as soon as umpires start a match.
                 </div>
               } @else {
-                <div class="grid gap-4 md:grid-cols-2">
+                <div class="grid gap-5 lg:grid-cols-2">
                   @for (lm of d.liveMatches; track lm.matchId) {
-                    <div class="rounded-2xl border border-white/15 bg-white/5 p-5 space-y-3 ma-animate-enter">
-                      <div class="flex items-center justify-between text-xs">
-                        <span class="font-bold text-[#5EEAD4]">{{ lm.courtName || 'Court Assigned' }} · {{ lm.matchCode }}</span>
+                    <article class="min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-[#0C2344] to-[#06182F] p-4 sm:p-5 space-y-4 shadow-xl ma-animate-enter">
+                      <!-- Match Top Strip -->
+                      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex flex-wrap items-center gap-2 min-w-0">
+                          <span class="rounded-md bg-[#14B8A6]/15 border border-[#14B8A6]/30 px-2.5 py-0.5 font-bold text-[#5EEAD4]">
+                            {{ lm.courtName || 'Court Assigned' }}
+                          </span>
+                          <span class="font-mono font-bold text-slate-200">{{ lm.matchCode }}</span>
+                          <span class="text-slate-300 truncate">{{ lm.categoryName }}{{ lm.doubles ? ' · Doubles' : '' }} · {{ lm.roundName }}</span>
+                        </div>
                         <app-tos-status-badge [label]="lm.status" [tone]="lm.status === 'IN_PROGRESS' ? 'live' : 'success'" />
                       </div>
-                      <p class="text-xs text-slate-300">{{ lm.categoryName }} · {{ lm.roundName }}</p>
-                      <div class="grid grid-cols-3 items-center gap-2 py-2 border-y border-white/10">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <app-ma-player-avatar-group
-                            [players]="lm.side1Players ?? []"
-                            [fallbackName]="lm.player1Name"
-                            size="sm"
-                            [serving]="lm.servingSide === 1"
-                          />
-                          <p class="text-sm sm:text-base font-bold text-white truncate">
-                            {{ lm.player1Name }}
-                          </p>
+
+                      <!-- Large Prominent Broadcast Scoreboard Boxes -->
+                      <div class="space-y-3">
+                        <!-- PLAYER / TEAM A -->
+                        <div
+                          class="rounded-xl border p-3 sm:p-3.5 flex items-center justify-between gap-2.5 transition-colors min-w-0"
+                          [class]="lm.servingSide === 1 ? 'border-[#14B8A6]/70 bg-white/10' : 'border-white/10 bg-white/5'"
+                        >
+                          <div class="flex flex-1 items-center gap-2.5 min-w-0">
+                            <app-ma-player-avatar-group
+                              [players]="lm.side1Players ?? []"
+                              [fallbackName]="lm.player1Name"
+                              size="md"
+                              [serving]="lm.servingSide === 1"
+                            />
+                            <div class="flex-1 min-w-0">
+                              <p class="text-[10px] font-bold uppercase tracking-wider text-[#5EEAD4]">
+                                Player / Team A
+                                @if (lm.servingSide === 1 && lm.status === 'IN_PROGRESS') { · SERVING }
+                              </p>
+                              <p class="text-sm sm:text-lg font-extrabold text-white truncate">
+                                {{ lm.player1Name }}
+                              </p>
+                              @if ((lm.side1Players?.length ?? 0) > 1) {
+                                <p class="text-[11px] text-slate-300 truncate">
+                                  {{ lm.side1Players![0].fullName }} &amp; {{ lm.side1Players![1].fullName }}
+                                </p>
+                              }
+                            </div>
+                          </div>
+                          <div
+                            class="shrink-0 min-w-[60px] sm:min-w-[84px] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-center font-mono text-3xl sm:text-5xl font-black tabular-nums shadow-inner"
+                            [class]="lm.side1Points >= lm.side2Points ? 'bg-[#2563EB] text-white' : 'bg-[#0F172A] text-slate-200 border border-white/15'"
+                          >
+                            {{ lm.side1Points }}
+                          </div>
                         </div>
-                        <p class="text-center font-mono text-2xl sm:text-3xl font-black text-[#5EEAD4] tabular-nums">
-                          {{ lm.side1Points }} – {{ lm.side2Points }}
-                        </p>
-                        <div class="flex items-center justify-end gap-2 min-w-0">
-                          <p class="text-sm sm:text-base font-bold text-white text-right truncate">
-                            {{ lm.player2Name }}
-                          </p>
-                          <app-ma-player-avatar-group
-                            [players]="lm.side2Players ?? []"
-                            [fallbackName]="lm.player2Name"
-                            size="sm"
-                            [serving]="lm.servingSide === 2"
-                          />
+
+                        <!-- PLAYER / TEAM B -->
+                        <div
+                          class="rounded-xl border p-3 sm:p-3.5 flex items-center justify-between gap-2.5 transition-colors min-w-0"
+                          [class]="lm.servingSide === 2 ? 'border-[#14B8A6]/70 bg-white/10' : 'border-white/10 bg-white/5'"
+                        >
+                          <div class="flex flex-1 items-center gap-2.5 min-w-0">
+                            <app-ma-player-avatar-group
+                              [players]="lm.side2Players ?? []"
+                              [fallbackName]="lm.player2Name"
+                              size="md"
+                              [serving]="lm.servingSide === 2"
+                            />
+                            <div class="flex-1 min-w-0">
+                              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                                Player / Team B
+                                @if (lm.servingSide === 2 && lm.status === 'IN_PROGRESS') { · SERVING }
+                              </p>
+                              <p class="text-sm sm:text-lg font-extrabold text-white truncate">
+                                {{ lm.player2Name }}
+                              </p>
+                              @if ((lm.side2Players?.length ?? 0) > 1) {
+                                <p class="text-[11px] text-slate-300 truncate">
+                                  {{ lm.side2Players![0].fullName }} &amp; {{ lm.side2Players![1].fullName }}
+                                </p>
+                              }
+                            </div>
+                          </div>
+                          <div
+                            class="shrink-0 min-w-[60px] sm:min-w-[84px] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-center font-mono text-3xl sm:text-5xl font-black tabular-nums shadow-inner"
+                            [class]="lm.side2Points > lm.side1Points ? 'bg-[#2563EB] text-white' : 'bg-[#0F172A] text-slate-200 border border-white/15'"
+                          >
+                            {{ lm.side2Points }}
+                          </div>
                         </div>
                       </div>
-                      <div class="flex items-center justify-between text-[11px] text-slate-300">
-                        <span>Game {{ lm.currentGame }}</span>
-                        <span class="font-mono font-semibold text-white">{{ lm.scoreSummary || 'In play' }}</span>
+
+                      <!-- Previous & Current Game Score Pills -->
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="font-semibold text-[#5EEAD4]">Game {{ lm.currentGame }}</span>
+                          @for (g of lm.games ?? []; track g.gameNumber) {
+                            <span
+                              class="rounded-md px-2 py-0.5 font-mono text-[11px] font-bold"
+                              [class]="g.gameNumber === lm.currentGame ? 'bg-[#2563EB] text-white' : 'bg-white/10 text-slate-200'"
+                            >
+                              G{{ g.gameNumber }}: {{ g.side1Points }}-{{ g.side2Points }}
+                            </span>
+                          }
+                        </div>
+                        @if (lm.status === 'COMPLETED' && lm.winnerName) {
+                          <span class="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 font-bold text-emerald-200">
+                            🏆 Winner: {{ lm.winnerName }}
+                          </span>
+                        } @else {
+                          <span class="font-mono font-semibold text-slate-200">{{ lm.scoreSummary || 'In play' }}</span>
+                        }
                       </div>
-                    </div>
+                    </article>
                   }
                 </div>
               }

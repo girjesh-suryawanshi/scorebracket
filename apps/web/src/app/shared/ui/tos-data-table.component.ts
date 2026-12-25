@@ -1,5 +1,6 @@
-import { Component, computed, input, output, TemplateRef } from '@angular/core';
+import { Component, computed, inject, input, output, TemplateRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { ViewportService } from '../../core/layout/viewport.service';
 import { TosStatePanelComponent } from './tos-state-panel.component';
 
 export interface TableColumn<T> {
@@ -33,7 +34,29 @@ export interface TableColumn<T> {
       />
     } @else {
       <div class="tos-card overflow-hidden">
-        <div class="overflow-x-auto">
+        @if (viewport.isBelowMd()) {
+          <!-- Mobile Stacked Card View -->
+          <div class="divide-y divide-[#E2E8F0]">
+            @for (row of rows(); track trackByKey(row, $index)) {
+              <div class="p-4 space-y-2 text-xs bg-white">
+                @for (col of columns(); track col.key) {
+                  <div class="flex items-start justify-between gap-3">
+                    <span class="font-semibold text-[#64748B] shrink-0">{{ col.label }}</span>
+                    <div class="text-right text-[#0F172A] min-w-0 break-words">
+                      @if (col.cellTemplate) {
+                        <ng-container *ngTemplateOutlet="col.cellTemplate; context: { $implicit: row, row: row }" />
+                      } @else {
+                        {{ readCell(row, col.key) }}
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <!-- Tablet & Desktop Full Data Table -->
+          <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -82,7 +105,8 @@ export interface TableColumn<T> {
               }
             </tbody>
           </table>
-        </div>
+          </div>
+        }
 
         @if (totalItems() > pageSize()) {
           <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#E2E8F0] bg-white text-xs text-[#64748B]">
@@ -112,6 +136,7 @@ export interface TableColumn<T> {
   `,
 })
 export class TosDataTableComponent<T extends Record<string, unknown>> {
+  protected readonly viewport = inject(ViewportService);
   readonly columns = input.required<TableColumn<T>[]>();
   readonly rows = input.required<T[]>();
   readonly loading = input<boolean>(false);

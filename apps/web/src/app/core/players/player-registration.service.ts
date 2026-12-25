@@ -44,6 +44,36 @@ export interface ImportPreviewResponse {
   rows: ImportRowResultDto[];
 }
 
+export interface CsvImportRowDto {
+  rowNumber: number;
+  teamName: string | null;
+  player1Name: string;
+  player1Email: string;
+  player1Gender: string;
+  player2Name: string | null;
+  player2Email: string | null;
+  player2Gender: string | null;
+  clubName: string | null;
+  status: string;
+  message: string;
+}
+
+export interface CsvImportSummaryDto {
+  gameFormat: string;
+  categoryId: string;
+  categoryName: string;
+  totalRecords: number;
+  validRecords: number;
+  invalidRecords: number;
+  duplicateRecords: number;
+  importedRecords: number;
+  skippedRecords: number;
+  headers: string[];
+  detectedMapping: Record<string, string>;
+  rows: CsvImportRowDto[];
+  errorReportCsv: string;
+}
+
 export interface SubmittedCustomValueDto {
   fieldId: string | null;
   fieldKey: string;
@@ -148,6 +178,11 @@ export interface RegistrationDto extends Record<string, unknown> {
   registrationCode: string;
   entryType: string;
   displayParticipant: string;
+  teamName?: string | null;
+  player1Id?: string | null;
+  player2Id?: string | null;
+  player1Name?: string | null;
+  player2Name?: string | null;
   playerEmail: string | null;
   playerPhone: string | null;
   teamId: string | null;
@@ -257,6 +292,64 @@ export class PlayerRegistrationService {
     );
   }
 
+  getDirectoryTemplateUrl(orgId: string) {
+    return `/api/v1/organizations/${orgId}/players/import/template`;
+  }
+
+  getTournamentImportTemplateUrl(orgId: string, tournamentId: string, gameFormat: string) {
+    return `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/import/template?gameFormat=${encodeURIComponent(gameFormat)}`;
+  }
+
+  previewTournamentCsvImport(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    gameFormat: string,
+    file: File,
+    mapping?: Record<string, string>,
+  ) {
+    const fd = new FormData();
+    fd.append('categoryId', categoryId);
+    if (gameFormat) fd.append('gameFormat', gameFormat);
+    if (mapping && Object.keys(mapping).length > 0) {
+      fd.append('mappingJson', JSON.stringify(mapping));
+    }
+    fd.append('file', file);
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CsvImportSummaryDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/import/preview`,
+          fd,
+        ),
+      ),
+    );
+  }
+
+  commitTournamentCsvImport(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    gameFormat: string,
+    file: File,
+    mapping?: Record<string, string>,
+  ) {
+    const fd = new FormData();
+    fd.append('categoryId', categoryId);
+    if (gameFormat) fd.append('gameFormat', gameFormat);
+    if (mapping && Object.keys(mapping).length > 0) {
+      fd.append('mappingJson', JSON.stringify(mapping));
+    }
+    fd.append('file', file);
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CsvImportSummaryDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/import/commit`,
+          fd,
+        ),
+      ),
+    );
+  }
+
   listRegistrations(orgId: string, tournamentId: string, status = '', categoryId = '', q = '') {
     let params = new HttpParams();
     if (status) params = params.set('status', status);
@@ -280,12 +373,29 @@ export class PlayerRegistrationService {
       autoConfirmPartner?: boolean;
       couponCode?: string | null;
       customValues?: CustomValueInput[];
+      teamName?: string | null;
     },
   ) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<RegistrationDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  updateDoublesTeam(
+    orgId: string,
+    tournamentId: string,
+    regId: string,
+    payload: { playerId: string; partnerPlayerId: string; teamName?: string | null },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.put<RegistrationDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/${regId}/team`,
           payload,
         ),
       ),

@@ -57,12 +57,29 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 <app-tos-status-badge [label]="s.status" [tone]="s.status === 'IN_PROGRESS' ? 'live' : 'success'" />
                 <button
                   type="button"
-                  class="rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 font-semibold cursor-pointer"
+                  class="inline-flex items-center min-h-[44px] lg:min-h-0 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-3 py-1.5 font-semibold cursor-pointer"
                   (click)="soundEnabled.set(!soundEnabled())"
                 >
                   {{ soundEnabled() ? '🔊 Sound On' : '🔇 Muted' }}
                 </button>
-                <a routerLink="/app/scoring" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold">← Live Matches</a>
+                <a [routerLink]="['/app/tournaments', s.tournamentId, 'draws']" class="inline-flex items-center min-h-[44px] lg:min-h-0 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold">
+                  Draws
+                </a>
+                <a
+                  [href]="scoreSheetUrl(s.matchId, 'BLANK')"
+                  download
+                  class="inline-flex items-center min-h-[44px] lg:min-h-0 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold"
+                >
+                  Blank Score Sheet PDF
+                </a>
+                <a
+                  [href]="scoreSheetUrl(s.matchId, 'AUTO')"
+                  download
+                  class="inline-flex items-center min-h-[44px] lg:min-h-0 rounded-lg bg-[#14B8A6] hover:bg-[#0D9488] px-3 py-1.5 font-bold text-white"
+                >
+                  ⬇ Download Score Sheet PDF
+                </a>
+                <a routerLink="/app/scoring" class="inline-flex items-center min-h-[44px] lg:min-h-0 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 font-semibold">← Live Matches</a>
               </div>
             </div>
           </section>
@@ -194,27 +211,27 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     </button>
                   </div>
 
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
                     <div class="flex flex-wrap gap-2">
-                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('UNDO')">
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary !min-h-[44px] px-3 py-2 cursor-pointer" (click)="sendCommand('UNDO')">
                         ↺ Undo Point
                       </button>
-                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary px-3 py-2 cursor-pointer" (click)="sendCommand('SWAP_SERVER')">
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="tos-btn-secondary !min-h-[44px] px-3 py-2 cursor-pointer" (click)="sendCommand('SWAP_SERVER')">
                         ⇄ Swap Server
                       </button>
                       @if (s.intervalActive) {
-                        <button type="button" [disabled]="busy()" class="rounded-lg bg-emerald-600 text-white px-3 py-2 font-semibold cursor-pointer" (click)="sendCommand('RESUME_INTERVAL')">
+                        <button type="button" [disabled]="busy()" class="rounded-lg bg-emerald-600 text-white min-h-[44px] px-3 py-2 font-semibold cursor-pointer" (click)="sendCommand('RESUME_INTERVAL')">
                           Resume Play
                         </button>
                       }
-                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="rounded-lg border border-red-300 bg-red-50 text-red-700 px-3 py-2 font-semibold cursor-pointer" (click)="retire(1)">
+                      <button type="button" [disabled]="busy() || s.status !== 'IN_PROGRESS'" class="rounded-lg border border-red-300 bg-red-50 text-red-700 min-h-[44px] px-3 py-2 font-semibold cursor-pointer" (click)="retire(1)">
                         Declare Side 1 Winner (Ret.)
                       </button>
                     </div>
-                    <div class="flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1">
+                    <div class="flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5">
                       <span class="font-semibold text-[#334155]">🏸 Shuttles: <strong>{{ s.shuttlesUsed }}</strong></span>
-                      <button type="button" class="rounded bg-white border border-[#CBD5E1] px-2 py-0.5 font-bold cursor-pointer" (click)="adjustShuttle(-1)">-</button>
-                      <button type="button" class="rounded bg-[#0755FF] text-white px-2 py-0.5 font-bold cursor-pointer" (click)="adjustShuttle(1)">+</button>
+                      <button type="button" class="rounded bg-white border border-[#CBD5E1] min-h-[40px] min-w-[40px] lg:min-h-[28px] lg:min-w-[28px] font-bold cursor-pointer" (click)="adjustShuttle(-1)">-</button>
+                      <button type="button" class="rounded bg-[#0755FF] text-white min-h-[40px] min-w-[40px] lg:min-h-[28px] lg:min-w-[28px] font-bold cursor-pointer" (click)="adjustShuttle(1)">+</button>
                     </div>
                   </div>
                 </div>
@@ -278,6 +295,11 @@ export class LiveMatchScorerPage implements OnInit, OnDestroy {
   protected readonly side2GamesWon = computed(
     () => (this.session()?.games ?? []).filter((g) => g.winnerSlot === 2).length,
   );
+
+  protected scoreSheetUrl(matchId: string, mode: 'AUTO' | 'BLANK' | 'COMPLETED'): string {
+    const orgId = this.auth.activeOrganization()?.id ?? '';
+    return this.api.getScoreSheetPdfUrl(orgId, matchId, mode);
+  }
 
   ngOnInit(): void {
     const m = this.route.snapshot.data['mode'];

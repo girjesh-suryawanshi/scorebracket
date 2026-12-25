@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import {
   ScheduleBoardDto,
   ScheduledMatchDto,
@@ -159,9 +160,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                               <app-tos-status-badge [label]="m.scheduleStatus" [tone]="m.scheduleStatus === 'PUBLISHED' ? 'success' : 'info'" />
                             </div>
                             <p class="text-xs font-semibold text-[#0F172A]">{{ m.participantSummary }}</p>
-                            <div class="flex items-center justify-between text-[11px] text-[#64748B]">
+                            <div class="flex items-center justify-between text-[11px] text-[#64748B] gap-2">
                               <span class="font-mono">{{ formatTimeRange(m.scheduledStart, m.scheduledEnd) }}</span>
-                              <button type="button" class="text-[#0755FF] font-semibold hover:underline cursor-pointer" (click)="openAssignModal(m)">
+                              <button type="button" class="inline-flex items-center min-h-[44px] md:min-h-0 px-2 text-[#0755FF] font-semibold hover:underline cursor-pointer" (click)="openAssignModal(m)">
                                 Edit Slot
                               </button>
                             </div>
@@ -218,8 +219,30 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
             <!-- MATCH LIST TAB -->
             @if (activeTab() === 'list') {
-              <section class="tos-card p-5 overflow-x-auto">
-                <table class="w-full text-left text-xs">
+              <section class="tos-card p-4 sm:p-5">
+                @if (viewport.isBelowMd()) {
+                  <!-- Mobile Agenda Cards (< md) -->
+                  <div class="divide-y divide-[#E2E8F0]">
+                  @for (m of filteredMatches(); track m.matchId) {
+                    <div class="py-3.5 space-y-2 text-xs">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-[#0755FF]">{{ m.matchCode }} · {{ m.categoryCode }} ({{ m.roundName }})</span>
+                        <app-tos-status-badge [label]="m.scheduleStatus" [tone]="m.scheduleStatus === 'PUBLISHED' ? 'success' : 'info'" />
+                      </div>
+                      <p class="font-semibold text-[#0F172A]">{{ m.participantSummary }}</p>
+                      <div class="flex items-center justify-between gap-2 text-[#64748B]">
+                        <span>{{ m.courtName || 'Unassigned' }} · {{ formatTimeRange(m.scheduledStart, m.scheduledEnd) }}</span>
+                        <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#0755FF]" (click)="openAssignModal(m)">
+                          Edit Slot
+                        </button>
+                      </div>
+                    </div>
+                  }
+                  </div>
+                } @else {
+                  <!-- Desktop Match Table (>= md) -->
+                  <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
                   <thead>
                     <tr class="border-b border-[#E2E8F0] text-[#64748B]">
                       <th class="py-2 pr-3">Match</th>
@@ -254,6 +277,8 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     }
                   </tbody>
                 </table>
+                </div>
+                }
               </section>
             }
 
@@ -350,6 +375,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 })
 export class TournamentSchedulingPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly api = inject(SchedulingApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);

@@ -30,8 +30,9 @@ test.describe('Phase 07 Organization Administration', () => {
     await expect(page).toHaveURL(/\/app\/dashboard/);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.getByText(/Organize Badminton Tournaments/i)).toBeVisible();
-    await expect(page.getByText('Team Members')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Command Center for Badminton Tournaments/i })).toBeVisible();
+    await expect(page.getByText('Total Tournaments')).toBeVisible();
+    await expect(page.getByText('Registered Players')).toBeVisible();
     await expect(page.getByText('Recent Organization Activity')).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/phase07-dashboard-1440.png`, fullPage: true });
 

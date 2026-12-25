@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { CommandCenterDto, MatchOpsApiService, OpsMatchDto } from '../../core/operations/match-ops.service';
+import { ScoringApiService } from '../../core/scoring/scoring.service';
 import { TournamentApiService } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
@@ -121,9 +122,21 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   <p><span class="font-semibold">Umpire:</span> {{ sm.umpireName || 'Unassigned' }}</p>
                   <p><span class="font-semibold">Score:</span> {{ sm.scoreSummary || 'Not started' }}</p>
                 </div>
-                <a [routerLink]="['/app/tournaments', b.tournamentId, 'operations']" class="block text-center tos-btn-primary text-xs py-2">
-                  Manage in Command Center
-                </a>
+                <div class="flex flex-col gap-2">
+                  <a [routerLink]="['/app/tournaments', b.tournamentId, 'operations']" class="block text-center tos-btn-primary text-xs py-2">
+                    Manage in Command Center
+                  </a>
+                  @if (auth.activeOrganization()?.id; as oid) {
+                    <div class="grid grid-cols-2 gap-2">
+                      <a [href]="scoringApi.getScoreSheetPdfUrl(oid, sm.matchId, 'BLANK')" download class="tos-btn-secondary justify-center text-xs py-2">
+                        Blank Score Sheet
+                      </a>
+                      <a [href]="scoringApi.getScoreSheetPdfUrl(oid, sm.matchId, 'AUTO')" download class="tos-btn-secondary justify-center text-xs py-2">
+                        ⬇ Score Sheet PDF
+                      </a>
+                    </div>
+                  }
+                </div>
               } @else {
                 <p class="text-xs text-[#64748B]">Select a match row to inspect live details.</p>
               }
@@ -137,6 +150,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 export class MatchOperationsListPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly opsApi = inject(MatchOpsApiService);
+  protected readonly scoringApi = inject(ScoringApiService);
   private readonly tourneyApi = inject(TournamentApiService);
   private readonly route = inject(ActivatedRoute);
 

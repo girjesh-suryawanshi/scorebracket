@@ -15,8 +15,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -46,24 +50,35 @@ public class SecurityConfig {
     ) throws Exception {
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
         csrfHandler.setCsrfRequestAttributeName(null);
+        RequestMatcher csrfIgnoredPaths = new OrRequestMatcher(
+                new AntPathRequestMatcher("/api/v1/public/**"),
+                new AntPathRequestMatcher("/api/v1/webhooks/**"),
+                new AntPathRequestMatcher("/ws/**"),
+                new AntPathRequestMatcher("/api/v1/auth/login"),
+                new AntPathRequestMatcher("/api/v1/auth/register-organization"),
+                new AntPathRequestMatcher("/api/v1/auth/verify-email"),
+                new AntPathRequestMatcher("/api/v1/auth/resend-verification"),
+                new AntPathRequestMatcher("/api/v1/auth/forgot-password"),
+                new AntPathRequestMatcher("/api/v1/auth/reset-password"),
+                new AntPathRequestMatcher("/api/v1/auth/mobile/**"),
+                new AntPathRequestMatcher("/actuator/**")
+        );
+        RequestMatcher csrfRequiredMatcher = request -> {
+            if (!CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request) || csrfIgnoredPaths.matches(request)) {
+                return false;
+            }
+            // Native mobile Bearer requests (without browser session cookie) do not use cookie-based CSRF
+            boolean hasBearer = SessionCookieAuthenticationFilter.extractBearerToken(request).isPresent();
+            boolean hasSessionCookie = SessionCookieAuthenticationFilter.extractCookieSessionToken(request).isPresent();
+            return !(hasBearer && !hasSessionCookie);
+        };
 
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(csrfHandler)
-                        .ignoringRequestMatchers(
-                                "/api/v1/public/**",
-                                "/api/v1/webhooks/**",
-                                "/ws/**",
-                                "/api/v1/auth/login",
-                                "/api/v1/auth/register-organization",
-                                "/api/v1/auth/verify-email",
-                                "/api/v1/auth/resend-verification",
-                                "/api/v1/auth/forgot-password",
-                                "/api/v1/auth/reset-password",
-                                "/actuator/**"
-                        )
+                        .requireCsrfProtectionMatcher(csrfRequiredMatcher)
                 )
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
@@ -95,10 +110,14 @@ public class SecurityConfig {
                                 "/api/v1/system/**",
                                 "/api/v1/public/**",
                                 "/api/v1/webhooks/**",
+                                "/.well-known/**",
                                 "/ws/**",
                                 "/api/v1/subscriptions/plans",
                                 "/api/v1/auth/register-organization",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/mobile/login",
+                                "/api/v1/auth/mobile/refresh",
+                                "/api/v1/auth/mobile/logout",
                                 "/api/v1/auth/verify-email",
                                 "/api/v1/auth/resend-verification",
                                 "/api/v1/auth/forgot-password",

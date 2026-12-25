@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { CustomFieldsEditorComponent } from '../../shared/ui/custom-fields-editor.component';
@@ -81,8 +82,45 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 />
               </div>
 
-              <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left">
+              @if (viewport.isBelowMd()) {
+                <!-- Mobile Category Cards (< md) -->
+                <div class="divide-y divide-[#F1F5F9]">
+                @for (cat of visibleCategories(); track cat.id) {
+                  <div class="py-3.5 space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="font-bold text-sm text-[#0F172A]">{{ cat.name }}</p>
+                        <p class="text-[11px] text-[#64748B]">
+                          <span class="font-mono font-semibold text-[#0755FF]">{{ cat.discipline }}</span> · {{ cat.matchFormat }} · {{ cat.gender }} · {{ cat.ageGroup }}
+                        </p>
+                      </div>
+                      <app-tos-status-badge [label]="cat.status" [tone]="cat.status === 'ACTIVE' ? 'success' : 'warning'" />
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span class="font-semibold tabular-nums">
+                        {{ cat.entryFeeMinor === 0 ? 'FREE' : cat.currency + ' ' + (cat.entryFeeMinor / 100).toFixed(0) }} · {{ cat.registeredCount }} / {{ cat.maxEntries }} filled
+                      </span>
+                      <div class="flex flex-wrap gap-2">
+                        @if (cat.status === 'CLOSED') {
+                          <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-emerald-700 cursor-pointer" (click)="reopenCategory(cat)">
+                            Reopen
+                          </button>
+                        }
+                        <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#0755FF] cursor-pointer" (click)="editCategory(cat)">
+                          Edit
+                        </button>
+                        <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#DC2626] cursor-pointer" (click)="deleteCategory(cat.id)">
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                }
+                </div>
+              } @else {
+                <!-- Tablet & Desktop Table (>= md) -->
+                <div class="overflow-x-auto">
+                  <table class="w-full text-sm text-left">
                   <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
                     <tr>
                       <th class="py-2.5 pr-3">Category</th>
@@ -138,6 +176,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </tbody>
                 </table>
               </div>
+              }
             </section>
 
             <!-- Right Add / Edit Drawer Panel matching 009 (4 cols) -->
@@ -277,6 +316,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 })
 export class TournamentCategoriesPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly api = inject(TournamentApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);

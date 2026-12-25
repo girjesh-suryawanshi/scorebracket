@@ -194,7 +194,8 @@ public class PlayerService {
         boolean minor = computeIsMinor(req.dateOfBirth());
         Instant now = Instant.now();
         long seq = playerRepo.countByOrganizationId(orgId) + 1;
-        String code = String.format("PID-%04d-%03d", seq, Math.abs(UUID.randomUUID().hashCode() % 1000));
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+        String code = String.format("PID-%04d-%s", seq, suffix);
 
         PlayerEntity saved = playerRepo.save(new PlayerEntity(
                 UUID.randomUUID(),

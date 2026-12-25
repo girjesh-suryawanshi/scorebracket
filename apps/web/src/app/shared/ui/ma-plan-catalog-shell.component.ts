@@ -23,7 +23,7 @@ import { CouponPreviewDto, PlanDto } from '../../core/billing/subscription.servi
           class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#061A40]/92 via-[#061A40]/72 to-transparent"
         ></div>
 
-        <div class="relative z-10 space-y-5 pb-44 sm:pb-48 lg:pb-56">
+        <div class="relative z-10 space-y-4 pb-24 sm:pb-32 lg:pb-56">
           <div class="inline-flex items-center rounded-full border border-white/25 bg-white/8 px-3.5 py-1 text-[11px] font-semibold text-slate-100">
             Choose a Plan
           </div>

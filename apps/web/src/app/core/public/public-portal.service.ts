@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { CustomValueInput, DynamicFormFieldDto, UploadedAssetDto } from '../players/player-registration.service';
-import { PlayerAvatarDto } from '../scoring/scoring.service';
+import { GameScoreDto, PlayerAvatarDto } from '../scoring/scoring.service';
 
 export interface PublicCategoryDto {
   id: string;
@@ -82,10 +82,13 @@ export interface PublicLiveMatchDto {
   matchId: string;
   matchCode: string;
   categoryName: string;
+  discipline?: string;
+  doubles?: boolean;
   roundName: string;
   courtName: string | null;
   player1Name: string;
   player2Name: string;
+  winnerName?: string | null;
   currentGame: number;
   side1Points: number;
   side2Points: number;
@@ -93,6 +96,7 @@ export interface PublicLiveMatchDto {
   shuttlesUsed?: number;
   scoreSummary: string | null;
   status: string;
+  games?: GameScoreDto[];
   side1Players?: PlayerAvatarDto[];
   side2Players?: PlayerAvatarDto[];
 }
@@ -137,6 +141,7 @@ export interface PublicRegistrationRequestPayload {
   customValues?: CustomValueInput[];
   partnerWanted?: boolean;
   partnerNotes?: string;
+  teamName?: string;
 }
 
 export interface PublicRegistrationResponse {

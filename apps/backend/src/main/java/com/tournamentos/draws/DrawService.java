@@ -2,6 +2,7 @@ package com.tournamentos.draws;
 
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.seeding.SeedingService;
+import com.tournamentos.shared.PublicFileAssetHelper;
 import com.tournamentos.shared.TokenHashUtil;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +36,7 @@ public class DrawService {
     private final SeedingService seedingService;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final PublicFileAssetHelper fileAssetHelper;
 
     DrawService(
             CompetitionStageRepository stageRepo,
@@ -48,7 +50,8 @@ public class DrawService {
             MatchDependencyRepository dependencyRepo,
             SeedingService seedingService,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate
+            JdbcTemplate jdbcTemplate,
+            PublicFileAssetHelper fileAssetHelper
     ) {
         this.stageRepo = stageRepo;
         this.groupRepo = groupRepo;
@@ -62,6 +65,7 @@ public class DrawService {
         this.seedingService = seedingService;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.fileAssetHelper = fileAssetHelper;
     }
 
     public record ParticipantSlotDto(int slotNumber, UUID registrationId, String displayName, Integer seedNumber, boolean bye) {}
@@ -138,6 +142,29 @@ public class DrawService {
             this(matchAId, slotA, matchBId, slotB, false, null);
         }
     }
+
+    public record IncompleteEntryDto(UUID registrationId, String registrationCode, String participantName, String reason) {}
+
+    public record DrawReadinessDto(
+            UUID categoryId,
+            String categoryName,
+            String discipline,
+            String matchFormat,
+            String defaultDrawFormat,
+            int totalRegistrations,
+            int approvedEligible,
+            int pendingRegistrations,
+            int incompleteDoublesCount,
+            List<IncompleteEntryDto> incompleteEntries,
+            int recommendedBracketSize,
+            int requiredByes,
+            int seededCount,
+            boolean hasExistingDraw,
+            String existingDrawStatus,
+            boolean safeToRegenerate,
+            boolean readyToGenerate,
+            List<String> guidanceMessages
+    ) {}
 
     public record ManualDrawRequest(
             String format,
@@ -1181,5 +1208,220 @@ public class DrawService {
                 dep != null ? dep.getTargetSlot() : null,
                 parts
         );
+    }
+
+    @Transactional(readOnly = true)
+    public DrawReadinessDto getDrawReadiness(UUID orgId, UUID tournamentId, UUID categoryId) {
+        Map<String, Object> catRow;
+        try {
+            catRow = jdbcTemplate.queryForMap("""
+                    SELECT c.id, c.name, c.discipline, c.match_format, c.draw_format
+                    FROM tournament_categories c
+                    JOIN tournaments t ON t.id = c.tournament_id
+                    WHERE c.id = ? AND c.tournament_id = ? AND t.organization_id = ?
+                    """, categoryId, tournamentId, orgId);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found in tournament.");
+        }
+
+        String catName = String.valueOf(catRow.get("name"));
+        String discipline = String.valueOf(catRow.get("discipline"));
+        String matchFormat = String.valueOf(catRow.get("match_format"));
+        String defaultFormat = String.valueOf(catRow.get("draw_format"));
+
+        List<Map<String, Object>> regRows = jdbcTemplate.queryForList("""
+                SELECT r.id, r.registration_code, r.entry_type, r.status, r.team_id, r.partner_wanted,
+                       COALESCE(tm.display_name, MIN(p.full_name), r.registration_code) AS participant_name
+                FROM registrations r
+                LEFT JOIN teams tm ON tm.id = r.team_id
+                LEFT JOIN registration_participants rp ON rp.registration_id = r.id AND rp.active_flag = TRUE
+                LEFT JOIN players p ON p.id = rp.player_id
+                WHERE r.tournament_id = ? AND r.category_id = ? AND r.organization_id = ?
+                  AND r.status NOT IN ('REJECTED', 'WITHDRAWN')
+                GROUP BY r.id, r.registration_code, r.entry_type, r.status, r.team_id, r.partner_wanted, tm.display_name
+                """, tournamentId, categoryId, orgId);
+
+        int total = regRows.size();
+        int pending = 0;
+        List<IncompleteEntryDto> incomplete = new ArrayList<>();
+        for (Map<String, Object> rr : regRows) {
+            String status = String.valueOf(rr.get("status"));
+            String entryType = String.valueOf(rr.get("entry_type"));
+            Object teamId = rr.get("team_id");
+            boolean partnerWanted = Boolean.TRUE.equals(rr.get("partner_wanted"));
+            if (!"APPROVED".equals(status)) {
+                pending++;
+            }
+            if ("DOUBLES".equalsIgnoreCase(entryType) && (teamId == null || partnerWanted)) {
+                incomplete.add(new IncompleteEntryDto(
+                        (UUID) rr.get("id"),
+                        String.valueOf(rr.get("registration_code")),
+                        String.valueOf(rr.get("participant_name")),
+                        partnerWanted ? "Seeking doubles partner in Open Partner Pool" : "Missing confirmed partner"
+                ));
+            }
+        }
+
+        List<SeedingService.SeedingEntryDto> eligible = seedingService.listCategoryEntrantsWithSeeds(orgId, tournamentId, categoryId);
+        int eligibleCount = eligible.size();
+        int seededCount = (int) eligible.stream().filter(e -> e.seedNumber() != null).count();
+        int bracketSize = eligibleCount >= 2 ? nextPowerOfTwo(eligibleCount) : 0;
+        int requiredByes = eligibleCount >= 2 ? (bracketSize - eligibleCount) : 0;
+
+        DrawEntity existingDraw = drawRepo.findByCategoryIdAndOrganizationId(categoryId, orgId).orElse(null);
+        boolean hasExisting = existingDraw != null;
+        String existingStatus = existingDraw != null ? existingDraw.getStatus() : null;
+        boolean safeToRegenerate = existingDraw == null
+                || ("DRAFT".equals(existingStatus) && !hasStartedOrCompletedMatches(existingDraw));
+
+        List<String> guidance = new ArrayList<>();
+        if (eligibleCount < 2) {
+            guidance.add("At least 2 approved eligible participants/teams are required before generating a draw (currently " + eligibleCount + ").");
+        } else if (requiredByes > 0) {
+            guidance.add(eligibleCount + " participants fit into a " + bracketSize + "-slot Knockout bracket with "
+                    + requiredByes + " BYE(s) automatically awarded to top seeds.");
+        } else {
+            guidance.add("Exact power of two (" + eligibleCount + " entrants) — zero BYEs required.");
+        }
+        if (pending > 0) {
+            guidance.add(pending + " registration(s) are still Pending/Reserved and excluded until approved.");
+        }
+        if (!incomplete.isEmpty()) {
+            guidance.add(incomplete.size() + " incomplete Doubles pair(s) are awaiting partners and automatically blocked from draws.");
+        }
+        if (seededCount > 0) {
+            guidance.add(seededCount + " seed(s) configured — BWF mirrored seeding keeps top seeds separated until later rounds.");
+        } else if (eligibleCount >= 4) {
+            guidance.add("Optional: Auto-seed by ELO ranking points before generating so top contenders do not meet in Round 1.");
+        }
+        if (hasExisting) {
+            guidance.add("PUBLISHED".equals(existingStatus)
+                    ? "Draw is PUBLISHED and locked. Unlock with an audited reason before making adjustments."
+                    : "A DRAFT draw exists. You can drag-and-drop slots or regenerate safely before publishing.");
+        }
+
+        return new DrawReadinessDto(
+                categoryId, catName, discipline, matchFormat, defaultFormat,
+                total, eligibleCount, pending, incomplete.size(), incomplete,
+                bracketSize, requiredByes, seededCount, hasExisting, existingStatus,
+                safeToRegenerate, eligibleCount >= 2, guidance
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] generateDrawPdf(UUID orgId, UUID tournamentId, UUID categoryId, String pageSize) {
+        Map<String, Object> tRow;
+        try {
+            tRow = jdbcTemplate.queryForMap("""
+                    SELECT t.id, t.name, t.venue_name, t.city, t.start_date, t.end_date,
+                           o.name AS org_name, o.logo_asset_id AS org_logo_asset_id
+                    FROM tournaments t
+                    JOIN organizations o ON o.id = t.organization_id
+                    WHERE t.id = ? AND t.organization_id = ?
+                    """, tournamentId, orgId);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+
+        byte[] orgLogoBytes = null;
+        UUID orgLogoId = (UUID) tRow.get("org_logo_asset_id");
+        if (orgLogoId != null) {
+            try {
+                orgLogoBytes = fileAssetHelper.loadOwnedAsset(orgId, orgLogoId).bytes();
+            } catch (Exception ignored) {
+                orgLogoBytes = null;
+            }
+        }
+
+        List<Map<String, Object>> cats = categoryId != null
+                ? jdbcTemplate.queryForList("""
+                        SELECT id, name, discipline, match_format
+                        FROM tournament_categories
+                        WHERE id = ? AND tournament_id = ?
+                        """, categoryId, tournamentId)
+                : jdbcTemplate.queryForList("""
+                        SELECT id, name, discipline, match_format
+                        FROM tournament_categories
+                        WHERE tournament_id = ?
+                        ORDER BY sort_order ASC, name ASC
+                        """, tournamentId);
+
+        List<DrawPdfGenerator.CategoryDrawPdfSection> sections = new ArrayList<>();
+        for (Map<String, Object> c : cats) {
+            UUID cid = (UUID) c.get("id");
+            DrawViewDto draw = getDraw(orgId, tournamentId, cid);
+            if (draw == null) continue;
+
+            Map<UUID, DrawPdfGenerator.ScheduleInfo> schMap = new HashMap<>();
+            jdbcTemplate.query("""
+                    SELECT m.id AS match_id, ct.name AS court_name,
+                           TO_CHAR(ms.scheduled_start AT TIME ZONE 'UTC', 'DD Mon HH24:MI') AS planned_txt
+                    FROM matches m
+                    LEFT JOIN match_operations mo ON mo.match_id = m.id
+                    LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
+                    LEFT JOIN courts ct ON ct.id = COALESCE(mo.court_id, ms.court_id)
+                    WHERE m.draw_version_id = (SELECT current_version_id FROM draws WHERE id = ?)
+                    """, rs -> {
+                UUID mid = rs.getObject("match_id", UUID.class);
+                schMap.put(mid, new DrawPdfGenerator.ScheduleInfo(rs.getString("court_name"), rs.getString("planned_txt")));
+            }, draw.id());
+
+            Integer totalReg = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM registrations WHERE category_id = ? AND status NOT IN ('REJECTED', 'WITHDRAWN')",
+                    Integer.class, cid);
+            Integer approvedReg = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM registrations WHERE category_id = ? AND status = 'APPROVED' AND partner_wanted = FALSE",
+                    Integer.class, cid);
+            int seedCount = (int) draw.matches().stream()
+                    .flatMap(m -> m.participants().stream())
+                    .filter(p -> p.seedNumber() != null && p.registrationId() != null)
+                    .map(ParticipantSlotDto::registrationId)
+                    .distinct()
+                    .count();
+            int byeCount = (int) draw.matches().stream()
+                    .filter(m -> m.roundNumber() == 1 && m.bye())
+                    .count();
+
+            sections.add(new DrawPdfGenerator.CategoryDrawPdfSection(
+                    String.valueOf(c.get("name")),
+                    String.valueOf(c.get("discipline")),
+                    String.valueOf(c.get("match_format")),
+                    totalReg != null ? totalReg : 0,
+                    approvedReg != null ? approvedReg : 0,
+                    seedCount,
+                    byeCount,
+                    draw,
+                    schMap
+            ));
+        }
+
+        String venue = tRow.get("venue_name") != null ? String.valueOf(tRow.get("venue_name")) : "";
+        String city = tRow.get("city") != null ? String.valueOf(tRow.get("city")) : "";
+        String venueFull = venue.isBlank() ? city : (city.isBlank() ? venue : venue + ", " + city);
+        Object sd = tRow.get("start_date");
+        Object ed = tRow.get("end_date");
+        String dates = sd != null ? (ed != null ? sd + " to " + ed : String.valueOf(sd)) : "Dates TBA";
+
+        return DrawPdfGenerator.generatePdf(new DrawPdfGenerator.TournamentDrawPdfSpec(
+                String.valueOf(tRow.get("org_name")),
+                String.valueOf(tRow.get("name")),
+                venueFull,
+                dates,
+                pageSize,
+                orgLogoBytes,
+                null,
+                sections
+        ));
+    }
+
+    private int nextPowerOfTwo(int n) {
+        int p = 1;
+        while (p < n) p <<= 1;
+        return p;
+    }
+
+    private boolean hasStartedOrCompletedMatches(DrawEntity draw) {
+        return matchRepo.findByDrawVersionIdOrderByRoundNumberAscMatchOrderAsc(draw.getCurrentVersionId()).stream()
+                .anyMatch(m -> !m.isBye() && Set.of("LIVE", "COMPLETED", "SUSPENDED").contains(m.getStatus()));
     }
 }

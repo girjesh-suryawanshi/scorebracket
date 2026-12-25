@@ -79,4 +79,16 @@ public final class AuthDtos {
             AuthMeResponse user
     ) {
     }
+
+    public record MobileRefreshRequest(String refreshToken) {
+    }
+
+    public record MobileAuthResponse(
+            String tokenType,
+            String accessToken,
+            String refreshToken,
+            long expiresInSeconds,
+            AuthMeResponse user
+    ) {
+    }
 }

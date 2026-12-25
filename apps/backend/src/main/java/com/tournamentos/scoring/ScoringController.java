@@ -3,8 +3,11 @@ package com.tournamentos.scoring;
 import com.tournamentos.shared.AuthenticatedPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -95,6 +98,23 @@ public class ScoringController {
     ) {
         requireScoringManage(principal, orgId);
         return scoringService.adjustShuttleCount(orgId, matchId, delta, principal.userId());
+    }
+
+    @GetMapping(value = "/api/v1/organizations/{orgId}/scoring/matches/{matchId}/scoresheet.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(summary = "Download official printable Badminton Score Sheet PDF (BLANK, COMPLETED, or AUTO)")
+    public ResponseEntity<byte[]> downloadScoreSheetPdf(
+            @PathVariable UUID orgId,
+            @PathVariable UUID matchId,
+            @RequestParam(name = "mode", defaultValue = "AUTO") String mode,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenant(principal, orgId);
+        byte[] pdf = scoringService.generateScoreSheetPdf(orgId, matchId, mode);
+        String suffix = "BLANK".equalsIgnoreCase(mode) ? "blank" : "scoresheet";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename("badminton_" + suffix + "_" + matchId.toString().substring(0, 8) + ".pdf").build());
+        return ResponseEntity.ok().headers(headers).body(pdf);
     }
 
     @GetMapping("/api/v1/organizations/{orgId}/scoring/courts/{courtId}/display")

@@ -25,16 +25,16 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent, MaPlayerAvatarGroupComponent],
   template: `
-    <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
+    <div class="min-h-dvh bg-[#F5F7FC] text-[#0F172A]">
       <!-- Top Bar -->
-      <header class="bg-white border-b border-[#E2E8F0]">
-        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <a routerLink="/"><app-tos-brand-logo theme="light" /></a>
-          <div class="flex items-center gap-3 text-xs font-semibold">
-            <a routerLink="/tournaments" class="text-[#475569] hover:text-[#0755FF]">Directory</a>
-            <a routerLink="/rankings" class="text-[#475569] hover:text-[#0755FF]">Rankings</a>
-            <a routerLink="/player/portal" class="text-[#0755FF] hover:underline">Player Self-Service</a>
-            <a routerLink="/auth/login" class="tos-btn-secondary px-3 py-1.5">Organizer Sign In</a>
+      <header class="bg-white border-b border-[#E2E8F0] pt-[env(safe-area-inset-top)]">
+        <div class="max-w-6xl mx-auto px-3 sm:px-4 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <a routerLink="/" class="shrink-0"><app-tos-brand-logo theme="light" /></a>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold">
+            <a routerLink="/tournaments" class="inline-flex items-center min-h-[36px] sm:min-h-0 text-[#475569] hover:text-[#0755FF]">Directory</a>
+            <a routerLink="/rankings" class="inline-flex items-center min-h-[36px] sm:min-h-0 text-[#475569] hover:text-[#0755FF]">Rankings</a>
+            <a routerLink="/player/portal" class="inline-flex items-center min-h-[36px] sm:min-h-0 text-[#0755FF] hover:underline">Player Self-Service</a>
+            <a routerLink="/auth/login" class="tos-btn-secondary !min-h-[36px] sm:!min-h-[34px] px-3 py-1.5 text-xs whitespace-nowrap">Organizer Sign In</a>
           </div>
         </div>
       </header>
@@ -134,15 +134,40 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   </div>
                 </div>
                 @if (selectedCatFormat() === 'DOUBLES') {
-                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 grid sm:grid-cols-2 gap-3">
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
+                    <p class="text-xs font-bold text-[#14243A]">
+                      {{ isMixedCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Pair & Team Details' }}
+                    </p>
                     <div>
-                      <label for="pub-reg-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name</label>
-                      <input id="pub-reg-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+                      <label for="pub-reg-teamname" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+                      <input id="pub-reg-teamname" type="text" formControlName="teamName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. City Smashers" />
                     </div>
-                    <div>
-                      <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email</label>
-                      <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+                    <div class="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label for="pub-reg-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
+                        <input id="pub-reg-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email *</label>
+                        <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#334155] mb-1">Partner Phone</label>
+                        <input id="pub-reg-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender *</label>
+                        <select id="pub-reg-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                          <option value="MALE">Male</option>
+                          <option value="FEMALE">Female</option>
+                        </select>
+                      </div>
                     </div>
+                    @if (mixedWarning(); as mw) {
+                      <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
+                        {{ mw }}
+                      </p>
+                    }
                   </div>
                 }
                 @if (visibleDynamicFields().length > 0) {
@@ -158,7 +183,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 @if (regError()) {
                   <p class="text-xs font-semibold text-red-600">{{ regError() }}</p>
                 }
-                <button type="submit" [disabled]="regForm.invalid || regBusy()" class="tos-btn-primary px-4 py-2 text-xs cursor-pointer">
+                <button type="submit" [disabled]="regForm.invalid || regBusy() || !!mixedWarning()" class="tos-btn-primary px-4 py-2 text-xs cursor-pointer">
                   {{ regBusy() ? 'Submitting...' : 'Submit Entry' }}
                 </button>
               </form>
@@ -313,13 +338,30 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     dateOfBirth: [''],
     gender: ['MALE', Validators.required],
     clubName: [''],
+    teamName: [''],
     partnerFullName: [''],
     partnerEmail: [''],
+    partnerPhone: [''],
+    partnerGender: ['FEMALE'],
   });
 
   protected selectedCatFormat(): string {
     const cid = this.regForm.controls.categoryId.value;
     return this.detail()?.categories.find((c) => c.id === cid)?.matchFormat ?? 'SINGLES';
+  }
+
+  protected isMixedCategory(): boolean {
+    const cid = this.regForm.controls.categoryId.value;
+    const cat = this.detail()?.categories.find((c) => c.id === cid);
+    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.name.toLowerCase().includes('mixed'));
+  }
+
+  protected mixedWarning(): string | null {
+    if (!this.isMixedCategory()) return null;
+    const g1 = this.regForm.controls.gender.value;
+    const g2 = this.regForm.controls.partnerGender.value;
+    if ((g1 === 'MALE' && g2 === 'FEMALE') || (g1 === 'FEMALE' && g2 === 'MALE')) return null;
+    return 'Mixed Doubles requires one Male player and one Female player.';
   }
 
   protected visibleDynamicFields(): DynamicFormFieldDto[] {
@@ -380,8 +422,11 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
       .registerPlayer(t.slug, {
         ...raw,
         dateOfBirth: raw.dateOfBirth || null,
+        teamName: raw.teamName || undefined,
         partnerFullName: raw.partnerFullName || undefined,
         partnerEmail: raw.partnerEmail || undefined,
+        partnerPhone: raw.partnerPhone || undefined,
+        partnerGender: raw.partnerGender || undefined,
         customValues: Object.values(this.customValues),
       })
       .subscribe({

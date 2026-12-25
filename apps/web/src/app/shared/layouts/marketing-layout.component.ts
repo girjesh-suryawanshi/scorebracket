@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, effect, inject, OnDestroy, PLATFORM_ID, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
 
@@ -7,9 +8,9 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
   standalone: true,
   imports: [RouterLink, RouterLinkActive, TosBrandLogoComponent],
   template: `
-    <div class="min-h-screen flex flex-col bg-[#F5F7FA] text-[#172033]">
+    <div class="min-h-dvh flex flex-col bg-[#F5F7FA] text-[#172033]">
       <!-- Top Stadium Header matching MatchArena Reference -->
-      <header class="sticky top-0 z-40 border-b border-white/10 bg-[#071529]/95 backdrop-blur-md">
+      <header class="sticky top-0 z-40 pt-[env(safe-area-inset-top)] border-b border-white/10 bg-[#071529]/95 backdrop-blur-md">
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <a routerLink="/" class="shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6] rounded-lg">
             <app-tos-brand-logo theme="dark" />
@@ -77,7 +78,7 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
           <!-- Mobile & Tablet Toggle -->
           <button
             type="button"
-            class="lg:hidden inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-2 text-slate-200 hover:bg-white/10"
+            class="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 cursor-pointer"
             (click)="mobileOpen.set(!mobileOpen())"
             [attr.aria-expanded]="mobileOpen()"
             aria-label="Toggle navigation menu"
@@ -93,17 +94,17 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
         </div>
 
         @if (mobileOpen()) {
-          <div class="lg:hidden border-t border-white/10 bg-[#0A1931] px-4 py-4 space-y-2 text-sm font-medium text-slate-200">
-            <a routerLink="/" (click)="mobileOpen.set(false)" class="block rounded-lg px-3 py-2 hover:bg-white/10">Home</a>
-            <a routerLink="/tournaments" (click)="mobileOpen.set(false)" class="block rounded-lg px-3 py-2 hover:bg-white/10">Tournaments</a>
-            <a routerLink="/features" (click)="mobileOpen.set(false)" class="block rounded-lg px-3 py-2 hover:bg-white/10">Features</a>
-            <a routerLink="/pricing" (click)="mobileOpen.set(false)" class="block rounded-lg px-3 py-2 hover:bg-white/10">Pricing</a>
-            <a routerLink="/faq" (click)="mobileOpen.set(false)" class="block rounded-lg px-3 py-2 hover:bg-white/10">Resources &amp; FAQ</a>
+          <div class="lg:hidden border-t border-white/10 bg-[#0A1931] px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-1.5 text-sm font-medium text-slate-200 max-h-[82dvh] overflow-y-auto">
+            <a routerLink="/" (click)="mobileOpen.set(false)" class="flex items-center min-h-[44px] rounded-lg px-3 hover:bg-white/10">Home</a>
+            <a routerLink="/tournaments" (click)="mobileOpen.set(false)" class="flex items-center min-h-[44px] rounded-lg px-3 hover:bg-white/10">Tournaments</a>
+            <a routerLink="/features" (click)="mobileOpen.set(false)" class="flex items-center min-h-[44px] rounded-lg px-3 hover:bg-white/10">Features</a>
+            <a routerLink="/pricing" (click)="mobileOpen.set(false)" class="flex items-center min-h-[44px] rounded-lg px-3 hover:bg-white/10">Pricing</a>
+            <a routerLink="/faq" (click)="mobileOpen.set(false)" class="flex items-center min-h-[44px] rounded-lg px-3 hover:bg-white/10">Resources &amp; FAQ</a>
             <div class="pt-3 mt-2 border-t border-white/10 grid grid-cols-2 gap-2.5">
-              <a routerLink="/auth/login" (click)="mobileOpen.set(false)" class="rounded-full border border-white/25 py-2.5 text-center font-semibold text-white">
+              <a routerLink="/auth/login" (click)="mobileOpen.set(false)" class="flex items-center justify-center min-h-[44px] rounded-full border border-white/25 font-semibold text-white">
                 Login
               </a>
-              <a routerLink="/auth/register" (click)="mobileOpen.set(false)" class="rounded-full bg-[#14B8A6] py-2.5 text-center font-bold text-[#051B24]">
+              <a routerLink="/auth/register" (click)="mobileOpen.set(false)" class="flex items-center justify-center min-h-[44px] rounded-full bg-[#14B8A6] font-bold text-[#051B24]">
                 Get Started Free
               </a>
             </div>
@@ -189,6 +190,22 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
     </div>
   `,
 })
-export class MarketingLayoutComponent {
+export class MarketingLayoutComponent implements OnDestroy {
+  private readonly platformId = inject(PLATFORM_ID);
   protected readonly mobileOpen = signal(false);
+
+  constructor() {
+    effect(() => {
+      const open = this.mobileOpen();
+      if (isPlatformBrowser(this.platformId)) {
+        document.body.style.overflow = open ? 'hidden' : '';
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      document.body.style.overflow = '';
+    }
+  }
 }

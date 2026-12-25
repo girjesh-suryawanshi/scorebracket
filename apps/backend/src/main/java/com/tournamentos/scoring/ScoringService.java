@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.courts.CourtService;
 import com.tournamentos.draws.DrawService;
+import com.tournamentos.shared.PublicFileAssetHelper;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -33,6 +34,7 @@ public class ScoringService {
     private final JdbcTemplate jdbcTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final ScoringStreamService streamService;
+    private final PublicFileAssetHelper fileAssetHelper;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate txTemplate;
 
@@ -47,6 +49,7 @@ public class ScoringService {
             JdbcTemplate jdbcTemplate,
             SimpMessagingTemplate messagingTemplate,
             ScoringStreamService streamService,
+            PublicFileAssetHelper fileAssetHelper,
             ObjectMapper objectMapper,
             PlatformTransactionManager txManager
     ) {
@@ -60,6 +63,7 @@ public class ScoringService {
         this.jdbcTemplate = jdbcTemplate;
         this.messagingTemplate = messagingTemplate;
         this.streamService = streamService;
+        this.fileAssetHelper = fileAssetHelper;
         this.objectMapper = objectMapper;
         this.txTemplate = new TransactionTemplate(txManager);
     }
@@ -677,5 +681,163 @@ public class ScoringService {
             parts.add(g.getSide1Points() + "-" + g.getSide2Points());
         }
         return String.join(", ", parts);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] generateScoreSheetPdf(UUID orgId, UUID matchId, String requestedMode) {
+        Map<String, Object> row;
+        try {
+            row = jdbcTemplate.queryForMap("""
+                    SELECT m.id, m.match_code, m.round_name, m.status AS match_status, m.score_summary, m.winner_registration_id,
+                           mo.live_started_at AS started_at, m.completed_at,
+                           t.name AS tournament_name, t.venue_name, t.city, t.start_date, t.end_date,
+                           o.name AS org_name, o.logo_asset_id AS org_logo_asset_id,
+                           c.name AS category_name, c.discipline, c.match_format,
+                           ct.name AS court_name,
+                           TO_CHAR(ms.scheduled_start AT TIME ZONE 'UTC', 'DD Mon HH24:MI') AS scheduled_time,
+                           COALESCE(ss.best_of_games, crs.best_of_games, 3) AS best_of_games,
+                           COALESCE(ss.points_to_win, crs.points_to_win, 21) AS points_to_win,
+                           COALESCE(ss.interval_at_points, CASE WHEN COALESCE(crs.points_to_win, 21) = 15 THEN 8 ELSE 11 END) AS interval_points,
+                           ss.shuttles_used, ss.status AS session_status,
+                           COALESCE(ua.umpire_name, u.full_name) AS umpire_name
+                    FROM matches m
+                    JOIN tournaments t ON t.id = m.tournament_id
+                    JOIN organizations o ON o.id = t.organization_id
+                    JOIN tournament_categories c ON c.id = m.category_id
+                    LEFT JOIN category_rule_sets crs ON crs.category_id = c.id
+                    LEFT JOIN match_operations mo ON mo.match_id = m.id
+                    LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
+                    LEFT JOIN courts ct ON ct.id = COALESCE(mo.court_id, ms.court_id)
+                    LEFT JOIN umpire_assignments ua ON ua.match_id = m.id
+                    LEFT JOIN scoring_sessions ss ON ss.match_id = m.id
+                    LEFT JOIN users u ON u.id = ss.scorer_user_id
+                    WHERE m.id = ? AND m.organization_id = ?
+                    """, matchId, orgId);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found.");
+        }
+
+        List<Map<String, Object>> sideRows = jdbcTemplate.queryForList("""
+                SELECT mp.slot_number, mp.registration_id, mp.display_name, mp.seed_number
+                FROM match_participants mp
+                WHERE mp.match_id = ?
+                ORDER BY mp.slot_number ASC
+                """, matchId);
+
+        String side1Name = sideRows.size() >= 1 ? String.valueOf(sideRows.get(0).get("display_name")) : "Side A";
+        Integer side1Seed = sideRows.size() >= 1 && sideRows.get(0).get("seed_number") != null
+                ? ((Number) sideRows.get(0).get("seed_number")).intValue() : null;
+        UUID reg1Id = sideRows.size() >= 1 ? (UUID) sideRows.get(0).get("registration_id") : null;
+
+        String side2Name = sideRows.size() >= 2 ? String.valueOf(sideRows.get(1).get("display_name")) : "Side B";
+        Integer side2Seed = sideRows.size() >= 2 && sideRows.get(1).get("seed_number") != null
+                ? ((Number) sideRows.get(1).get("seed_number")).intValue() : null;
+        UUID reg2Id = sideRows.size() >= 2 ? (UUID) sideRows.get(1).get("registration_id") : null;
+
+        UUID winnerRegId = (UUID) row.get("winner_registration_id");
+        Integer winnerSlot = winnerRegId == null ? null
+                : (winnerRegId.equals(reg1Id) ? 1 : (winnerRegId.equals(reg2Id) ? 2 : null));
+        String winnerName = Integer.valueOf(1).equals(winnerSlot) ? side1Name
+                : (Integer.valueOf(2).equals(winnerSlot) ? side2Name : null);
+
+        List<ScoreSheetPdfGenerator.GameLineSpec> games = gameRepo.findByMatchIdOrderByGameNumberAsc(matchId).stream()
+                .map(g -> new ScoreSheetPdfGenerator.GameLineSpec(g.getGameNumber(), g.getSide1Points(), g.getSide2Points(), g.getWinnerSlot()))
+                .toList();
+
+        boolean hasRecordedPoints = games.stream().anyMatch(g -> g.side1Points() > 0 || g.side2Points() > 0);
+        String mode = requestedMode == null ? "AUTO" : requestedMode.trim().toUpperCase(java.util.Locale.ROOT);
+        boolean blankMode = "BLANK".equals(mode) || ("AUTO".equals(mode) && !hasRecordedPoints && !"COMPLETED".equals(String.valueOf(row.get("match_status"))));
+
+        byte[] orgLogoBytes = loadAssetSafe(orgId, (UUID) row.get("org_logo_asset_id"));
+        byte[] side1Photo = loadPrimaryNonMinorPhoto(orgId, matchId, 1);
+        byte[] side2Photo = loadPrimaryNonMinorPhoto(orgId, matchId, 2);
+
+        String durationText = null;
+        if (row.get("started_at") instanceof java.sql.Timestamp tsStart && row.get("completed_at") instanceof java.sql.Timestamp tsEnd) {
+            long mins = Math.max(1, java.time.Duration.between(tsStart.toInstant(), tsEnd.toInstant()).toMinutes());
+            durationText = mins + " min";
+        }
+
+        String venue = row.get("venue_name") != null ? String.valueOf(row.get("venue_name")) : "";
+        String city = row.get("city") != null ? String.valueOf(row.get("city")) : "";
+        String venueFull = venue.isBlank() ? city : (city.isBlank() ? venue : venue + ", " + city);
+        Object sd = row.get("start_date");
+        Object ed = row.get("end_date");
+        String dates = sd != null ? (ed != null ? sd + " - " + ed : String.valueOf(sd)) : "Match Day";
+
+        String discipline = String.valueOf(row.get("discipline"));
+        String matchFormat = String.valueOf(row.get("match_format"));
+        String fmtLabel = "XD".equalsIgnoreCase(discipline) ? "MIXED_DOUBLES" : matchFormat;
+
+        return ScoreSheetPdfGenerator.generatePdf(new ScoreSheetPdfGenerator.ScoreSheetSpec(
+                blankMode,
+                String.valueOf(row.get("org_name")),
+                orgLogoBytes,
+                String.valueOf(row.get("tournament_name")),
+                venueFull,
+                dates,
+                String.valueOf(row.get("category_name")),
+                fmtLabel,
+                String.valueOf(row.get("match_code")),
+                String.valueOf(row.get("round_name")),
+                row.get("court_name") != null ? String.valueOf(row.get("court_name")) : null,
+                row.get("scheduled_time") != null ? String.valueOf(row.get("scheduled_time")) : null,
+                row.get("session_status") != null ? String.valueOf(row.get("session_status")) : String.valueOf(row.get("match_status")),
+                row.get("umpire_name") != null ? String.valueOf(row.get("umpire_name")) : null,
+                side1Name, side1Seed, side1Photo,
+                side2Name, side2Seed, side2Photo,
+                ((Number) row.get("best_of_games")).intValue(),
+                ((Number) row.get("points_to_win")).intValue(),
+                ((Number) row.get("interval_points")).intValue(),
+                row.get("shuttles_used") != null ? ((Number) row.get("shuttles_used")).intValue() : 0,
+                durationText,
+                winnerSlot,
+                winnerName,
+                row.get("score_summary") != null ? String.valueOf(row.get("score_summary")) : formatSummaryFromSpecs(games),
+                games
+        ));
+    }
+
+    private String formatSummaryFromSpecs(List<ScoreSheetPdfGenerator.GameLineSpec> games) {
+        List<String> parts = new ArrayList<>();
+        for (var g : games) {
+            parts.add(g.side1Points() + "-" + g.side2Points());
+        }
+        return String.join(", ", parts);
+    }
+
+    private byte[] loadPrimaryNonMinorPhoto(UUID orgId, UUID matchId, int slotNumber) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT p.is_minor,
+                       COALESCE(
+                           p.photo_asset_id,
+                           (SELECT v.file_asset_id
+                            FROM registration_custom_values v
+                            WHERE v.registration_id = mp.registration_id
+                              AND (v.player_id IS NULL OR v.player_id = p.id)
+                              AND v.file_asset_id IS NOT NULL
+                              AND (LOWER(v.field_key) LIKE '%photo%' OR LOWER(v.field_label) LIKE '%photo%')
+                            ORDER BY v.created_at DESC
+                            LIMIT 1)
+                       ) AS asset_id
+                FROM match_participants mp
+                JOIN registration_participants rp ON rp.registration_id = mp.registration_id AND rp.active_flag = TRUE
+                JOIN players p ON p.id = rp.player_id
+                WHERE mp.match_id = ? AND mp.slot_number = ?
+                ORDER BY rp.created_at ASC
+                LIMIT 1
+                """, matchId, slotNumber);
+        if (rows.isEmpty()) return null;
+        if (Boolean.TRUE.equals(rows.get(0).get("is_minor"))) return null;
+        return loadAssetSafe(orgId, (UUID) rows.get(0).get("asset_id"));
+    }
+
+    private byte[] loadAssetSafe(UUID orgId, UUID assetId) {
+        if (assetId == null) return null;
+        try {
+            return fileAssetHelper.loadOwnedAsset(orgId, assetId).bytes();
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 }

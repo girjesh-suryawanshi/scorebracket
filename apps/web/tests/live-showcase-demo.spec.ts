@@ -30,7 +30,7 @@ test.describe('TournamentOS Full Live Showcase Walkthrough (Headed Chrome)', () 
     await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15000 });
 
     // 2. Create Venue ("Main Badminton Arena") & 2 Courts ("Court 1", "Court 2")
-    await page.getByRole('link', { name: /Venues & Courts/i }).click();
+    await page.getByRole('complementary', { name: 'Workspace sidebar' }).getByRole('link', { name: /Venues & Courts/i }).click();
     await expect(page).toHaveURL(/\/app\/venues/);
 
     await page.getByRole('button', { name: /Add Primary Venue|\+ Add Venue/i }).first().click();
@@ -193,11 +193,23 @@ test.describe('TournamentOS Full Live Showcase Walkthrough (Headed Chrome)', () 
       const plusShuttle = page.locator('button', { hasText: /^\+$/ }).first();
       await plusShuttle.click();
       const targetBtn = page.locator('button:has-text("+1 Point")').nth(preferSide - 1);
+      const completedBadge = page.getByText('COMPLETED', { exact: true }).first();
       for (let step = 0; step < 50; step++) {
-        if (await page.getByText('COMPLETED', { exact: true }).first().isVisible().catch(() => false)) {
+        if (await completedBadge.isVisible().catch(() => false)) {
           break;
         }
-        await expect(targetBtn).toBeEnabled({ timeout: 5000 });
+        await expect(targetBtn.or(completedBadge)).toBeVisible({ timeout: 5000 });
+        if (await completedBadge.isVisible().catch(() => false)) {
+          break;
+        }
+        // Wait for either button enabled OR match completed (avoids click -> busy -> COMPLETED race)
+        await expect.poll(async () => {
+          if (await completedBadge.isVisible().catch(() => false)) return 'COMPLETED';
+          return (await targetBtn.isEnabled().catch(() => false)) ? 'ENABLED' : 'WAIT';
+        }, { timeout: 10000 }).not.toBe('WAIT');
+        if (await completedBadge.isVisible().catch(() => false)) {
+          break;
+        }
         await targetBtn.click();
       }
       await expect(page.getByText('COMPLETED', { exact: true }).first()).toBeVisible({ timeout: 15000 });

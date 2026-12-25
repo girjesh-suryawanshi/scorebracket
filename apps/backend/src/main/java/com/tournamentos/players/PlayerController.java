@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -139,6 +140,23 @@ public class PlayerController {
     ) {
         requirePermission(principal, orgId, "registration.manage");
         return playerService.recordConsent(orgId, playerId, principal.userId(), request, httpRequest.getRemoteAddr());
+    }
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Download sample player directory CSV template")
+    public ResponseEntity<byte[]> downloadDirectoryTemplate(
+            @PathVariable UUID orgId,
+            @RequestParam(name = "format", defaultValue = "DIRECTORY") String format,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        String csv = "full_name,email,phone,gender,club_name\n"
+                + "Aarav Sharma,aarav.sample@club.test,+919826000001,MALE,City Sports Club\n"
+                + "Ananya Joshi,ananya.sample@club.test,+919826000002,FEMALE,Metro Badminton Academy\n";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+        headers.setContentDisposition(ContentDisposition.attachment().filename("sample_players_directory.csv").build());
+        return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

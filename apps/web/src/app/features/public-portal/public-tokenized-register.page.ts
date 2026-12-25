@@ -38,7 +38,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
         </div>
       </header>
 
-      <main class="max-w-4xl mx-auto px-4 py-6 space-y-5">
+      <main class="max-w-4xl mx-auto px-3 sm:px-4 py-5 sm:py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-5">
         @if (loading()) {
           <section class="tos-card p-8 text-center text-sm text-[#64748B]">Loading registration form…</section>
         } @else if (portal(); as p) {
@@ -121,10 +121,28 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 </div>
 
                 <form [formGroup]="regForm" (ngSubmit)="submit()" class="space-y-4 text-sm">
+                  @if (availableFormatFilters().length > 1) {
+                    <div class="space-y-1.5">
+                      <span class="block text-xs font-semibold text-[#334155]">Filter by Badminton Game Format</span>
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (ff of availableFormatFilters(); track ff.key) {
+                          <button
+                            type="button"
+                            class="rounded-full px-3.5 py-2 min-h-[44px] sm:min-h-0 sm:py-1 text-xs font-bold border transition-colors cursor-pointer"
+                            [class]="selectedFormatFilter() === ff.key ? 'bg-[#14243A] text-white border-[#14243A]' : 'bg-white text-[#475569] border-slate-300 hover:border-[#2563EB]'"
+                            (click)="selectFormatFilter(ff.key)"
+                          >
+                            {{ ff.label }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+
                   <div>
                     <label for="tok-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category *</label>
-                    <select id="tok-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 text-sm">
-                      @for (c of p.tournament.categories; track c.id) {
+                    <select id="tok-cat" formControlName="categoryId" (change)="onCategoryChanged()" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 text-sm">
+                      @for (c of filteredCategories(); track c.id) {
                         <option [value]="c.id">
                           {{ c.name }}{{ c.subcategory ? ' — ' + c.subcategory : '' }}
                           ({{ c.entryFeeMinor === 0 ? 'FREE' : (c.entryFeeMinor / 100).toFixed(0) + ' ' + c.currency }} · {{ c.registeredCount }}/{{ c.maxEntries }})
@@ -132,10 +150,13 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                       }
                     </select>
                     @if (selectedCategory(); as cat) {
-                      <p class="text-[11px] text-[#475569] mt-1">
-                        Format: {{ cat.matchFormat }} · Cohort: {{ cat.ageGroup }}
-                        @if (eligibilityNote(cat); as note) { · {{ note }} }
-                      </p>
+                      <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#475569]">
+                        <span class="rounded bg-blue-50 px-2 py-0.5 font-bold text-[#2563EB]">
+                          {{ gameFormatBadge(cat) }}
+                        </span>
+                        <span>Cohort: {{ cat.ageGroup }}</span>
+                        @if (eligibilityNote(cat); as note) { <span>· {{ note }}</span> }
+                      </div>
                     }
                   </div>
 
@@ -186,7 +207,12 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   @if (selectedCategory()?.matchFormat === 'DOUBLES') {
                     <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
                       <div class="flex flex-wrap items-center justify-between gap-2">
-                        <p class="text-xs font-bold text-[#0F172A]">Doubles Partner Details</p>
+                        <div>
+                          <p class="text-xs font-bold text-[#0F172A]">
+                            {{ isMixedDoublesCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Partner & Team Details' }}
+                          </p>
+                          <p class="text-[11px] text-[#64748B]">Both players are linked as one team entry with individual athlete records.</p>
+                        </div>
                         <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
                           <input type="checkbox" formControlName="partnerWanted" />
                           <span>Need a partner (Join Open Partner Pool)</span>
@@ -198,6 +224,10 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                           <input id="tok-pnotes" type="text" formControlName="partnerNotes" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Looking for intermediate back-court partner" />
                         </div>
                       } @else {
+                        <div>
+                          <label for="tok-teamname" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+                          <input id="tok-teamname" type="text" formControlName="teamName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Indore Strikers" />
+                        </div>
                         <div class="grid gap-3 sm:grid-cols-2">
                           <div>
                             <label for="tok-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
@@ -212,13 +242,18 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                             <input id="tok-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                           </div>
                           <div>
-                            <label for="tok-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender</label>
+                            <label for="tok-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender *</label>
                             <select id="tok-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
                               <option value="MALE">Male</option>
                               <option value="FEMALE">Female</option>
                             </select>
                           </div>
                         </div>
+                        @if (mixedGenderWarning(); as mgw) {
+                          <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#DC2626]">
+                            {{ mgw }}
+                          </div>
+                        }
                       }
                     </div>
                   }
@@ -250,7 +285,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                     </div>
                   }
 
-                  <button type="submit" [disabled]="regForm.invalid || busy() || !!uploadingFieldKey()" class="tos-btn-primary w-full sm:w-auto px-6 py-3 text-sm justify-center cursor-pointer">
+                  <button type="submit" [disabled]="regForm.invalid || busy() || !!uploadingFieldKey() || !!mixedGenderWarning()" class="tos-btn-primary w-full sm:w-auto px-6 py-3 text-sm justify-center cursor-pointer">
                     {{ busy() ? 'Submitting Registration…' : 'Complete Registration' }}
                   </button>
                 </form>
@@ -291,16 +326,93 @@ export class PublicTokenizedRegisterPage implements OnInit {
     partnerFullName: [''],
     partnerEmail: [''],
     partnerPhone: [''],
-    partnerGender: ['MALE'],
+    partnerGender: ['FEMALE'],
     partnerWanted: [false],
     partnerNotes: [''],
+    teamName: [''],
     couponCode: [''],
   });
+
+  protected readonly selectedFormatFilter = signal<string>('ALL');
 
   protected readonly selectedCategory = computed<PublicCategoryDto | undefined>(() => {
     const cid = this.regForm.controls.categoryId.value;
     return this.portal()?.tournament?.categories.find((c) => c.id === cid);
   });
+
+  protected readonly availableFormatFilters = computed(() => {
+    const cats = this.portal()?.tournament?.categories ?? [];
+    const options: { key: string; label: string }[] = [{ key: 'ALL', label: 'All Formats' }];
+    const has = (fn: (c: PublicCategoryDto) => boolean) => cats.some(fn);
+    if (has((c) => c.matchFormat === 'SINGLES' && c.discipline === 'MS')) options.push({ key: 'MS', label: "Men's Singles" });
+    if (has((c) => c.matchFormat === 'SINGLES' && c.discipline === 'WS')) options.push({ key: 'WS', label: "Women's Singles" });
+    if (has((c) => c.matchFormat === 'DOUBLES' && c.discipline === 'MD')) options.push({ key: 'MD', label: "Men's Doubles" });
+    if (has((c) => c.matchFormat === 'DOUBLES' && c.discipline === 'WD')) options.push({ key: 'WD', label: "Women's Doubles" });
+    if (has((c) => c.matchFormat === 'DOUBLES' && (c.discipline === 'XD' || c.name.toLowerCase().includes('mixed')))) {
+      options.push({ key: 'XD', label: 'Mixed Doubles' });
+    }
+    return options;
+  });
+
+  protected readonly filteredCategories = computed(() => {
+    const cats = this.portal()?.tournament?.categories ?? [];
+    const ff = this.selectedFormatFilter();
+    if (ff === 'ALL') return cats;
+    return cats.filter((c) => {
+      if (ff === 'XD') return c.discipline === 'XD' || c.name.toLowerCase().includes('mixed');
+      return c.discipline === ff;
+    });
+  });
+
+  protected selectFormatFilter(key: string): void {
+    this.selectedFormatFilter.set(key);
+    const list = this.filteredCategories();
+    if (list.length > 0 && !list.some((c) => c.id === this.regForm.controls.categoryId.value)) {
+      this.regForm.patchValue({ categoryId: list[0].id });
+      this.onCategoryChanged();
+    }
+  }
+
+  protected onCategoryChanged(): void {
+    const cat = this.selectedCategory();
+    if (!cat) return;
+    if (this.isMixedDoublesCategory()) {
+      const g1 = this.regForm.controls.gender.value;
+      this.regForm.patchValue({ partnerGender: g1 === 'MALE' ? 'FEMALE' : 'MALE' });
+    } else if (cat.discipline === 'WD') {
+      this.regForm.patchValue({ gender: 'FEMALE', partnerGender: 'FEMALE' });
+    } else if (cat.discipline === 'WS') {
+      this.regForm.patchValue({ gender: 'FEMALE' });
+    } else if (cat.discipline === 'MD') {
+      this.regForm.patchValue({ gender: 'MALE', partnerGender: 'MALE' });
+    }
+  }
+
+  protected gameFormatBadge(cat: PublicCategoryDto): string {
+    if (cat.discipline === 'XD' || (cat.matchFormat === 'DOUBLES' && cat.name.toLowerCase().includes('mixed'))) {
+      return 'Mixed Doubles (Pair)';
+    }
+    if (cat.matchFormat === 'DOUBLES') {
+      return cat.discipline === 'WD' ? "Women's Doubles (Pair)" : "Men's / Open Doubles (Pair)";
+    }
+    return cat.discipline === 'WS' ? "Women's Singles" : "Men's / Open Singles";
+  }
+
+  protected isMixedDoublesCategory(): boolean {
+    const cat = this.selectedCategory();
+    if (!cat || cat.matchFormat !== 'DOUBLES') return false;
+    return cat.discipline === 'XD' || cat.name.toLowerCase().includes('mixed');
+  }
+
+  protected mixedGenderWarning(): string | null {
+    if (!this.isMixedDoublesCategory() || this.regForm.controls.partnerWanted.value) return null;
+    const g1 = this.regForm.controls.gender.value;
+    const g2 = this.regForm.controls.partnerGender.value;
+    if ((g1 === 'MALE' && g2 === 'FEMALE') || (g1 === 'FEMALE' && g2 === 'MALE')) {
+      return null;
+    }
+    return 'Mixed Doubles requires 1 Male and 1 Female player. Update Player 1 or Partner gender to proceed.';
+  }
 
   protected readonly activeDynamicFields = computed<DynamicFormFieldDto[]>(() => {
     const fields = this.portal()?.tournament?.formFields ?? [];
@@ -325,6 +437,7 @@ export class PublicTokenizedRegisterPage implements OnInit {
           this.title.setTitle(`${data.tournament.name} — Register`);
           if (data.tournament.categories.length > 0) {
             this.regForm.patchValue({ categoryId: data.tournament.categories[0].id });
+            this.onCategoryChanged();
           }
         }
       },
@@ -414,6 +527,7 @@ export class PublicTokenizedRegisterPage implements OnInit {
         partnerGender: v.partnerGender,
         partnerWanted: v.partnerWanted,
         partnerNotes: v.partnerNotes.trim() || undefined,
+        teamName: v.teamName.trim() || undefined,
         couponCode: v.couponCode.trim() || undefined,
         customValues: Object.values(this.customValues),
       })

@@ -80,6 +80,52 @@ public class AuthController {
         clearSessionCookie(httpResponse);
     }
 
+    @PostMapping("/mobile/login")
+    @Operation(summary = "Authenticate native mobile client and issue Bearer session token")
+    public AuthDtos.MobileAuthResponse mobileLogin(
+            @Valid @RequestBody AuthDtos.LoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        var issued = authService.loginMobile(request, extractClientIp(httpRequest), httpRequest.getHeader("User-Agent"));
+        return new AuthDtos.MobileAuthResponse(
+                "Bearer",
+                issued.rawSessionToken(),
+                issued.rawSessionToken(),
+                issued.maxAge().toSeconds(),
+                issued.user()
+        );
+    }
+
+    @PostMapping("/mobile/refresh")
+    @Operation(summary = "Rotate an active mobile Bearer session token")
+    public AuthDtos.MobileAuthResponse mobileRefresh(
+            @RequestBody(required = false) AuthDtos.MobileRefreshRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String token = SessionCookieAuthenticationFilter.extractBearerToken(httpRequest)
+                .orElse(request != null ? request.refreshToken() : null);
+        var issued = authService.refreshMobileSession(token, extractClientIp(httpRequest), httpRequest.getHeader("User-Agent"));
+        return new AuthDtos.MobileAuthResponse(
+                "Bearer",
+                issued.rawSessionToken(),
+                issued.rawSessionToken(),
+                issued.maxAge().toSeconds(),
+                issued.user()
+        );
+    }
+
+    @PostMapping("/mobile/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Revoke current mobile Bearer session token")
+    public void mobileLogout(
+            @RequestBody(required = false) AuthDtos.MobileRefreshRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String token = SessionCookieAuthenticationFilter.extractSessionToken(httpRequest)
+                .orElse(request != null ? request.refreshToken() : null);
+        authService.logout(token);
+    }
+
     @GetMapping("/session")
     @Operation(summary = "Check current browser session state without triggering 401")
     public AuthDtos.SessionCheckResponse session(@AuthenticationPrincipal AuthenticatedPrincipal principal) {

@@ -10,26 +10,26 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
   template: `
     <div class="min-h-screen flex flex-col lg:flex-row bg-[#EEF3FB] text-[#172033]">
       <!-- Left Midnight-Navy Brand & Sports Panel -->
-      <aside class="relative lg:w-[325px] xl:w-[365px] shrink-0 bg-[#061A40] text-white overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-9">
+      <aside class="relative lg:w-[300px] xl:w-[330px] lg:min-h-screen lg:sticky lg:top-0 lg:self-start shrink-0 bg-[#061A40] text-white overflow-hidden flex flex-col justify-start p-5 sm:p-6 lg:px-7 lg:pt-6">
         <img
           [src]="panelImage()"
           width="900"
           height="1200"
           alt=""
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom opacity-95"
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-[54%] w-full object-cover object-bottom opacity-95"
         />
         <div
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#04173B]/95 via-[#07204D]/82 to-transparent"
+          class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#04173B] via-[#061E4A]/95 via-50% to-transparent"
         ></div>
-        <app-ma-ambient-canvas [opacity]="0.12" />
+        <app-ma-ambient-canvas [opacity]="0.12" class="pointer-events-none absolute inset-0 block" />
 
         <!-- Top Branding + Editorial Copy -->
-        <div class="relative z-10 space-y-5 pb-48 sm:pb-56 lg:pb-64">
+        <div class="relative z-10 space-y-3.5 pb-20 sm:pb-28 lg:pb-0">
           <div class="flex items-center justify-between gap-3">
             <a routerLink="/" class="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22E3D1] rounded-lg">
-              <app-tos-brand-logo theme="dark" [size]="38" subtitle="" />
+              <app-tos-brand-logo theme="dark" [size]="34" subtitle="" />
             </a>
             <a
               routerLink="/"
@@ -39,25 +39,25 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
             </a>
           </div>
 
-          <div class="inline-flex items-center rounded-full border border-white/30 bg-white/8 px-3.5 py-1 text-[11px] font-medium text-slate-100">
+          <div class="inline-flex items-center rounded-full border border-white/30 bg-white/8 px-3 py-0.5 text-[11px] font-medium text-slate-100">
             {{ badgeText() }}
           </div>
 
-          <div class="space-y-3">
-            <h1 class="text-[28px] xl:text-[32px] font-extrabold tracking-tight leading-[1.12]">
+          <div class="space-y-2">
+            <h1 class="text-[24px] xl:text-[27px] font-extrabold tracking-tight leading-[1.12]">
               {{ headline() }}<br />
               @if (accentHeadline()) {
                 <span class="text-[#22E3D1]">{{ accentHeadline() }}</span>
               }
             </h1>
             @if (description()) {
-              <p class="text-[13px] leading-relaxed text-slate-200/90 max-w-xs">
+              <p class="text-[12px] leading-relaxed text-slate-200/90 max-w-xs">
                 {{ description() }}
               </p>
             }
           </div>
 
-          <ul class="space-y-3 text-[13px] font-semibold text-white/95 pt-1">
+          <ul class="space-y-2 text-[12px] font-semibold text-white/95 pt-0.5">
             <li class="flex items-center gap-3">
               <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-[#22E3D1]">
                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -96,7 +96,7 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
       </aside>
 
       <!-- Right Form Surface -->
-      <main class="relative flex-1 flex flex-col justify-center px-4 py-5 sm:px-7 lg:px-9">
+      <main class="relative flex-1 flex flex-col justify-center px-4 py-3 sm:px-6 lg:px-7 lg:py-3.5">
         <ng-content />
       </main>
     </div>

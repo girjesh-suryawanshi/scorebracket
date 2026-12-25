@@ -104,6 +104,15 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <a [routerLink]="['/app/scoring', s.matchId]" class="tos-btn-primary text-xs px-3 py-1.5">
                           Open Scorer
                         </a>
+                        @if (auth.activeOrganization()?.id; as oid) {
+                          <a
+                            [href]="scoringApi.getScoreSheetPdfUrl(oid, s.matchId, 'COMPLETED')"
+                            download
+                            class="tos-btn-secondary text-xs px-3 py-1.5"
+                          >
+                            ⬇ Score Sheet PDF
+                          </a>
+                        }
                         <a [routerLink]="['/umpire/matches', s.matchId]" class="tos-btn-secondary text-xs px-3 py-1.5">
                           Touch Umpire
                         </a>
@@ -135,9 +144,20 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <app-ma-player-avatar-group [players]="m.side2Players ?? []" [fallbackName]="m.player2Name" size="sm" theme="light" />
                         </div>
                       </div>
-                      <button type="button" class="tos-btn-primary text-xs px-3.5 py-2 cursor-pointer" (click)="startMatch(m.match_id)">
-                        Start Scoring →
-                      </button>
+                      <div class="flex flex-wrap items-center gap-2">
+                        @if (auth.activeOrganization()?.id; as oid) {
+                          <a
+                            [href]="scoringApi.getScoreSheetPdfUrl(oid, m.match_id, 'BLANK')"
+                            download
+                            class="tos-btn-secondary text-xs px-3 py-2"
+                          >
+                            Blank Sheet PDF
+                          </a>
+                        }
+                        <button type="button" class="tos-btn-primary text-xs px-3.5 py-2 cursor-pointer" (click)="startMatch(m.match_id)">
+                          Start Scoring →
+                        </button>
+                      </div>
                     </div>
                   }
                 </div>
@@ -157,7 +177,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 export class LiveScoringDashboardPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly tourneyApi = inject(TournamentApiService);
-  private readonly scoringApi = inject(ScoringApiService);
+  protected readonly scoringApi = inject(ScoringApiService);
   private readonly router = inject(Router);
   private readonly toast = inject(TosToastService);
 

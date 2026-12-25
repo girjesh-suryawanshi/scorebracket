@@ -4,8 +4,10 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import {
   DrawMatchDto,
+  DrawReadinessDto,
   DrawRevisionDto,
   DrawsApiService,
   DrawViewDto,
@@ -14,6 +16,7 @@ import {
 import { TeamTieApiService, TeamTieDto } from '../../core/teamties/team-tie.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
 import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
@@ -38,6 +41,7 @@ interface SvgMatchBox {
     AdminLayoutComponent,
     TosStatusBadgeComponent,
     TosStatePanelComponent,
+    TosModalShellComponent,
   ],
   template: `
     <app-admin-layout
@@ -57,6 +61,29 @@ interface SvgMatchBox {
                 <h1 class="text-2xl font-bold">Draws &amp; Competition Bracket Engine</h1>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                @if (selectedCategoryId(); as cid) {
+                  <a
+                    [href]="categoryDrawPdfUrl(t.organizationId, t.id, cid, 'A4')"
+                    download
+                    class="rounded-lg bg-white text-[#06182F] hover:bg-slate-100 px-3 py-1.5 text-xs font-bold"
+                  >
+                    ⬇ Download Draw PDF (A4)
+                  </a>
+                  <a
+                    [href]="categoryDrawPdfUrl(t.organizationId, t.id, cid, 'A3')"
+                    download
+                    class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    A3 Sheet PDF
+                  </a>
+                }
+                <a
+                  [href]="tournamentDrawPdfUrl(t.organizationId, t.id, 'A4')"
+                  download
+                  class="rounded-lg bg-[#14B8A6] hover:bg-[#0D9488] px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  Full Tournament PDF
+                </a>
                 <a
                   [href]="whatsappShareDrawUrl(t)"
                   target="_blank"
@@ -66,7 +93,7 @@ interface SvgMatchBox {
                   WhatsApp Share Draw ↗
                 </a>
                 <button type="button" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold cursor-pointer" (click)="printBracket()">
-                  Print Draw
+                  Print View
                 </button>
                 <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold">
                   ← Overview
@@ -86,6 +113,97 @@ interface SvgMatchBox {
                 </button>
               }
             </div>
+          </section>
+
+          <!-- 6-Step Guided Draw Workflow & Smart Readiness Advisor -->
+          <section class="tos-card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">Guided Draw Workflow</p>
+                <h2 class="text-sm font-bold text-[#14243A]">Step-by-Step Draw Creation &amp; Smart Readiness Check</h2>
+              </div>
+              <button
+                type="button"
+                class="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                (click)="showDrawTips.set(!showDrawTips())"
+              >
+                {{ showDrawTips() ? 'Hide Draw Tips ▲' : '? What are BYEs, Seeds & Knockout?' }}
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
+              @for (gs of guidedDrawSteps(); track gs.step) {
+                <div
+                  class="rounded-xl border px-3 py-2 flex items-center gap-2"
+                  [class]="gs.done ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950' : (gs.active ? 'border-[#2563EB] bg-[#EFF6FF] text-[#14243A]' : 'border-slate-200 bg-[#F8FAFC] text-[#64748B]')"
+                >
+                  <span
+                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
+                    [class]="gs.done ? 'bg-[#16A34A] text-white' : (gs.active ? 'bg-[#2563EB] text-white' : 'bg-slate-300 text-white')"
+                  >
+                    {{ gs.done ? '✓' : gs.step }}
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-bold truncate">{{ gs.title }}</p>
+                    <p class="text-[10px] opacity-80 truncate">{{ gs.subtitle }}</p>
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (showDrawTips()) {
+              <div class="grid gap-2 sm:grid-cols-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 text-xs text-[#334155]">
+                <div>
+                  <p class="font-bold text-[#14243A]">Knockout vs Round Robin</p>
+                  <p class="text-[11px] text-[#64748B] mt-0.5">Knockout eliminates losers after each match (fastest for 8+ entries). Round Robin plays everyone against everyone (ideal for 3–6 entries).</p>
+                </div>
+                <div>
+                  <p class="font-bold text-[#14243A]">What is a BYE?</p>
+                  <p class="text-[11px] text-[#64748B] mt-0.5">When entrant counts are not 4, 8, 16, or 32, BYEs let top seeds advance cleanly to Round 2 without an opponent.</p>
+                </div>
+                <div>
+                  <p class="font-bold text-[#14243A]">Seeding &amp; Publishing Safety</p>
+                  <p class="text-[11px] text-[#64748B] mt-0.5">Seeding places top players in opposite bracket halves. Publishing locks slots so scoring &amp; schedules never break; unlock anytime with an audit reason.</p>
+                </div>
+              </div>
+            }
+
+            @if (readiness(); as rd) {
+              <div class="grid gap-3 lg:grid-cols-12 items-start pt-1 border-t border-slate-100">
+                <div class="lg:col-span-5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                    <p class="text-[10px] text-[#64748B]">Approved</p>
+                    <p class="text-sm font-extrabold text-[#16A34A]">{{ rd.approvedEligible }}</p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                    <p class="text-[10px] text-[#64748B]">Pending</p>
+                    <p class="text-sm font-extrabold text-[#F59E0B]">{{ rd.pendingRegistrations }}</p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                    <p class="text-[10px] text-[#64748B]">Incomplete Dbl</p>
+                    <p class="text-sm font-extrabold text-[#DC2626]">{{ rd.incompleteDoublesCount }}</p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                    <p class="text-[10px] text-[#64748B]">Auto BYEs</p>
+                    <p class="text-sm font-extrabold text-[#2563EB]">{{ rd.requiredByes }}</p>
+                  </div>
+                </div>
+                <div class="lg:col-span-7 space-y-1.5 text-xs">
+                  @for (msg of rd.guidanceMessages; track msg) {
+                    <p class="rounded-lg bg-[#EFF6FF] px-3 py-1.5 text-[#1E3A8A] font-medium">💡 {{ msg }}</p>
+                  }
+                  @if (rd.incompleteEntries.length > 0) {
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+                      <strong>Needs Partner Attention:</strong>
+                      @for (inc of rd.incompleteEntries; track inc.registrationId; let last = $last) {
+                        <span>{{ inc.participantName }} ({{ inc.registrationCode }}){{ last ? '' : ', ' }}</span>
+                      }
+                      — <a [routerLink]="['/app/tournaments', t.id, 'registrations']" class="font-bold text-[#2563EB] underline">Resolve in Registrations →</a>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           </section>
 
           <!-- Main 3-Column Bracket Workspace matching 033 -->
@@ -167,6 +285,7 @@ interface SvgMatchBox {
                     </button>
                   }
                   @if (draw()?.status === 'DRAFT') {
+                    <button type="button" class="tos-btn-secondary cursor-pointer" (click)="publishModalOpen.set(true)">Review &amp; Publish</button>
                     <button type="button" class="tos-btn-secondary cursor-pointer" (click)="publishDraw()">Publish Draw</button>
                   } @else if (draw()?.status === 'PUBLISHED') {
                     <button type="button" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 cursor-pointer" (click)="showUnlockPanel.set(!showUnlockPanel())">
@@ -213,7 +332,40 @@ interface SvgMatchBox {
                         {{ swapSelection() ? 'Click a second Round-1 slot to swap places (or click same slot to cancel).' : 'Draft mode: click any two Round-1 slots to swap bracket positions before publishing.' }}
                       </p>
                     }
-                    <div class="overflow-x-auto border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] p-4">
+                    @if (viewport.isBelowMd()) {
+                      <!-- Mobile Round-by-Round Cards (< md) with touch tap-to-swap -->
+                      <div class="space-y-3">
+                      @for (m of draw()?.matches ?? []; track m.id) {
+                        <div class="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2.5 shadow-xs">
+                          <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="font-bold text-[#0755FF]">{{ m.roundName }} · {{ m.matchCode }}</span>
+                            <app-tos-status-badge [label]="m.status" [tone]="m.status === 'COMPLETED' ? 'success' : 'info'" />
+                          </div>
+                          <div class="space-y-1.5">
+                            @for (slot of m.participants; track slot.slotNumber) {
+                              <button
+                                type="button"
+                                class="w-full min-h-[44px] rounded-lg border px-3 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                                [class]="isSwapSelected(m.id, slot.slotNumber) ? 'border-[#0755FF] bg-[#DBEAFE] text-[#06182F]' : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'"
+                                (click)="onSlotClick(m, slot.slotNumber)"
+                              >
+                                <span class="truncate" [class.italic]="slot.bye" [class.text-slate-400]="slot.bye">
+                                  {{ slot.displayName }}{{ slot.seedNumber ? ' (' + slot.seedNumber + ')' : '' }}
+                                </span>
+                                @if (draw()?.status === 'DRAFT' && m.roundNumber === 1) {
+                                  <span class="text-[10px] font-bold text-[#2563EB] shrink-0">
+                                    {{ isSwapSelected(m.id, slot.slotNumber) ? 'Selected' : 'Tap to Swap' }}
+                                  </span>
+                                }
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      }
+                      </div>
+                    } @else {
+                      <!-- Desktop Visual SVG Bracket (>= md) -->
+                      <div class="overflow-x-auto border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] p-4">
                       <svg
                         [attr.width]="svgDimensions().width"
                         [attr.height]="svgDimensions().height"
@@ -273,6 +425,7 @@ interface SvgMatchBox {
                         }
                       </svg>
                     </div>
+                    }
                   } @else {
                     <div class="space-y-3">
                       @for (m of draw()?.matches ?? []; track m.id) {
@@ -450,8 +603,23 @@ interface SvgMatchBox {
                 }
 
                 @case ('fixtures') {
-                  <div class="overflow-x-auto">
-                    <table class="w-full text-xs text-left">
+                  @if (viewport.isBelowMd()) {
+                    <!-- Mobile Fixture Cards (< md) -->
+                    <div class="divide-y divide-[#E2E8F0]">
+                    @for (m of draw()?.matches ?? []; track m.id) {
+                      <div class="py-3 space-y-1.5 text-xs">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-mono font-bold text-[#0755FF]">{{ m.matchCode }} · {{ m.roundName }}</span>
+                          <app-tos-status-badge [label]="m.status" [tone]="m.status === 'COMPLETED' ? 'success' : 'info'" />
+                        </div>
+                        <p class="font-semibold text-[#0F172A]">{{ m.participants[0]?.displayName }} <span class="text-[#64748B] font-normal">vs</span> {{ m.participants[1]?.displayName }}</p>
+                      </div>
+                    }
+                    </div>
+                  } @else {
+                    <!-- Desktop Fixture Table (>= md) -->
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-xs text-left">
                       <thead class="uppercase text-[#64748B] border-b border-[#E2E8F0]">
                         <tr>
                           <th class="py-2 pr-3">Match</th>
@@ -474,6 +642,7 @@ interface SvgMatchBox {
                       </tbody>
                     </table>
                   </div>
+                  }
                 }
 
                 @case ('seeding') {
@@ -571,10 +740,36 @@ interface SvgMatchBox {
         </div>
       }
     </app-admin-layout>
+
+    <!-- Confirmation Summary Modal before Publishing Draw -->
+    <app-tos-modal-shell
+      [open]="publishModalOpen()"
+      title="Confirm & Publish Category Draw"
+      subtitle="Verify bracket size, seeds, and BYE allocation before locking and publishing"
+      (closed)="publishModalOpen.set(false)"
+    >
+      <div class="space-y-4 text-xs text-[#172033]">
+        <div class="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-1.5">
+          <div class="flex justify-between"><span class="text-[#64748B]">Category</span><strong>{{ selectedCategory()?.name }}</strong></div>
+          <div class="flex justify-between"><span class="text-[#64748B]">Format</span><strong>{{ draw()?.format }}</strong></div>
+          <div class="flex justify-between"><span class="text-[#64748B]">Approved Entrants</span><strong>{{ entrants().length }}</strong></div>
+          <div class="flex justify-between"><span class="text-[#64748B]">Bracket Slots / Matches</span><strong>{{ draw()?.bracketSize ?? 0 }} / {{ draw()?.matches?.length ?? 0 }}</strong></div>
+          <div class="flex justify-between"><span class="text-[#64748B]">BYE Matches</span><strong>{{ byeMatchCount() }}</strong></div>
+        </div>
+        <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
+          Publishing locks pre-match slot swaps and makes this bracket official for court scheduling and live scoring.
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="tos-btn-secondary cursor-pointer" (click)="publishModalOpen.set(false)">Cancel</button>
+          <button type="button" class="tos-btn-primary cursor-pointer" (click)="confirmPublishDraw()">Confirm &amp; Publish Draw →</button>
+        </div>
+      </div>
+    </app-tos-modal-shell>
   `,
 })
 export class TournamentDrawsPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly tourneyApi = inject(TournamentApiService);
   private readonly drawsApi = inject(DrawsApiService);
   private readonly teamTieApi = inject(TeamTieApiService);
@@ -588,6 +783,7 @@ export class TournamentDrawsPage implements OnInit {
     () => this.categories().find((c) => c.id === this.selectedCategoryId()) ?? null,
   );
   protected readonly entrants = signal<SeedingEntryDto[]>([]);
+  protected readonly readiness = signal<DrawReadinessDto | null>(null);
   protected readonly draw = signal<DrawViewDto | null>(null);
   protected readonly revisions = signal<DrawRevisionDto[]>([]);
   protected readonly teamTies = signal<TeamTieDto[]>([]);
@@ -595,7 +791,25 @@ export class TournamentDrawsPage implements OnInit {
   protected readonly bracketStageFilter = signal<'MAIN' | 'PLATE'>('MAIN');
   protected readonly generating = signal(false);
   protected readonly showUnlockPanel = signal(false);
+  protected readonly showDrawTips = signal(false);
+  protected readonly publishModalOpen = signal(false);
   protected readonly swapSelection = signal<{ matchId: string; slotNumber: number } | null>(null);
+
+  protected readonly guidedDrawSteps = computed(() => {
+    const rd = this.readiness();
+    const d = this.draw();
+    const readyEntrants = (rd?.approvedEligible ?? this.entrants().length) >= 2;
+    const hasDraw = !!d;
+    const isPub = d?.status === 'PUBLISHED';
+    return [
+      { step: 1, title: 'Category', subtitle: this.selectedCategory()?.name ?? 'Select', done: !!this.selectedCategoryId(), active: !this.selectedCategoryId() },
+      { step: 2, title: 'Registrations', subtitle: `${rd?.approvedEligible ?? this.entrants().length} approved`, done: readyEntrants, active: !readyEntrants },
+      { step: 3, title: 'Format', subtitle: this.drawFormat, done: !!this.drawFormat && readyEntrants, active: readyEntrants && !hasDraw },
+      { step: 4, title: 'Configure', subtitle: `${rd?.seededCount ?? 0} seeds · ${rd?.requiredByes ?? 0} BYEs`, done: hasDraw, active: readyEntrants && !hasDraw },
+      { step: 5, title: 'Preview & Edit', subtitle: hasDraw ? `${d?.matches.length ?? 0} matches` : 'Pending', done: isPub, active: hasDraw && !isPub },
+      { step: 6, title: 'Publish', subtitle: isPub ? 'Published' : 'Confirm', done: isPub, active: hasDraw && !isPub },
+    ];
+  });
 
   protected drawFormat = 'KNOCKOUT';
   protected separationMode = 'NONE';
@@ -721,6 +935,10 @@ export class TournamentDrawsPage implements OnInit {
     if (!orgId || !tid) return;
 
     this.drawsApi.listSeedings(orgId, tid, categoryId).subscribe((list) => this.entrants.set(list));
+    this.drawsApi.getReadiness(orgId, tid, categoryId).subscribe({
+      next: (r) => this.readiness.set(r),
+      error: () => this.readiness.set(null),
+    });
     this.drawsApi.getDraw(orgId, tid, categoryId).subscribe({
       next: (d) => {
         this.draw.set(d);
@@ -880,6 +1098,7 @@ export class TournamentDrawsPage implements OnInit {
         this.draw.set(d);
         this.bracketStageFilter.set('MAIN');
         this.generating.set(false);
+        this.loadCategoryState(cid);
         this.toast.show({ title: `Draw generated (v${d.versionNumber}).`, tone: 'success' });
       },
       error: (err) => {
@@ -968,6 +1187,19 @@ export class TournamentDrawsPage implements OnInit {
     });
   }
 
+  protected categoryDrawPdfUrl(orgId: string, tid: string, cid: string, pageSize: 'A4' | 'A3'): string {
+    return this.drawsApi.getCategoryDrawPdfUrl(orgId, tid, cid, pageSize);
+  }
+
+  protected tournamentDrawPdfUrl(orgId: string, tid: string, pageSize: 'A4' | 'A3'): string {
+    return this.drawsApi.getTournamentDrawPdfUrl(orgId, tid, pageSize);
+  }
+
+  protected confirmPublishDraw(): void {
+    this.publishModalOpen.set(false);
+    this.publishDraw();
+  }
+
   protected publishDraw(): void {
     const orgId = this.auth.activeOrganization()?.id;
     const tid = this.tournament()?.id;
@@ -976,6 +1208,7 @@ export class TournamentDrawsPage implements OnInit {
     this.drawsApi.publishDraw(orgId, tid, cid).subscribe({
       next: (d) => {
         this.draw.set(d);
+        this.loadCategoryState(cid);
         this.toast.show({ title: 'Draw published cleanly.', tone: 'success' });
       },
     });

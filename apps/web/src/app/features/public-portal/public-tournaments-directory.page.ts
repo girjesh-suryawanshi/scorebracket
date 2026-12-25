@@ -1,6 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ViewportService } from '../../core/layout/viewport.service';
 import {
   PublicPortalApiService,
   PublicRankingDto,
@@ -14,15 +15,15 @@ import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component'
   standalone: true,
   imports: [FormsModule, RouterLink, TosBrandLogoComponent, MaPublicTournamentCardComponent],
   template: `
-    <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
-      <header class="bg-white border-b border-[#E2E8F0]">
-        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <a routerLink="/"><app-tos-brand-logo theme="light" /></a>
-          <nav class="flex items-center gap-3 text-xs font-semibold">
-            <a routerLink="/tournaments" [class]="tab() === 'tournaments' ? 'text-[#0755FF] font-bold' : 'text-[#475569] hover:text-[#0755FF]'">Tournaments</a>
-            <a routerLink="/rankings" [class]="tab() === 'rankings' ? 'text-[#0755FF] font-bold' : 'text-[#475569] hover:text-[#0755FF]'">Rankings</a>
-            <a routerLink="/player/portal" class="text-[#475569] hover:text-[#0755FF]">Player Portal</a>
-            <a routerLink="/auth/login" class="tos-btn-secondary px-3 py-1.5">Organizer Login</a>
+    <div class="min-h-dvh bg-[#F5F7FC] text-[#0F172A]">
+      <header class="bg-white border-b border-[#E2E8F0] pt-[env(safe-area-inset-top)]">
+        <div class="max-w-6xl mx-auto px-3 sm:px-4 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <a routerLink="/" class="shrink-0"><app-tos-brand-logo theme="light" /></a>
+          <nav class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold">
+            <a routerLink="/tournaments" class="inline-flex items-center min-h-[36px] sm:min-h-0" [class]="tab() === 'tournaments' ? 'text-[#0755FF] font-bold' : 'text-[#475569] hover:text-[#0755FF]'">Tournaments</a>
+            <a routerLink="/rankings" class="inline-flex items-center min-h-[36px] sm:min-h-0" [class]="tab() === 'rankings' ? 'text-[#0755FF] font-bold' : 'text-[#475569] hover:text-[#0755FF]'">Rankings</a>
+            <a routerLink="/player/portal" class="inline-flex items-center min-h-[36px] sm:min-h-0 text-[#475569] hover:text-[#0755FF]">Player Portal</a>
+            <a routerLink="/auth/login" class="tos-btn-secondary !min-h-[36px] sm:!min-h-[34px] px-3 py-1.5 text-xs whitespace-nowrap">Organizer Login</a>
           </nav>
         </div>
       </header>
@@ -115,11 +116,31 @@ import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component'
             </div>
           </section>
 
-          <section class="tos-card overflow-x-auto p-5">
+          <section class="tos-card p-4 sm:p-5">
             @if (rankings().length === 0) {
               <p class="text-sm text-[#64748B] text-center py-6">No rated match results published yet.</p>
+            } @else if (viewport.isBelowMd()) {
+              <!-- Mobile Ranking Cards -->
+              <div class="divide-y divide-[#E2E8F0]">
+                @for (r of rankings(); track r.playerId; let idx = $index) {
+                  <div class="py-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold text-[#0F172A] truncate">
+                        <span class="text-[#0755FF] mr-1">#{{ idx + 1 }}</span>{{ r.playerName }}
+                      </p>
+                      <p class="text-[11px] text-[#64748B] truncate">{{ r.clubName || 'Independent' }}{{ r.city ? ' · ' + r.city : '' }}</p>
+                      <p class="text-[11px] text-[#475569]">{{ r.matchesPlayed }} played · {{ r.matchesWon }} won</p>
+                    </div>
+                    <span class="rounded-lg bg-[#EFF6FF] px-2.5 py-1 font-mono text-sm font-black text-[#0755FF] tabular-nums shrink-0">
+                      {{ r.eloRating }}
+                    </span>
+                  </div>
+                }
+              </div>
             } @else {
-              <table class="w-full text-sm text-left">
+              <!-- Desktop Rankings Table -->
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
                 <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
                   <tr>
                     <th class="py-2 pr-3">#</th>
@@ -145,6 +166,7 @@ import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component'
                   }
                 </tbody>
               </table>
+              </div>
             }
           </section>
         }
@@ -155,6 +177,7 @@ import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component'
 export class PublicTournamentsDirectoryPage implements OnInit {
   private readonly api = inject(PublicPortalApiService);
   private readonly route = inject(ActivatedRoute);
+  protected readonly viewport = inject(ViewportService);
 
   protected readonly tab = signal<'tournaments' | 'rankings'>('tournaments');
   protected readonly tournaments = signal<PublicTournamentSummaryDto[]>([]);

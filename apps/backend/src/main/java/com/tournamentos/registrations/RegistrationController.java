@@ -38,15 +38,18 @@ public class RegistrationController {
     private final RegistrationService registrationService;
     private final DynamicRegistrationFormService dynamicFormService;
     private final RegistrationFormTemplateService templateService;
+    private final RegistrationCsvImportService csvImportService;
 
     public RegistrationController(
             RegistrationService registrationService,
             DynamicRegistrationFormService dynamicFormService,
-            RegistrationFormTemplateService templateService
+            RegistrationFormTemplateService templateService,
+            RegistrationCsvImportService csvImportService
     ) {
         this.registrationService = registrationService;
         this.dynamicFormService = dynamicFormService;
         this.templateService = templateService;
+        this.csvImportService = csvImportService;
     }
 
     @GetMapping
@@ -270,6 +273,68 @@ public class RegistrationController {
     ) {
         requirePermission(principal, orgId, "registration.manage");
         return registrationService.withdraw(orgId, tournamentId, registrationId, principal.userId());
+    }
+
+    @PutMapping("/{registrationId}/team")
+    @Operation(summary = "Edit doubles/mixed-doubles team members or team name before draw publication")
+    public RegistrationService.RegistrationDto updateDoublesTeam(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID registrationId,
+            @Valid @RequestBody RegistrationService.UpdateDoublesTeamRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return registrationService.updateDoublesTeam(orgId, tournamentId, registrationId, principal.userId(), request);
+    }
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Download sample CSV template for Singles, Doubles, or Mixed Doubles registration")
+    public ResponseEntity<byte[]> downloadImportTemplate(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestParam(name = "gameFormat", defaultValue = "SINGLES") String gameFormat,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        byte[] csv = csvImportService.generateTemplateCsv(gameFormat);
+        String norm = gameFormat.trim().toLowerCase().replaceAll("[^a-z0-9]+", "_");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("sample_" + norm + "_registrations.csv")
+                .build());
+        return ResponseEntity.ok().headers(headers).body(csv);
+    }
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview and validate CSV registrations for a category/game format")
+    public RegistrationCsvImportService.CsvImportSummaryDto previewTournamentImport(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestParam("categoryId") UUID categoryId,
+            @RequestParam(name = "gameFormat", required = false) String gameFormat,
+            @RequestParam(name = "mappingJson", required = false) String mappingJson,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) throws IOException {
+        requirePermission(principal, orgId, "registration.manage");
+        return csvImportService.previewImport(orgId, tournamentId, categoryId, gameFormat, mappingJson, file.getBytes());
+    }
+
+    @PostMapping(value = "/import/commit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Commit validated Singles/Doubles/Mixed-Doubles CSV registrations into a category")
+    public RegistrationCsvImportService.CsvImportSummaryDto commitTournamentImport(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestParam("categoryId") UUID categoryId,
+            @RequestParam(name = "gameFormat", required = false) String gameFormat,
+            @RequestParam(name = "mappingJson", required = false) String mappingJson,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) throws IOException {
+        requirePermission(principal, orgId, "registration.manage");
+        return csvImportService.commitImport(orgId, tournamentId, categoryId, gameFormat, mappingJson, principal.userId(), file.getBytes());
     }
 
     @PostMapping("/{registrationId}/confirm-partner")

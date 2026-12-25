@@ -47,7 +47,9 @@ public class SeedingService {
 
     @Transactional(readOnly = true)
     public List<SeedingEntryDto> listCategoryEntrantsWithSeeds(UUID orgId, UUID tournamentId, UUID categoryId) {
-        var regs = registrationService.listForTournament(orgId, tournamentId, "APPROVED", categoryId);
+        var regs = registrationService.listForTournament(orgId, tournamentId, "APPROVED", categoryId).stream()
+                .filter(r -> !("DOUBLES".equalsIgnoreCase(r.entryType()) && (r.teamId() == null || r.partnerWanted())))
+                .toList();
         Map<UUID, Integer> seedMap = new HashMap<>();
         for (SeedingEntity s : seedingRepo.findByCategoryIdOrderBySeedNumberAsc(categoryId)) {
             seedMap.put(s.getRegistrationId(), s.getSeedNumber());

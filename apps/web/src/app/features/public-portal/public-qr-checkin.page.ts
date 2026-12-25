@@ -110,7 +110,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 @if (c.verificationMode !== 'MOBILE_OTP') {
                   <button
                     type="button"
-                    class="rounded-lg px-3 py-1.5 cursor-pointer"
+                    class="rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 cursor-pointer"
                     [class]="activeMethod() === 'REG_CODE_CONTACT' ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#334155]'"
                     (click)="activeMethod.set('REG_CODE_CONTACT')"
                   >
@@ -120,7 +120,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 @if (c.verificationMode !== 'REG_CODE_AND_CONTACT') {
                   <button
                     type="button"
-                    class="rounded-lg px-3 py-1.5 cursor-pointer"
+                    class="rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 cursor-pointer"
                     [class]="activeMethod() === 'MOBILE_OTP' ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#334155]'"
                     (click)="activeMethod.set('MOBILE_OTP')"
                   >
@@ -130,7 +130,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 @if (auth.user()) {
                   <button
                     type="button"
-                    class="rounded-lg px-3 py-1.5 cursor-pointer"
+                    class="rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 cursor-pointer"
                     [class]="activeMethod() === 'AUTHENTICATED_ACCOUNT' ? 'bg-[#0755FF] text-white' : 'bg-[#F1F5F9] text-[#334155]'"
                     (click)="activeMethod.set('AUTHENTICATED_ACCOUNT')"
                   >

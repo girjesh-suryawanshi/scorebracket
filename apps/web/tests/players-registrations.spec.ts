@@ -31,12 +31,17 @@ test.describe('Phase 09 Player & Registration Management', () => {
     await page.goto('/app/tournaments/new');
     await page.getByLabel(/Tournament Name/i).fill(`Spring Open ${unique}`);
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 2:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 3:/i })).toBeVisible();
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText("Men's Singles (Open)").first()).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 4:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 5:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 6:/i })).toBeVisible();
     await page.getByLabel(/Primary Venue Name/i).fill('Arena Hall');
     await page.getByLabel(/Start Date/i).fill('2026-12-10');
     await page.getByLabel(/End Date/i).fill('2026-12-12');

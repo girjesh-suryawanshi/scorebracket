@@ -201,6 +201,7 @@ class RegistrationParticipantEntity {
     }
 
     UUID getPlayerId() { return playerId; }
+    boolean isActiveFlag() { return activeFlag; }
     void deactivate() { this.activeFlag = false; }
 }
 

@@ -27,6 +27,9 @@ class TeamEntity {
     @Column(name = "display_name", nullable = false, length = 200)
     private String displayName;
 
+    @Column(name = "custom_team_name", length = 160)
+    private String customTeamName;
+
     @Column(name = "partnership_status", nullable = false, length = 32)
     private String partnershipStatus;
 
@@ -44,13 +47,14 @@ class TeamEntity {
 
     TeamEntity(
             UUID id, UUID organizationId, UUID tournamentId, UUID categoryId,
-            String displayName, String partnershipStatus, String inviteToken, Instant now
+            String displayName, String customTeamName, String partnershipStatus, String inviteToken, Instant now
     ) {
         this.id = id;
         this.organizationId = organizationId;
         this.tournamentId = tournamentId;
         this.categoryId = categoryId;
         this.displayName = displayName;
+        this.customTeamName = customTeamName;
         this.partnershipStatus = partnershipStatus;
         this.inviteToken = inviteToken;
         this.createdAt = now;
@@ -60,7 +64,14 @@ class TeamEntity {
     UUID getId() { return id; }
     UUID getOrganizationId() { return organizationId; }
     String getDisplayName() { return displayName; }
+    String getCustomTeamName() { return customTeamName; }
     String getPartnershipStatus() { return partnershipStatus; }
+
+    void updateDisplayName(String displayName, String customTeamName, Instant now) {
+        this.displayName = displayName;
+        this.customTeamName = customTeamName;
+        this.updatedAt = now;
+    }
 
     void markConfirmed(Instant now) {
         this.partnershipStatus = "CONFIRMED";
@@ -98,11 +109,18 @@ class TeamMemberEntity {
         this.confirmedAt = confirmedAt;
     }
 
+    UUID getId() { return id; }
+    UUID getTeamId() { return teamId; }
     UUID getPlayerId() { return playerId; }
     String getRole() { return role; }
     Instant getConfirmedAt() { return confirmedAt; }
 
-    void confirm(Instant at) {
-        this.confirmedAt = at;
+    void setPlayerId(UUID playerId, Instant confirmedAt) {
+        this.playerId = playerId;
+        this.confirmedAt = confirmedAt;
+    }
+
+    void confirm(Instant now) {
+        this.confirmedAt = now;
     }
 }

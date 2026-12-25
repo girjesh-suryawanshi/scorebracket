@@ -150,4 +150,8 @@ export class ScoringApiService {
       ),
     );
   }
+
+  getScoreSheetPdfUrl(orgId: string, matchId: string, mode: 'AUTO' | 'BLANK' | 'COMPLETED' = 'AUTO') {
+    return `/api/v1/organizations/${orgId}/scoring/matches/${matchId}/scoresheet.pdf?mode=${mode}`;
+  }
 }

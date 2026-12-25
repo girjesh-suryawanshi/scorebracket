@@ -23,21 +23,21 @@ const ONBOARDING_DRAFT_KEY = 'ma_org_onboarding_draft';
       description="A few quick steps to set up your organization, configure sports and start your first tournament."
       panelImage="/images/org-register-panel.webp"
     >
-      <div class="mx-auto w-full max-w-[940px] space-y-4">
+      <div class="mx-auto w-full max-w-[980px] space-y-2.5">
         <!-- Top Right Org Pill matching Reference -->
         <div class="flex items-center justify-between gap-3">
           <span class="text-xs font-bold uppercase tracking-wider text-[#1D5BFF]">Organization Onboarding</span>
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5">
             <span
-              class="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-xs"
+              class="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-xs"
               aria-hidden="true"
             >
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9Zm-4.27 13a2 2 0 0 1-3.46 0" />
               </svg>
             </span>
-            <div class="inline-flex items-center gap-2.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-[#172033] shadow-xs">
-              <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#1D5BFF] text-[10px] font-bold text-white">
+            <div class="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-semibold text-[#172033] shadow-xs">
+              <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1D5BFF] text-[10px] font-bold text-white">
                 {{ orgInitials() }}
               </span>
               <span>{{ auth.activeOrganization()?.name || 'Your Organization' }}</span>
@@ -45,7 +45,7 @@ const ONBOARDING_DRAFT_KEY = 'ma_org_onboarding_draft';
           </div>
         </div>
 
-        <section class="rounded-[22px] border border-slate-200/80 bg-white p-5 sm:p-7 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.1)] space-y-5">
+        <section class="rounded-[20px] border border-slate-200/80 bg-white p-4 sm:px-6 sm:py-4 shadow-[0_18px_45px_-15px_rgba(15,23,42,0.1)] space-y-3.5">
           <div>
             <h1 class="text-[24px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
               Set Up Your Organization

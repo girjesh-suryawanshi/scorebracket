@@ -297,10 +297,10 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                 <span class="text-[11px] font-semibold text-[#64748B]">Matches PDFBox Print Output</span>
               </div>
 
-              <div class="flex justify-center bg-slate-100 rounded-xl p-4 overflow-x-auto">
+              <div class="flex justify-center bg-slate-100 rounded-xl p-2.5 sm:p-4 overflow-x-auto">
                 <div
-                  class="relative bg-[#FCFDFE] shadow-xl flex flex-col justify-between p-6 transition-all"
-                  [class]="tplForm.getRawValue().orientation === 'PORTRAIT' ? 'w-full max-w-[440px] min-h-[580px]' : 'w-full min-h-[380px]'"
+                  class="relative bg-[#FCFDFE] shadow-xl flex flex-col justify-between p-4 sm:p-6 transition-all"
+                  [class]="tplForm.getRawValue().orientation === 'PORTRAIT' ? 'w-full max-w-[440px] min-h-[440px] sm:min-h-[580px]' : 'w-full min-h-[300px] sm:min-h-[380px]'"
                   [style.fontFamily]="previewFontCss()"
                   [style.border]="
                     activeType() === 'WINNER'

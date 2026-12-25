@@ -1,4 +1,5 @@
-import { Component, computed, effect, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, computed, effect, HostListener, inject, input, OnDestroy, OnInit, output, PLATFORM_ID, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -8,6 +9,7 @@ import {
   OrganizationAdminService,
   SearchHitDto,
 } from '../../core/org/organization-admin.service';
+import { MaFloatingHelpComponent } from '../ui/ma-floating-help.component';
 import { MaSportBadgeComponent } from '../ui/ma-sport-badge.component';
 import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
 import { TosModalShellComponent } from '../ui/tos-modal.component';
@@ -58,9 +60,10 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
     TosBrandLogoComponent,
     TosModalShellComponent,
     MaSportBadgeComponent,
+    MaFloatingHelpComponent,
   ],
   template: `
-    <div class="min-h-screen flex bg-[#F5F7FA] text-[#172033]">
+    <div class="min-h-dvh flex bg-[#F5F7FA] text-[#172033]">
       @if (mobileDrawerOpen()) {
         <div
           class="fixed inset-0 z-40 bg-[#14243A]/60 backdrop-blur-[1px] lg:hidden"
@@ -73,18 +76,18 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
       <aside
         [class]="
           (mobileDrawerOpen() ? 'flex translate-x-0 ' : 'hidden lg:flex ') +
-          'fixed lg:sticky top-0 left-0 z-50 h-screen bg-[#14243A] text-white flex-col border-r border-white/10 transition-all duration-200 shrink-0'
+          'fixed lg:sticky top-0 left-0 z-50 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#14243A] text-white flex-col border-r border-white/10 transition-all duration-200 shrink-0 max-w-[85vw]'
         "
         [style.width.px]="collapsed() ? 76 : 268"
         aria-label="Workspace sidebar"
       >
         <div class="h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
-          <a routerLink="/app/dashboard" class="overflow-hidden">
+          <a routerLink="/app/dashboard" class="overflow-hidden" (click)="mobileDrawerOpen.set(false)">
             <app-tos-brand-logo theme="dark" [showWordmark]="!collapsed()" subtitle="Badminton Organizer" />
           </a>
           <button
             type="button"
-            class="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 cursor-pointer text-xs"
+            class="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 cursor-pointer text-xs"
             [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
             (click)="collapsed.set(!collapsed())"
           >
@@ -92,7 +95,7 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
           </button>
           <button
             type="button"
-            class="lg:hidden h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 cursor-pointer text-xs flex"
+            class="lg:hidden h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer text-sm flex"
             aria-label="Close navigation drawer"
             (click)="mobileDrawerOpen.set(false)"
           >
@@ -217,20 +220,37 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
             <p class="text-[11px] text-slate-300 leading-relaxed">
               Manage brackets, courts, live scoring &amp; branded certificates.
             </p>
-            <a routerLink="/app/billing/plans" class="inline-block text-[#5EEAD4] font-semibold hover:underline">
+            <a routerLink="/app/billing/plans" (click)="mobileDrawerOpen.set(false)" class="inline-block text-[#5EEAD4] font-semibold hover:underline py-1">
               Subscription &amp; Plans →
             </a>
+            <!-- Mobile-accessible quick workspace search & logout so small screens are never locked out -->
+            <div class="sm:hidden pt-2 mt-1 border-t border-white/10 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                class="min-h-[44px] rounded-lg bg-white/10 hover:bg-white/20 px-2.5 text-xs font-semibold text-white cursor-pointer"
+                (click)="mobileDrawerOpen.set(false); openSearch()"
+              >
+                🔍 Search
+              </button>
+              <button
+                type="button"
+                class="min-h-[44px] rounded-lg bg-red-500/20 border border-red-400/30 hover:bg-red-500/30 px-2.5 text-xs font-semibold text-red-100 cursor-pointer"
+                (click)="mobileDrawerOpen.set(false); onLogout()"
+              >
+                Log out
+              </button>
+            </div>
           </div>
         }
       </aside>
 
       <!-- Main column -->
       <div class="flex-1 min-w-0 flex flex-col">
-        <header class="sticky top-0 z-30 h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div class="flex items-center gap-3 min-w-0">
+        <header class="sticky top-0 z-30 min-h-16 pt-[env(safe-area-inset-top)] bg-white border-b border-[#E2E8F0] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
-              class="lg:hidden h-9 w-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#172033] cursor-pointer shrink-0"
+              class="lg:hidden h-11 w-11 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#172033] cursor-pointer shrink-0 hover:bg-[#F8FAFC]"
               aria-label="Open navigation drawer"
               (click)="mobileDrawerOpen.set(true)"
             >
@@ -256,7 +276,7 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
 
             <a
               routerLink="/app/notifications"
-              class="relative h-9 w-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-sm hover:bg-[#F8FAFC]"
+              class="relative h-11 w-11 lg:h-9 lg:w-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-sm hover:bg-[#F8FAFC]"
               aria-label="Notifications"
             >
               🔔
@@ -288,12 +308,14 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
           </div>
         </header>
 
-        <main class="flex-1 min-w-0 p-4 sm:p-6 overflow-x-clip">
+        <main class="flex-1 min-w-0 px-3 py-4 pb-20 sm:p-6 lg:pb-6 overflow-x-clip">
           <ng-content />
           <router-outlet />
         </main>
       </div>
     </div>
+
+    <app-ma-floating-help [activeTournament]="activeWorkflowTournament()" />
 
     <app-tos-modal-shell
       [open]="searchOpen()"
@@ -342,10 +364,11 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
     </app-tos-modal-shell>
   `,
 })
-export class AdminLayoutComponent implements OnInit {
+export class AdminLayoutComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly orgAdmin = inject(OrganizationAdminService);
   private readonly router = inject(Router);
+  private readonly platformId = inject(PLATFORM_ID);
 
   readonly navItems = input<AdminNavItem[]>(DEFAULT_ADMIN_NAV);
   readonly headerTitle = input<string>('Dashboard');
@@ -376,6 +399,18 @@ export class AdminLayoutComponent implements OnInit {
         });
       }
     });
+    effect(() => {
+      const drawerOpen = this.mobileDrawerOpen();
+      if (isPlatformBrowser(this.platformId)) {
+        document.body.style.overflow = drawerOpen ? 'hidden' : '';
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      document.body.style.overflow = '';
+    }
   }
 
   ngOnInit(): void {

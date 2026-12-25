@@ -36,6 +36,7 @@ public class AuthService implements SessionAuthenticationResolver {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final Duration SESSION_DURATION = Duration.ofHours(12);
     private static final Duration REMEMBER_ME_DURATION = Duration.ofDays(14);
+    private static final Duration MOBILE_SESSION_DURATION = Duration.ofDays(30);
     private static final Duration EMAIL_VERIFY_TTL = Duration.ofHours(24);
     private static final Duration PASSWORD_RESET_TTL = Duration.ofMinutes(30);
     private static final Duration AUTH_RATE_WINDOW = Duration.ofMinutes(15);
@@ -142,23 +143,61 @@ public class AuthService implements SessionAuthenticationResolver {
 
     @Transactional
     public IssuedAuthSession login(AuthDtos.LoginRequest req, String clientIp, String userAgent) {
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        UserEntity user = verifyLoginCredentials(req.email(), req.password(), clientIp, "LOGIN_FAILED");
+        ListContext ctx = resolvePrimaryMembership(user.getId());
+        Duration ttl = req.rememberMe() ? REMEMBER_ME_DURATION : SESSION_DURATION;
+        String rawToken = createSession(user.getId(), ctx.organizationId(), ttl, clientIp, userAgent);
+        auditService.record(ctx.organizationId(), user.getId(), "LOGIN_SUCCESS", "SESSION", null, null);
+        return new IssuedAuthSession(rawToken, ttl, buildMe(user, ctx), null);
+    }
+
+    @Transactional
+    public IssuedAuthSession loginMobile(AuthDtos.LoginRequest req, String clientIp, String userAgent) {
+        UserEntity user = verifyLoginCredentials(req.email(), req.password(), clientIp, "MOBILE_LOGIN_FAILED");
+        ListContext ctx = resolvePrimaryMembership(user.getId());
+        Duration ttl = req.rememberMe() ? MOBILE_SESSION_DURATION : REMEMBER_ME_DURATION;
+        String rawToken = createSession(user.getId(), ctx.organizationId(), ttl, clientIp, userAgent);
+        auditService.record(ctx.organizationId(), user.getId(), "MOBILE_LOGIN_SUCCESS", "SESSION", null, null);
+        return new IssuedAuthSession(rawToken, ttl, buildMe(user, ctx), null);
+    }
+
+    private UserEntity verifyLoginCredentials(String rawEmail, String rawPassword, String clientIp, String failureAuditAction) {
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
         enforceRateLimit("login:" + safeKey(clientIp) + ":" + email);
 
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password."));
 
-        if (!"ACTIVE".equals(user.getStatus()) || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
-            auditService.record(null, user.getId(), "LOGIN_FAILED", "USER", user.getId().toString(), null);
+        if (!"ACTIVE".equals(user.getStatus()) || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            auditService.record(null, user.getId(), failureAuditAction, "USER", user.getId().toString(), null);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
+        return user;
+    }
 
-        ListContext ctx = resolvePrimaryMembership(user.getId());
-        Duration ttl = req.rememberMe() ? REMEMBER_ME_DURATION : SESSION_DURATION;
-        String rawToken = createSession(user.getId(), ctx.organizationId(), ttl, clientIp, userAgent);
-        auditService.record(ctx.organizationId(), user.getId(), "LOGIN_SUCCESS", "SESSION", null, null);
+    @Transactional
+    public IssuedAuthSession refreshMobileSession(String rawSessionToken, String clientIp, String userAgent) {
+        if (rawSessionToken == null || rawSessionToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing session token.");
+        }
+        Instant now = Instant.now();
+        SessionEntity existing = sessionRepository.findByTokenHash(TokenHashUtil.sha256Hex(rawSessionToken.trim()))
+                .filter(s -> s.getRevokedAt() == null && s.getExpiresAt().isAfter(now))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session expired or revoked."));
 
-        return new IssuedAuthSession(rawToken, ttl, buildMe(user, ctx), null);
+        UserEntity user = userRepository.findById(existing.getUserId())
+                .filter(u -> "ACTIVE".equals(u.getStatus()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account is not active."));
+
+        UUID activeOrgId = existing.getActiveOrganizationId();
+        ListContext ctx = resolveOrgContext(user.getId(), activeOrgId);
+        existing.revoke(now);
+        sessionRepository.save(existing);
+
+        Duration ttl = MOBILE_SESSION_DURATION;
+        String nextToken = createSession(user.getId(), ctx.organizationId(), ttl, clientIp, userAgent);
+        auditService.record(ctx.organizationId(), user.getId(), "MOBILE_SESSION_REFRESHED", "SESSION", existing.getId().toString(), null);
+        return new IssuedAuthSession(nextToken, ttl, buildMe(user, ctx), null);
     }
 
     @Transactional
@@ -313,6 +352,19 @@ public class AuthService implements SessionAuthenticationResolver {
     }
 
     private record ListContext(UUID organizationId, String roleCode, Set<String> permissions) {
+    }
+
+    private ListContext resolveOrgContext(UUID userId, UUID activeOrgId) {
+        if (activeOrgId == null) {
+            return resolvePrimaryMembership(userId);
+        }
+        return membershipRepository.findByOrganizationIdAndUserIdAndStatus(activeOrgId, userId, "ACTIVE")
+                .map(m -> {
+                    var role = permissionService.getRoleById(m.getRoleId());
+                    var perms = permissionService.getPermissionsForRole(m.getRoleId());
+                    return new ListContext(activeOrgId, role.code(), perms);
+                })
+                .orElseGet(() -> resolvePrimaryMembership(userId));
     }
 
     private ListContext resolvePrimaryMembership(UUID userId) {

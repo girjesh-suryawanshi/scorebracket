@@ -162,10 +162,13 @@ public class PublicTournamentService {
             UUID matchId,
             String matchCode,
             String categoryName,
+            String discipline,
+            boolean doubles,
             String roundName,
             String courtName,
             String player1Name,
             String player2Name,
+            String winnerName,
             int currentGame,
             int side1Points,
             int side2Points,
@@ -173,6 +176,7 @@ public class PublicTournamentService {
             int shuttlesUsed,
             String scoreSummary,
             String status,
+            List<ScoringService.GameScoreDto> games,
             List<ScoringService.PlayerAvatarDto> side1Players,
             List<ScoringService.PlayerAvatarDto> side2Players
     ) {}
@@ -195,7 +199,8 @@ public class PublicTournamentService {
             String couponCode,
             List<DynamicRegistrationFormService.CustomValueInput> customValues,
             Boolean partnerWanted,
-            String partnerNotes
+            String partnerNotes,
+            String teamName
     ) {
         public PublicRegistrationRequest(
                 UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
@@ -203,7 +208,19 @@ public class PublicTournamentService {
                 String partnerEmail, String partnerGender
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
-                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null);
+                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null, null);
+        }
+
+        public PublicRegistrationRequest(
+                UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
+                String clubName, String guardianName, String guardianPhone, String partnerFullName,
+                String partnerEmail, String partnerPhone, String partnerGender, LocalDate partnerDateOfBirth,
+                String couponCode, List<DynamicRegistrationFormService.CustomValueInput> customValues,
+                Boolean partnerWanted, String partnerNotes
+        ) {
+            this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
+                    partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
+                    customValues, partnerWanted, partnerNotes, null);
         }
     }
 
@@ -696,7 +713,7 @@ public class PublicTournamentService {
 
         var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
                 req.categoryId(), player1Id, partnerId, true, req.couponCode(), req.customValues(),
-                req.partnerWanted(), req.partnerNotes()
+                req.partnerWanted(), req.partnerNotes(), req.teamName()
         ));
 
         UUID paymentOrderId = null;
@@ -810,8 +827,9 @@ public class PublicTournamentService {
         List<Map<String, Object>> tRows = jdbcTemplate.queryForList("SELECT slug FROM tournaments WHERE id = ?", tid);
         String slug = tRows.isEmpty() ? null : (String) tRows.get(0).get("slug");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT ss.match_id, m.match_code, c.name AS cat_name, m.round_name,
-                       ct.name AS court_name, ss.current_game, ss.serving_side, ss.shuttles_used, ss.status, m.score_summary,
+                SELECT ss.match_id, m.match_code, c.name AS cat_name, c.discipline, c.match_format, m.round_name,
+                       m.winner_registration_id, ct.name AS court_name, ss.current_game, ss.serving_side,
+                       ss.shuttles_used, ss.status, m.score_summary,
                        COALESCE(mg.side1_points, 0) AS s1_pts, COALESCE(mg.side2_points, 0) AS s2_pts
                 FROM scoring_sessions ss
                 JOIN matches m ON m.id = ss.match_id
@@ -826,14 +844,42 @@ public class PublicTournamentService {
 
         Map<UUID, List<String>> names = loadParticipantNames(tid);
         Map<UUID, Map<Integer, List<ScoringService.PlayerAvatarDto>>> sidePlayers = loadPublicSidePlayers(tid, slug);
+        Map<UUID, List<ScoringService.GameScoreDto>> gamesByMatch = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT mg.match_id, mg.game_number, mg.side1_points, mg.side2_points, mg.winner_slot
+                FROM match_games mg
+                JOIN matches m ON m.id = mg.match_id
+                WHERE m.tournament_id = ?
+                ORDER BY mg.game_number ASC
+                """, rs -> {
+            UUID mid = rs.getObject("match_id", UUID.class);
+            Integer wSlot = rs.getObject("winner_slot") != null ? ((Number) rs.getObject("winner_slot")).intValue() : null;
+            gamesByMatch.computeIfAbsent(mid, k -> new ArrayList<>())
+                    .add(new ScoringService.GameScoreDto(rs.getInt("game_number"), rs.getInt("side1_points"), rs.getInt("side2_points"), wSlot));
+        }, tid);
+
+        Map<UUID, String> regNames = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT mp.registration_id, mp.display_name
+                FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                WHERE m.tournament_id = ? AND mp.registration_id IS NOT NULL
+                """, rs -> {
+            regNames.put(rs.getObject("registration_id", UUID.class), rs.getString("display_name"));
+        }, tid);
+
         List<PublicLiveMatchDto> list = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             UUID mid = (UUID) r.get("match_id");
+            UUID winnerRegId = (UUID) r.get("winner_registration_id");
             List<String> ps = names.getOrDefault(mid, List.of("Player 1", "Player 2"));
             Map<Integer, List<ScoringService.PlayerAvatarDto>> sides = sidePlayers.getOrDefault(mid, Map.of());
+            boolean doubles = "DOUBLES".equalsIgnoreCase(String.valueOf(r.get("match_format")));
             list.add(new PublicLiveMatchDto(
-                    mid, (String) r.get("match_code"), (String) r.get("cat_name"), (String) r.get("round_name"),
-                    (String) r.get("court_name"), ps.size() >= 1 ? ps.get(0) : "Player 1", ps.size() >= 2 ? ps.get(1) : "Player 2",
+                    mid, (String) r.get("match_code"), (String) r.get("cat_name"), (String) r.get("discipline"), doubles,
+                    (String) r.get("round_name"), (String) r.get("court_name"),
+                    ps.size() >= 1 ? ps.get(0) : "Player 1", ps.size() >= 2 ? ps.get(1) : "Player 2",
+                    winnerRegId != null ? regNames.get(winnerRegId) : null,
                     ((Number) r.get("current_game")).intValue(),
                     ((Number) r.get("s1_pts")).intValue(),
                     ((Number) r.get("s2_pts")).intValue(),
@@ -841,6 +887,7 @@ public class PublicTournamentService {
                     r.get("shuttles_used") != null ? ((Number) r.get("shuttles_used")).intValue() : 0,
                     (String) r.get("score_summary"),
                     (String) r.get("status"),
+                    gamesByMatch.getOrDefault(mid, List.of()),
                     sides.getOrDefault(1, List.of()),
                     sides.getOrDefault(2, List.of())
             ));

@@ -3,6 +3,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import { MatchOpsApiService, OpsMatchDto } from '../../core/operations/match-ops.service';
 import {
   CheckInApiService,
@@ -243,8 +244,47 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </div>
                 </div>
 
-                <div class="overflow-x-auto">
-                  <table class="w-full text-xs text-left">
+                @if (viewport.isBelowMd()) {
+                  <!-- Mobile Check-In Cards (< md) -->
+                  <div class="divide-y divide-[#E2E8F0]">
+                  @for (row of dashboard()?.entries ?? []; track row.registrationId) {
+                    <div class="py-3.5 space-y-2.5 text-xs">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="font-bold text-sm text-[#0F172A] truncate">{{ row.participantName }}</p>
+                          <p class="font-mono font-bold text-[#0755FF]">{{ row.registrationCode }} · {{ row.categoryName }}</p>
+                        </div>
+                        @if (row.checkedIn) {
+                          <app-tos-status-badge label="CHECKED IN" tone="success" />
+                        } @else {
+                          <app-tos-status-badge label="NOT CHECKED IN" tone="warning" />
+                        }
+                      </div>
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-[#64748B]">
+                          @if (row.checkedIn) {
+                            {{ row.checkInMethod }} · {{ row.checkedInAt | date:'shortTime' }}
+                          } @else {
+                            {{ row.status }}
+                          }
+                        </span>
+                        @if (!row.checkedIn && row.status === 'APPROVED') {
+                          <button type="button" class="tos-btn-primary !min-h-[44px] px-3 text-xs cursor-pointer" (click)="manualCheckIn(row.registrationId)">
+                            Manual Check-In
+                          </button>
+                        } @else if (row.checkedIn) {
+                          <button type="button" class="rounded-lg border border-red-200 bg-red-50 min-h-[44px] px-3 text-xs font-semibold text-[#B91C1C] cursor-pointer" (click)="undoCheckIn(row.registrationId)">
+                            Undo (Audit)
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+                  </div>
+                } @else {
+                  <!-- Tablet & Desktop Check-In Table (>= md) -->
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
                     <thead class="uppercase text-[#64748B] border-b border-[#E2E8F0]">
                       <tr>
                         <th class="py-2 pr-3">Code</th>
@@ -293,6 +333,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     </tbody>
                   </table>
                 </div>
+                }
               </div>
             </section>
           </div>
@@ -303,6 +344,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 })
 export class TournamentCheckInDashboardPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly tourneyApi = inject(TournamentApiService);
   private readonly checkInApi = inject(CheckInApiService);
   private readonly opsApi = inject(MatchOpsApiService);

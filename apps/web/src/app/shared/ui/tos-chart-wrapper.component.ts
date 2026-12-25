@@ -5,7 +5,7 @@ import type { ECharts, EChartsCoreOption } from 'echarts';
   selector: 'app-tos-chart-wrapper',
   standalone: true,
   template: `
-    <div class="w-full" [style.height.px]="height()">
+    <div class="w-full min-w-0 max-w-full" [style.height.px]="height()">
       <div #chartHost class="w-full h-full"></div>
     </div>
   `,

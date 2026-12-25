@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import { PaymentApiService } from '../../core/payments/payment.service';
 import {
   CustomValueInput,
@@ -17,6 +18,7 @@ import {
   DynamicFileSelection,
   DynamicFormFieldsRendererComponent,
 } from '../../shared/ui/dynamic-form-fields-renderer.component';
+import { MaCsvImportModalComponent } from '../../shared/ui/ma-csv-import-modal.component';
 import { PublicShareLinksCardComponent } from '../../shared/ui/public-share-links-card.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
 import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
@@ -36,6 +38,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosModalShellComponent,
     DynamicFormFieldsRendererComponent,
     PublicShareLinksCardComponent,
+    MaCsvImportModalComponent,
   ],
   template: `
     <app-admin-layout
@@ -65,6 +68,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   ↺ Reopen Registration
                 </button>
               }
+              <button type="button" class="rounded-lg bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer" (click)="csvImportOpen.set(true)">
+                ⬆ Import CSV
+              </button>
               <button type="button" class="rounded-lg bg-[#10B981] hover:bg-[#059669] px-4 py-2 text-xs font-semibold text-white cursor-pointer" (click)="openAddModal()">
                 + Add Registration
               </button>
@@ -135,8 +141,40 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 </div>
               </div>
 
-              <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left">
+              @if (viewport.isBelowMd()) {
+                <!-- Mobile Card View (< md) -->
+                <div class="divide-y divide-[#F1F5F9]">
+                @if (registrations().length === 0) {
+                  <p class="py-10 text-center text-sm text-[#64748B]">
+                    No entries match this filter yet. Click "+ Add Registration" to enroll a player or doubles pair.
+                  </p>
+                } @else {
+                  @for (r of registrations(); track r.id) {
+                    <div
+                      class="py-3.5 space-y-2"
+                      [class.bg-[#EFF6FF]/60]="selected()?.id === r.id"
+                    >
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="font-bold text-sm text-[#0F172A] truncate">{{ r.displayParticipant }}</p>
+                          <p class="text-[11px] font-mono text-[#64748B]">{{ r.registrationCode }} · {{ r.entryType }}</p>
+                        </div>
+                        <app-tos-status-badge [label]="r.status" [tone]="statusTone(r.status)" />
+                      </div>
+                      <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="text-[#334155] truncate">{{ r.categoryName }} ({{ r.discipline }})</span>
+                        <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs font-semibold text-[#0755FF] shrink-0 cursor-pointer" (click)="selected.set(r)">
+                          Inspect
+                        </button>
+                      </div>
+                    </div>
+                  }
+                }
+                </div>
+              } @else {
+                <!-- Tablet & Desktop Table (>= md) -->
+                <div class="overflow-x-auto">
+                  <table class="w-full text-sm text-left">
                   <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
                     <tr>
                       <th class="py-2.5 pr-3">Participant / Team</th>
@@ -180,6 +218,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </tbody>
                 </table>
               </div>
+              }
             </section>
 
             <!-- Right Detail & Actions Panel (4 cols) matching 013 -->
@@ -195,6 +234,15 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
                 <dl class="divide-y divide-[#F1F5F9] text-xs">
                   <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Category</dt><dd class="font-semibold">{{ sel.categoryName }}</dd></div>
+                  @if (sel.teamName) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Team Name</dt><dd class="font-semibold text-[#14243A]">{{ sel.teamName }}</dd></div>
+                  }
+                  @if (sel.player1Name) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Player 1</dt><dd class="font-semibold">{{ sel.player1Name }}</dd></div>
+                  }
+                  @if (sel.player2Name) {
+                    <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Player 2</dt><dd class="font-semibold">{{ sel.player2Name }}</dd></div>
+                  }
                   @if (sel.playerEmail) {
                     <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Email</dt><dd class="font-mono text-[#0F172A]">{{ sel.playerEmail }}</dd></div>
                   }
@@ -243,6 +291,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   @if (sel.partnershipStatus === 'PENDING_PARTNER') {
                     <button type="button" class="tos-btn-secondary w-full justify-center" (click)="action('confirm-partner', sel.id)">
                       Confirm Doubles Partner
+                    </button>
+                  }
+                  @if (sel.entryType === 'DOUBLES' && sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
+                    <button type="button" class="tos-btn-secondary w-full justify-center cursor-pointer" (click)="openEditTeamModal(sel)">
+                      ✎ Edit Doubles Team
                     </button>
                   }
                   @if (sel.status !== 'APPROVED' && sel.status !== 'WITHDRAWN' && sel.status !== 'REJECTED') {
@@ -387,21 +440,35 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           </select>
         </div>
         @if (selectedCategoryIsDoubles()) {
-          <div class="space-y-2">
-            <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
-              <input type="checkbox" formControlName="partnerWanted" />
-              <span>Need a partner (add to Open Partner Pool)</span>
-            </label>
+          <div class="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#14243A]">
+                {{ selectedCategoryIsMixed() ? 'Mixed Doubles (1 Male + 1 Female)' : 'Doubles Pair Details' }}
+              </span>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
+                <input type="checkbox" formControlName="partnerWanted" />
+                <span>Need a partner (add to Open Partner Pool)</span>
+              </label>
+            </div>
             @if (!regForm.controls.partnerWanted.value) {
+              <div>
+                <label for="reg-team-name" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+                <input id="reg-team-name" type="text" class="tos-input" formControlName="teamName" placeholder="e.g. City Smashers" />
+              </div>
               <div>
                 <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
                 <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
                   <option value="">-- Select Partner --</option>
                   @for (p of players(); track p.id) {
-                    <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
+                    <option [value]="p.id">{{ p.fullName }} ({{ p.gender }} · {{ p.playerCode }})</option>
                   }
                 </select>
               </div>
+              @if (modalGenderWarning(); as gw) {
+                <p class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-[#DC2626]">
+                  {{ gw }}
+                </p>
+              }
             }
           </div>
         }
@@ -424,14 +491,61 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
         }
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="tos-btn-secondary" (click)="addOpen.set(false)">Cancel</button>
-          <button type="submit" class="tos-btn-primary" [disabled]="regForm.invalid">Submit Registration</button>
+          <button type="submit" class="tos-btn-primary" [disabled]="regForm.invalid || !!modalGenderWarning()">Submit Registration</button>
         </div>
       </form>
     </app-tos-modal-shell>
+
+    <!-- Edit Doubles / Mixed Doubles Team Modal -->
+    <app-tos-modal-shell
+      [open]="editTeamOpen()"
+      title="Edit Doubles / Mixed Doubles Team"
+      subtitle="Update team name or swap pair members prior to draw publication"
+      (closed)="editTeamOpen.set(false)"
+    >
+      <div class="space-y-3 text-xs">
+        <div>
+          <label for="ed-team-name" class="block font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+          <input id="ed-team-name" type="text" class="tos-input" [(ngModel)]="editTeamName" placeholder="Team Name" />
+        </div>
+        <div>
+          <label for="ed-p1" class="block font-semibold text-[#334155] mb-1">Player 1 *</label>
+          <select id="ed-p1" class="tos-input" [(ngModel)]="editPlayer1Id">
+            @for (p of players(); track p.id) {
+              <option [value]="p.id">{{ p.fullName }} ({{ p.gender }})</option>
+            }
+          </select>
+        </div>
+        <div>
+          <label for="ed-p2" class="block font-semibold text-[#334155] mb-1">Player 2 (Partner) *</label>
+          <select id="ed-p2" class="tos-input" [(ngModel)]="editPlayer2Id">
+            @for (p of players(); track p.id) {
+              <option [value]="p.id">{{ p.fullName }} ({{ p.gender }})</option>
+            }
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="tos-btn-secondary cursor-pointer" (click)="editTeamOpen.set(false)">Cancel</button>
+          <button type="button" class="tos-btn-primary cursor-pointer" (click)="saveEditedTeam()">Save Team Changes</button>
+        </div>
+      </div>
+    </app-tos-modal-shell>
+
+    @if (tournament(); as t) {
+      <app-ma-csv-import-modal
+        [open]="csvImportOpen()"
+        [orgId]="t.organizationId"
+        [initialTournamentId]="t.id"
+        initialScope="TOURNAMENT_CATEGORY"
+        (closed)="csvImportOpen.set(false)"
+        (imported)="loadRegistrations()"
+      />
+    }
   `,
 })
 export class TournamentRegistrationsPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly regApi = inject(PlayerRegistrationService);
   private readonly tourneyApi = inject(TournamentApiService);
   private readonly payApi = inject(PaymentApiService);
@@ -447,6 +561,8 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly selected = signal<RegistrationDto | null>(null);
   protected readonly statusFilter = signal('ALL');
   protected readonly addOpen = signal(false);
+  protected readonly csvImportOpen = signal(false);
+  protected readonly editTeamOpen = signal(false);
   protected readonly formFields = signal<DynamicFormFieldDto[]>([]);
   protected readonly withdrawalRequests = signal<WithdrawalRequestDto[]>([]);
   protected readonly modalUploadingKey = signal<string | null>(null);
@@ -458,11 +574,17 @@ export class TournamentRegistrationsPage implements OnInit {
   protected selectedPoolB: string | null = null;
   protected modalCustomValues: Record<string, CustomValueInput> = {};
 
+  protected editTargetRegId = '';
+  protected editPlayer1Id = '';
+  protected editPlayer2Id = '';
+  protected editTeamName = '';
+
   protected readonly regForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
     playerId: ['', Validators.required],
     partnerPlayerId: [''],
     partnerWanted: [false],
+    teamName: [''],
     couponCode: [''],
   });
 
@@ -476,6 +598,38 @@ export class TournamentRegistrationsPage implements OnInit {
   protected selectedCategoryIsDoubles(): boolean {
     const cid = this.regForm.controls.categoryId.value;
     return this.categories().find((c) => c.id === cid)?.matchFormat === 'DOUBLES';
+  }
+
+  protected selectedCategoryIsMixed(): boolean {
+    const cid = this.regForm.controls.categoryId.value;
+    const cat = this.categories().find((c) => c.id === cid);
+    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
+  }
+
+  protected modalGenderWarning(): string | null {
+    const cid = this.regForm.controls.categoryId.value;
+    const cat = this.categories().find((c) => c.id === cid);
+    const p1 = this.players().find((p) => p.id === this.regForm.controls.playerId.value);
+    if (!cat || !p1) return null;
+
+    if (cat.matchFormat !== 'DOUBLES') {
+      if (cat.gender === 'MALE' && p1.gender !== 'MALE') return `${cat.name} requires a Male player.`;
+      if (cat.gender === 'FEMALE' && p1.gender !== 'FEMALE') return `${cat.name} requires a Female player.`;
+      return null;
+    }
+    if (this.regForm.controls.partnerWanted.value) return null;
+    const p2 = this.players().find((p) => p.id === this.regForm.controls.partnerPlayerId.value);
+    if (!p2) return null;
+    if (p1.id === p2.id) return 'Primary player and partner cannot be the same athlete.';
+    if (this.selectedCategoryIsMixed()) {
+      const valid = (p1.gender === 'MALE' && p2.gender === 'FEMALE') || (p1.gender === 'FEMALE' && p2.gender === 'MALE');
+      if (!valid) return `Mixed Doubles requires 1 Male and 1 Female player (${p1.gender} + ${p2.gender} is invalid).`;
+    } else if (cat.gender === 'MALE' && (p1.gender !== 'MALE' || p2.gender !== 'MALE')) {
+      return `${cat.name} requires two Male players.`;
+    } else if (cat.gender === 'FEMALE' && (p1.gender !== 'FEMALE' || p2.gender !== 'FEMALE')) {
+      return `${cat.name} requires two Female players.`;
+    }
+    return null;
   }
 
   protected countByStatus(st: string): number {
@@ -625,6 +779,35 @@ export class TournamentRegistrationsPage implements OnInit {
     this.addOpen.set(true);
   }
 
+  protected openEditTeamModal(sel: RegistrationDto): void {
+    this.editTargetRegId = sel.id;
+    this.editPlayer1Id = sel.player1Id ?? '';
+    this.editPlayer2Id = sel.player2Id ?? '';
+    this.editTeamName = sel.teamName ?? '';
+    this.editTeamOpen.set(true);
+  }
+
+  protected saveEditedTeam(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid || !this.editTargetRegId || !this.editPlayer1Id || !this.editPlayer2Id) return;
+    this.regApi
+      .updateDoublesTeam(orgId, tid, this.editTargetRegId, {
+        playerId: this.editPlayer1Id,
+        partnerPlayerId: this.editPlayer2Id,
+        teamName: this.editTeamName.trim() || null,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.editTeamOpen.set(false);
+          this.selected.set(updated);
+          this.toast.show({ title: `Updated team: ${updated.displayParticipant}`, tone: 'success' });
+          this.loadRegistrations();
+        },
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unable to update team.', tone: 'error' }),
+      });
+  }
+
   protected reopenRegistration(): void {
     const orgId = this.auth.activeOrganization()?.id;
     const t = this.tournament();
@@ -658,6 +841,7 @@ export class TournamentRegistrationsPage implements OnInit {
         playerId: v.playerId,
         partnerPlayerId: v.partnerWanted ? null : (v.partnerPlayerId ? v.partnerPlayerId : null),
         partnerWanted: v.partnerWanted,
+        teamName: v.teamName?.trim() ? v.teamName.trim() : null,
         autoConfirmPartner: true,
         couponCode: v.couponCode?.trim() ? v.couponCode.trim() : null,
         customValues: Object.values(this.modalCustomValues),

@@ -3,6 +3,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { Router, RouterLink } from '@angular/router';
 import type { EChartsCoreOption } from 'echarts/core';
 import { AuthService } from '../../core/auth/auth.service';
+import { ViewportService } from '../../core/layout/viewport.service';
 import {
   PaymentApiService,
   PaymentOrderDto,
@@ -85,8 +86,49 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               @switch (activeTab()) {
                 @case ('transactions') {
                   <h2 class="text-base font-bold text-[#0F172A]">Payment Orders &amp; Transactions ({{ d.orders.length }})</h2>
-                  <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left">
+                  @if (viewport.isBelowMd()) {
+                    <!-- Mobile Payment Order Cards (< md) -->
+                    <div class="divide-y divide-[#F1F5F9]">
+                    @if (d.orders.length === 0) {
+                      <p class="py-10 text-center text-sm text-[#64748B]">
+                        No payment orders created yet. Create a paid tournament registration or collect an entry fee to begin.
+                      </p>
+                    } @else {
+                      @for (o of d.orders; track o.id) {
+                        <div class="py-3.5 space-y-2 text-xs">
+                          <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                              <p class="font-mono font-bold text-[#0F172A] truncate">{{ o.gatewayOrderId }}</p>
+                              <p class="text-[#64748B] truncate">{{ o.payerName || o.referenceType }}</p>
+                            </div>
+                            <app-tos-status-badge [label]="o.status" [tone]="statusTone(o.status)" />
+                          </div>
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                              <app-tos-status-badge [label]="o.domain" tone="info" />
+                              <span class="font-bold text-sm text-[#0F172A] tabular-nums">{{ formatInr(o.amountMinor) }}</span>
+                            </div>
+                            <div class="flex gap-2">
+                              @if (o.status === 'CREATED' || o.status === 'PENDING') {
+                                <button type="button" class="tos-btn-primary !min-h-[44px] px-3 text-xs cursor-pointer" (click)="openCheckout(o.id)">
+                                  Checkout →
+                                </button>
+                              }
+                              @if (o.status === 'PAID') {
+                                <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#DC2626] cursor-pointer" (click)="openRefund(o)">
+                                  Refund
+                                </button>
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    }
+                    </div>
+                  } @else {
+                    <!-- Tablet & Desktop Orders Table (>= md) -->
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-sm text-left">
                       <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
                         <tr>
                           <th class="py-2.5 pr-3">Order ID</th>
@@ -130,6 +172,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       </tbody>
                     </table>
                   </div>
+                  }
                 }
 
                 @case ('refunds') {
@@ -227,6 +270,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 })
 export class PaymentsDashboardPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(ViewportService);
   private readonly api = inject(PaymentApiService);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
