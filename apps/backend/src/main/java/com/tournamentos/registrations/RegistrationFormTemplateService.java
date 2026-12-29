@@ -225,7 +225,7 @@ public class RegistrationFormTemplateService {
             new CoreFieldSummary("Full Name (Employee / Student / Player Name)", "TEXT", true, "Primary player identity on draws & certificates"),
             new CoreFieldSummary("Mobile Number", "TEXT", true, "Court call alerts & QR self check-in OTP"),
             new CoreFieldSummary("Email Address", "TEXT", true, "Registration pass & confirmation"),
-            new CoreFieldSummary("Date of Birth", "DATE", true, "Age & Weight Runner (45+) eligibility check"),
+            new CoreFieldSummary("Date of Birth", "DATE", true, "Age & Veterans (45+) eligibility check"),
             new CoreFieldSummary("Gender", "RADIO", true, "Category eligibility verification")
     );
 

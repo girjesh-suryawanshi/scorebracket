@@ -175,25 +175,28 @@ public class PlayerService {
         PlayerEntity p = findOwned(orgId, playerId);
         String ag = ageGroup != null ? ageGroup.trim().toUpperCase(Locale.ROOT) : "";
         String disc = discipline != null ? discipline.trim().toUpperCase(Locale.ROOT) : "";
-        boolean weightRunner45 = "WEIGHT_RUNNER".equals(ag)
+        boolean veterans45 = "WEIGHT_RUNNER".equals(ag)
+                || "VETERANS".equals(ag)
                 || "45+".equals(ag)
                 || "AGE_45_PLUS".equals(ag)
                 || ag.contains("WEIGHT")
+                || ag.contains("VETERAN")
                 || "WEIGHT_RUNNER".equals(disc)
+                || "VETERANS".equals(disc)
                 || "WR".equals(disc)
                 || "WRD".equals(disc)
                 || "WRXD".equals(disc)
                 || "WR_DOUBLES".equals(disc)
                 || "WR_XD".equals(disc);
-        if (weightRunner45) {
+        if (veterans45) {
             if (p.getDateOfBirth() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Weight Runner (Age > 45) category requires Date of Birth on file for player: " + p.getFullName());
+                        "Veterans (Age > 45) category requires Date of Birth on file for player: " + p.getFullName());
             }
             int ageYears = java.time.Period.between(p.getDateOfBirth(), java.time.LocalDate.now()).getYears();
             if (ageYears <= 45) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Weight Runner category requires participant age strictly greater than 45 (player "
+                        "Veterans category requires participant age strictly greater than 45 (player "
                                 + p.getFullName() + " is " + ageYears + ").");
             }
         }

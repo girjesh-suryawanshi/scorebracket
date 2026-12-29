@@ -66,6 +66,8 @@ export interface DashboardTournamentItemDto {
   completedMatchesCount: number;
   liveMatchesCount: number;
   certificatesCount: number;
+  formFieldCount?: number;
+  checkInEnabled?: boolean;
   completionPercent: number;
   currentStageLabel: string;
   nextActionLabel: string;

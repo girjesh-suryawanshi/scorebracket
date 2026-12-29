@@ -80,7 +80,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <nav class="flex flex-wrap gap-2 pt-2 border-t border-white/15 text-xs font-semibold">
               <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-white text-[#06182F] px-3 py-1.5">Overview</a>
               <a [routerLink]="['/app/tournaments', t.id, 'registrations']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Registrations</a>
-              <a [routerLink]="['/app/tournaments', t.id, 'check-in']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">QR Check-In</a>
+              @if (t.checkInEnabled !== false) {
+                <a [routerLink]="['/app/tournaments', t.id, 'check-in']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">QR Check-In</a>
+              }
               <a [routerLink]="['/app/tournaments', t.id, 'form-builder']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Form Builder</a>
               <a [routerLink]="['/app/tournaments', t.id, 'categories']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Categories ({{ t.categories.length }})</a>
               <a [routerLink]="['/app/tournaments', t.id, 'draws']" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-white">Draws &amp; Fixtures</a>
@@ -105,6 +107,15 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Level</dt><dd class="font-semibold">{{ t.level }}</dd></div>
                 <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Slug</dt><dd class="font-mono text-[#0755FF]">/{{ t.slug }}</dd></div>
                 <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Timezone</dt><dd class="font-semibold">{{ t.timezone }}</dd></div>
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <dt class="text-[#64748B]">QR Player Check-In</dt>
+                  <dd class="flex items-center gap-2">
+                    <app-tos-status-badge [label]="t.checkInEnabled !== false ? 'ENABLED' : 'OPTIONAL / OFF'" [tone]="t.checkInEnabled !== false ? 'success' : 'neutral'" />
+                    <button type="button" class="text-[11px] font-bold text-[#0755FF] hover:underline cursor-pointer" (click)="toggleCheckInEnabled(t)">
+                      {{ t.checkInEnabled !== false ? 'Disable' : 'Enable' }}
+                    </button>
+                  </dd>
+                </div>
               </dl>
             </section>
 
@@ -281,6 +292,24 @@ export class TournamentOverviewPage implements OnInit {
         this.toast.show({ title: `Tournament transitioned to ${targetStatus}.`, tone: 'success' });
       },
       error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Transition blocked.', tone: 'error' }),
+    });
+  }
+
+  protected toggleCheckInEnabled(t: TournamentDetailDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId) return;
+    const nextVal = t.checkInEnabled === false;
+    this.api.updateTournament(orgId, t.id, { checkInEnabled: nextVal }).subscribe({
+      next: (updated) => {
+        this.detail.set(updated);
+        this.toast.show({
+          title: nextVal
+            ? 'QR Check-In enabled for this tournament.'
+            : 'QR Check-In disabled. Draws, scheduling & match progression continue uninterrupted.',
+          tone: 'success',
+        });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not update check-in setting.', tone: 'error' }),
     });
   }
 

@@ -96,6 +96,12 @@ class TournamentEntity {
     @Column(name = "is_public", nullable = false)
     private boolean publicTournament;
 
+    @Column(name = "check_in_enabled", nullable = false)
+    private boolean checkInEnabled = true;
+
+    @Column(name = "separation_config_json", columnDefinition = "TEXT")
+    private String separationConfigJson;
+
     @Column(name = "banner_asset_id")
     private UUID bannerAssetId;
 
@@ -210,6 +216,8 @@ class TournamentEntity {
     Integer getMaxPlayers() { return maxPlayers; }
     boolean isAllowWaitlist() { return allowWaitlist; }
     boolean isPublicTournament() { return publicTournament; }
+    boolean isCheckInEnabled() { return checkInEnabled; }
+    String getSeparationConfigJson() { return separationConfigJson; }
     UUID getBannerAssetId() { return bannerAssetId; }
     UUID getLogoAssetId() { return logoAssetId; }
     int getCurrentWizardStep() { return currentWizardStep; }
@@ -244,6 +252,8 @@ class TournamentEntity {
     void setMaxPlayers(Integer maxPlayers) { this.maxPlayers = maxPlayers; }
     void setAllowWaitlist(boolean allowWaitlist) { this.allowWaitlist = allowWaitlist; }
     void setPublicTournament(boolean publicTournament) { this.publicTournament = publicTournament; }
+    void setCheckInEnabled(boolean checkInEnabled) { this.checkInEnabled = checkInEnabled; }
+    void setSeparationConfigJson(String separationConfigJson) { this.separationConfigJson = separationConfigJson; }
     void setBannerAssetId(UUID bannerAssetId) { this.bannerAssetId = bannerAssetId; }
     void setLogoAssetId(UUID logoAssetId) { this.logoAssetId = logoAssetId; }
     void setCurrentWizardStep(int currentWizardStep) { this.currentWizardStep = currentWizardStep; }

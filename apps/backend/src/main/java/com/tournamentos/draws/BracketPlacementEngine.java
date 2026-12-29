@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
@@ -97,6 +98,35 @@ final class BracketPlacementEngine {
             applyAffiliationSeparation(slots, affiliations);
         }
         return slots;
+    }
+
+    static List<String> analyzeKnockoutSeparationWarnings(List<BracketSlot> slots, Map<UUID, String> affiliations) {
+        if (affiliations == null || affiliations.isEmpty() || slots == null || slots.isEmpty()) {
+            return List.of();
+        }
+        List<String> warnings = new ArrayList<>();
+        int totalPairs = slots.size() / 2;
+        Map<String, Integer> freq = new HashMap<>();
+        for (BracketSlot s : slots) {
+            String aff = affiliationOf(s, affiliations);
+            if (aff != null) {
+                freq.merge(aff, 1, Integer::sum);
+            }
+        }
+        for (var e : freq.entrySet()) {
+            if (e.getValue() > totalPairs) {
+                warnings.add("Complete Round-1 separation is impossible for '" + e.getKey() + "' (" + e.getValue()
+                        + " entrants across " + totalPairs + " Round-1 matches); balanced distribution applied.");
+            }
+        }
+        for (int i = 0; i + 1 < slots.size(); i += 2) {
+            String affA = affiliationOf(slots.get(i), affiliations);
+            String affB = affiliationOf(slots.get(i + 1), affiliations);
+            if (affA != null && affA.equals(affB)) {
+                warnings.add("Round-1 match #" + ((i / 2) + 1) + " pairs two entrants with '" + affA + "'.");
+            }
+        }
+        return warnings;
     }
 
     private static void applyAffiliationSeparation(List<BracketSlot> slots, Map<UUID, String> affiliations) {
@@ -211,6 +241,18 @@ final class BracketPlacementEngine {
             Map<UUID, String> affiliations,
             String separationMode
     ) {
+        return partitionSnakeGroups(entrants, groupCount, randomSeed, affiliations, separationMode, Map.of(), null);
+    }
+
+    static List<List<SeedingService.SeedingEntryDto>> partitionSnakeGroups(
+            List<SeedingService.SeedingEntryDto> entrants,
+            int groupCount,
+            long randomSeed,
+            Map<UUID, String> affiliations,
+            String separationMode,
+            Map<String, String> explicitGroupMap,
+            List<String> warningsOut
+    ) {
         List<SeedingService.SeedingEntryDto> ordered = new ArrayList<>(entrants);
         ordered.sort((a, b) -> {
             if (a.seedNumber() != null && b.seedNumber() != null) return Integer.compare(a.seedNumber(), b.seedNumber());
@@ -218,12 +260,48 @@ final class BracketPlacementEngine {
             if (b.seedNumber() != null) return 1;
             return a.registrationId().compareTo(b.registrationId());
         });
+
+        Map<String, String> normGroupMap = new HashMap<>();
+        if (explicitGroupMap != null) {
+            for (var e : explicitGroupMap.entrySet()) {
+                if (e.getKey() != null && !e.getKey().isBlank() && e.getValue() != null && !e.getValue().isBlank()) {
+                    String gVal = e.getValue().trim().toUpperCase(Locale.ROOT);
+                    if (gVal.startsWith("GROUP ")) gVal = gVal.substring(6).trim();
+                    normGroupMap.put(e.getKey().trim().toLowerCase(Locale.ROOT), gVal);
+                }
+            }
+        }
+
+        List<List<SeedingService.SeedingEntryDto>> groups = new ArrayList<>(groupCount);
+        for (int g = 0; g < groupCount; g++) {
+            groups.add(new ArrayList<>());
+        }
+
+        List<SeedingService.SeedingEntryDto> remaining = new ArrayList<>();
+        if (!normGroupMap.isEmpty() && affiliations != null && !affiliations.isEmpty()
+                && separationMode != null && !"NONE".equalsIgnoreCase(separationMode)) {
+            for (SeedingService.SeedingEntryDto e : ordered) {
+                String aff = affiliations.get(e.registrationId());
+                String targetCode = aff != null ? normGroupMap.get(aff.trim().toLowerCase(Locale.ROOT)) : null;
+                if (targetCode != null && targetCode.length() == 1) {
+                    int idx = targetCode.charAt(0) - 'A';
+                    if (idx >= 0 && idx < groupCount) {
+                        groups.get(idx).add(e);
+                        continue;
+                    }
+                }
+                remaining.add(e);
+            }
+        } else {
+            remaining.addAll(ordered);
+        }
+
         int unseededIdx = 0;
-        while (unseededIdx < ordered.size() && ordered.get(unseededIdx).seedNumber() != null) {
+        while (unseededIdx < remaining.size() && remaining.get(unseededIdx).seedNumber() != null) {
             unseededIdx++;
         }
-        if (unseededIdx < ordered.size()) {
-            List<SeedingService.SeedingEntryDto> unseeded = ordered.subList(unseededIdx, ordered.size());
+        if (unseededIdx < remaining.size()) {
+            List<SeedingService.SeedingEntryDto> unseeded = remaining.subList(unseededIdx, remaining.size());
             Collections.shuffle(unseeded, new Random(randomSeed));
             if (affiliations != null && !affiliations.isEmpty()
                     && separationMode != null && !"NONE".equalsIgnoreCase(separationMode)) {
@@ -254,14 +332,37 @@ final class BracketPlacementEngine {
             }
         }
 
-        List<List<SeedingService.SeedingEntryDto>> groups = new ArrayList<>(groupCount);
-        for (int g = 0; g < groupCount; g++) {
-            groups.add(new ArrayList<>());
+        // Balance remaining entrants into smallest groups respecting snake balance
+        for (SeedingService.SeedingEntryDto e : remaining) {
+            int bestIdx = 0;
+            int minSize = Integer.MAX_VALUE;
+            for (int g = 0; g < groupCount; g++) {
+                if (groups.get(g).size() < minSize) {
+                    minSize = groups.get(g).size();
+                    bestIdx = g;
+                }
+            }
+            groups.get(bestIdx).add(e);
         }
-        for (int i = 0; i < ordered.size(); i++) {
-            int cycle = i / groupCount;
-            int idx = (cycle % 2 == 0) ? (i % groupCount) : (groupCount - 1 - (i % groupCount));
-            groups.get(idx).add(ordered.get(i));
+
+        if (warningsOut != null && affiliations != null && !affiliations.isEmpty()
+                && separationMode != null && !"NONE".equalsIgnoreCase(separationMode)) {
+            for (int g = 0; g < groups.size(); g++) {
+                String code = String.valueOf((char) ('A' + g));
+                Map<String, Integer> groupAttrCounts = new HashMap<>();
+                for (var e : groups.get(g)) {
+                    String aff = affiliations.get(e.registrationId());
+                    if (aff != null && !aff.isBlank()) {
+                        groupAttrCounts.merge(aff, 1, Integer::sum);
+                    }
+                }
+                for (var entry : groupAttrCounts.entrySet()) {
+                    if (entry.getValue() > 1 && normGroupMap.isEmpty()) {
+                        warningsOut.add("Group " + code + " contains " + entry.getValue()
+                                + " entrants with '" + entry.getKey() + "' because total participants exceed group separation slots.");
+                    }
+                }
+            }
         }
         return groups;
     }

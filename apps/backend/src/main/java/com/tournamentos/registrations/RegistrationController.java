@@ -252,6 +252,18 @@ public class RegistrationController {
         return registrationService.registerManualWithPlayer(orgId, tournamentId, principal.userId(), request);
     }
 
+    @PostMapping("/bulk-action")
+    @Operation(summary = "Bulk approve or reject selected or all pending registrations with per-entry rule validation")
+    public RegistrationService.BulkActionResultDto bulkAction(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestBody RegistrationService.BulkRegistrationActionRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return registrationService.bulkAction(orgId, tournamentId, principal.userId(), request);
+    }
+
     @PostMapping("/{registrationId}/approve")
     @Operation(summary = "Approve registration and eligibility verification")
     public RegistrationService.RegistrationDto approveRegistration(

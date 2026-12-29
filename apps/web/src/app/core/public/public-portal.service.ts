@@ -48,6 +48,7 @@ export interface PublicTournamentDetailDto {
   uniqueIdentityRule?: UniqueIdentityRuleConfig;
   categoryLimitRule?: CategoryLimitRuleConfig;
   ruleSummaryText?: string;
+  checkInEnabled?: boolean;
 }
 
 export interface PublicTournamentSummaryDto {
@@ -151,6 +152,54 @@ export interface PublicRegistrationRequestPayload {
   partnerWanted?: boolean;
   partnerNotes?: string;
   teamName?: string;
+  partnerCustomValues?: CustomValueInput[];
+}
+
+export interface CategoryPartnerEntryPayload {
+  categoryId: string;
+  partnerFullName?: string;
+  partnerEmail?: string;
+  partnerPhone?: string;
+  partnerGender?: string;
+  partnerDateOfBirth?: string | null;
+  partnerWanted?: boolean;
+  partnerNotes?: string;
+  teamName?: string;
+  customValues?: CustomValueInput[];
+  partnerCustomValues?: CustomValueInput[];
+}
+
+export interface MultiCategoryPublicRegistrationPayload {
+  fullName: string;
+  email: string;
+  phone?: string;
+  gender: string;
+  dateOfBirth?: string | null;
+  clubName?: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  couponCode?: string;
+  customValues?: CustomValueInput[];
+  categoryEntries: CategoryPartnerEntryPayload[];
+}
+
+export interface MultiCategoryRegistrationItem {
+  categoryId: string;
+  categoryName: string;
+  registrationCode: string;
+  status: string;
+  paymentStatus: string;
+  paymentOrderId: string | null;
+  gatewayOrderId: string | null;
+  amountMinor: number;
+  currency: string;
+}
+
+export interface MultiCategoryRegistrationResponse {
+  primaryRegistrationCode: string;
+  totalAmountMinor: number;
+  currency: string;
+  registrations: MultiCategoryRegistrationItem[];
 }
 
 export interface PublicRegistrationResponse {
@@ -256,6 +305,13 @@ export class PublicPortalApiService {
     return this.http.post<PublicRegistrationResponse>(`/api/v1/public/tournaments/${slug}/register`, payload);
   }
 
+  registerMultiCategory(slug: string, payload: MultiCategoryPublicRegistrationPayload) {
+    return this.http.post<MultiCategoryRegistrationResponse>(
+      `/api/v1/public/tournaments/${slug}/register-multi`,
+      payload,
+    );
+  }
+
   getSandboxSignature(slug: string, orderId: string, gatewayPaymentId: string) {
     return this.http.get<{ gatewayOrderId: string; gatewayPaymentId: string; signature: string }>(
       `/api/v1/public/tournaments/${slug}/checkout/${orderId}/sandbox-signature`,
@@ -284,6 +340,13 @@ export class PublicPortalApiService {
 
   submitTokenizedRegistration(token: string, payload: PublicRegistrationRequestPayload) {
     return this.http.post<PublicRegistrationResponse>(`/api/v1/public/links/registration/${token}/submit`, payload);
+  }
+
+  submitTokenizedMultiCategory(token: string, payload: MultiCategoryPublicRegistrationPayload) {
+    return this.http.post<MultiCategoryRegistrationResponse>(
+      `/api/v1/public/links/registration/${token}/submit-multi`,
+      payload,
+    );
   }
 
   confirmTokenizedCheckout(token: string, orderId: string, gatewayPaymentId: string, signature: string) {

@@ -100,74 +100,118 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   </p>
                 }
               </div>
-              <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-3 text-sm">
-                <div>
-                  <label for="pub-reg-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category</label>
-                  <select id="pub-reg-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm">
+              <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-4 text-sm">
+                <!-- Category Selection Card -->
+                <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 space-y-2">
+                  <label for="pub-reg-cat" class="block text-xs font-bold uppercase tracking-wider text-[#14243A]">Step 1 · Competition Category *</label>
+                  <select id="pub-reg-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
                     @for (c of t.categories; track c.id) {
                       <option [value]="c.id">{{ c.name }} ({{ c.entryFeeMinor === 0 ? 'Free' : (c.entryFeeMinor / 100) + ' ' + c.currency }})</option>
                     }
                   </select>
                 </div>
-                <div class="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label for="pub-reg-name" class="block text-xs font-semibold text-[#334155] mb-1">Player Full Name</label>
-                    <input id="pub-reg-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
+
+                <!-- Primary Player Details + Custom Fields Unified Blue Card -->
+                <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 space-y-3.5">
+                  <div class="flex items-center gap-2 border-b border-blue-200/80 pb-2.5">
+                    <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold uppercase">Player 1</span>
+                    <p class="text-xs font-bold text-[#0F172A]">Primary Player &amp; Organization Details</p>
                   </div>
-                  <div>
-                    <label for="pub-reg-email" class="block text-xs font-semibold text-[#334155] mb-1">Email</label>
-                    <input id="pub-reg-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
-                  </div>
-                </div>
-                <div class="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label for="pub-reg-gender" class="block text-xs font-semibold text-[#334155] mb-1">Gender</label>
-                    <select id="pub-reg-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm">
-                      <option value="MALE">Male</option>
-                      <option value="FEMALE">Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="pub-reg-club" class="block text-xs font-semibold text-[#334155] mb-1">Club / Academy</label>
-                    <input id="pub-reg-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
-                  </div>
-                  <div>
-                    <label for="pub-reg-phone" class="block text-xs font-semibold text-[#334155] mb-1">Mobile Number</label>
-                    <input id="pub-reg-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
-                  </div>
-                  <div>
-                    <label for="pub-reg-dob" class="block text-xs font-semibold text-[#334155] mb-1">Date of Birth</label>
-                    <input id="pub-reg-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm" />
-                  </div>
-                </div>
-                @if (selectedCatFormat() === 'DOUBLES') {
-                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
-                    <p class="text-xs font-bold text-[#14243A]">
-                      {{ isMixedCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Pair & Team Details' }}
-                    </p>
+                  <div class="grid sm:grid-cols-2 gap-3">
                     <div>
-                      <label for="pub-reg-teamname" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+                      <label for="pub-reg-name" class="block text-xs font-semibold text-[#1E293B] mb-1">Player Full Name *</label>
+                      <input id="pub-reg-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="pub-reg-email" class="block text-xs font-semibold text-[#1E293B] mb-1">Email *</label>
+                      <input id="pub-reg-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="pub-reg-phone" class="block text-xs font-semibold text-[#1E293B] mb-1">Mobile Number</label>
+                      <input id="pub-reg-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                    </div>
+                    <div>
+                      <label for="pub-reg-dob" class="block text-xs font-semibold text-[#1E293B] mb-1">Date of Birth</label>
+                      <input id="pub-reg-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="pub-reg-gender" class="block text-xs font-semibold text-[#1E293B] mb-1">Gender *</label>
+                      <select id="pub-reg-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                        <option value="MALE">Male</option>
+                        <option value="FEMALE">Female</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="pub-reg-club" class="block text-xs font-semibold text-[#1E293B] mb-1">Club / Academy / Unit</label>
+                      <input id="pub-reg-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                  @if (visibleDynamicFields().length > 0) {
+                    <div class="border-t border-blue-200/80 pt-3 space-y-2">
+                      <p class="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">Organization &amp; Custom Fields</p>
+                      <app-dynamic-form-fields-renderer
+                        [fields]="visibleDynamicFields()"
+                        [values]="customValues"
+                        (valuesChange)="customValues = $event"
+                        [gridLayout]="true"
+                        idPrefix="slugdyn_"
+                      />
+                    </div>
+                  }
+                </div>
+
+                <!-- Doubles / Mixed Doubles Partner Card (Distinct Teal / Amber Styling) -->
+                @if (selectedCatFormat() === 'DOUBLES') {
+                  <div
+                    class="rounded-2xl border-2 p-4 space-y-3"
+                    [class]="isMixedCategory() ? 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-[#FFFDF7] to-orange-50/65' : 'border-teal-300 bg-gradient-to-br from-teal-50/90 via-[#F6FEFC] to-emerald-50/70'"
+                  >
+                    <div class="flex items-center gap-2 border-b pb-2.5" [class]="isMixedCategory() ? 'border-amber-200' : 'border-teal-200'">
+                      <span
+                        class="rounded-full text-white px-2.5 py-0.5 text-[10px] font-bold uppercase"
+                        [class]="isMixedCategory() ? 'bg-[#D97706]' : 'bg-[#0D9488]'"
+                      >
+                        {{ isMixedCategory() ? 'Mixed Partner' : 'Doubles Partner' }}
+                      </span>
+                      <p class="text-xs font-bold text-[#0F172A]">
+                        {{ isMixedCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Pair & Partner Details' }}
+                      </p>
+                    </div>
+                    <div>
+                      <label for="pub-reg-teamname" class="block text-xs font-semibold text-[#1E293B] mb-1">Team Name (Optional)</label>
                       <input id="pub-reg-teamname" type="text" formControlName="teamName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. City Smashers" />
                     </div>
                     <div class="grid sm:grid-cols-2 gap-3">
                       <div>
-                        <label for="pub-reg-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
+                        <label for="pub-reg-pname" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Full Name *</label>
                         <input id="pub-reg-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                       </div>
                       <div>
-                        <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email *</label>
+                        <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Email *</label>
                         <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                       </div>
                       <div>
-                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#334155] mb-1">Partner Phone</label>
+                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Phone</label>
                         <input id="pub-reg-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                       </div>
                       <div>
-                        <label for="pub-reg-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender *</label>
+                        <label for="pub-reg-pgender" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Gender *</label>
                         <select id="pub-reg-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
                           <option value="MALE">Male</option>
                           <option value="FEMALE">Female</option>
                         </select>
+                      </div>
+                      <div>
+                        <label for="pub-reg-pemp" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Employee Number</label>
+                        <input id="pub-reg-pemp" type="text" formControlName="partnerEmployeeNumber" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. EMP-2045" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-pdesig" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Designation</label>
+                        <input id="pub-reg-pdesig" type="text" formControlName="partnerDesignation" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Senior Engineer" />
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label for="pub-reg-ppost" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Place of Posting</label>
+                        <input id="pub-reg-ppost" type="text" formControlName="partnerPlaceOfPosting" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Mumbai HQ / Indore Plant" />
                       </div>
                     </div>
                     @if (mixedWarning(); as mw) {
@@ -175,16 +219,6 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         {{ mw }}
                       </p>
                     }
-                  </div>
-                }
-                @if (visibleDynamicFields().length > 0) {
-                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                    <app-dynamic-form-fields-renderer
-                      [fields]="visibleDynamicFields()"
-                      [values]="customValues"
-                      (valuesChange)="customValues = $event"
-                      idPrefix="slugdyn_"
-                    />
                   </div>
                 }
                 @if (regError()) {
@@ -350,6 +384,9 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     partnerEmail: [''],
     partnerPhone: [''],
     partnerGender: ['FEMALE'],
+    partnerEmployeeNumber: [''],
+    partnerDesignation: [''],
+    partnerPlaceOfPosting: [''],
   });
 
   protected selectedCatFormat(): string {
@@ -425,6 +462,16 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     this.regBusy.set(true);
     this.regError.set('');
     const raw = this.regForm.getRawValue();
+    const partnerCustomValues: CustomValueInput[] = [];
+    if (raw.partnerEmployeeNumber.trim()) {
+      partnerCustomValues.push({ fieldKey: 'employee_number', valueText: raw.partnerEmployeeNumber.trim() });
+    }
+    if (raw.partnerDesignation.trim()) {
+      partnerCustomValues.push({ fieldKey: 'designation', valueText: raw.partnerDesignation.trim() });
+    }
+    if (raw.partnerPlaceOfPosting.trim()) {
+      partnerCustomValues.push({ fieldKey: 'place_of_posting', valueText: raw.partnerPlaceOfPosting.trim() });
+    }
     this.api
       .registerPlayer(t.slug, {
         ...raw,
@@ -435,6 +482,7 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         partnerPhone: raw.partnerPhone || undefined,
         partnerGender: raw.partnerGender || undefined,
         customValues: Object.values(this.customValues),
+        partnerCustomValues: partnerCustomValues.length > 0 ? partnerCustomValues : undefined,
       })
       .subscribe({
       next: (res) => {

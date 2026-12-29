@@ -181,15 +181,19 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <div>
                       <label for="f-type" class="block font-semibold text-[#334155] mb-1">Field Type *</label>
                       <select id="f-type" [(ngModel)]="form.fieldType" class="tos-input">
-                        <option value="TEXT">Text Input</option>
-                        <option value="NUMBER">Number Input</option>
-                        <option value="DROPDOWN">Dropdown / Select</option>
-                        <option value="RADIO">Radio Buttons</option>
-                        <option value="CHECKBOX">Checkbox</option>
-                        <option value="DATE">Date Picker</option>
-                        <option value="TEXTAREA">Text Area</option>
-                        <option value="FILE">File / Image Upload</option>
+                        <option value="TEXT">Text Input (e.g. Employee ID)</option>
+                        <option value="NUMBER">Number Input (e.g. Jersey Size)</option>
+                        <option value="EMAIL">Email Address (e.g. Work Email)</option>
+                        <option value="PHONE">Mobile Number (e.g. +91 9876543210)</option>
+                        <option value="DATE">Date Picker (e.g. Joining Date)</option>
+                        <option value="DROPDOWN">Dropdown / Select (Choose 1)</option>
+                        <option value="RADIO">Radio Buttons (Quick Options)</option>
+                        <option value="CHECKBOX">Checkbox (Consent / Yes-No)</option>
+                        <option value="TEXTAREA">Long Text Area (e.g. Medical Note)</option>
+                        <option value="FILE">File Upload (PDF / Document)</option>
+                        <option value="IMAGE">Image Upload (Player Photo / ID)</option>
                       </select>
+                      <p class="text-[10px] text-[#64748B] mt-1">{{ fieldTypeHint(form.fieldType) }}</p>
                     </div>
                     <div>
                       <label for="f-key" class="block font-semibold text-[#334155] mb-1">Field Key (auto if empty)</label>
@@ -207,9 +211,50 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </div>
 
                   @if (form.fieldType === 'DROPDOWN' || form.fieldType === 'RADIO') {
-                    <div>
-                      <label for="f-opts" class="block font-semibold text-[#334155] mb-1">Dropdown / Radio Options (comma-separated) *</label>
-                      <input id="f-opts" type="text" [(ngModel)]="form.optionsText" class="tos-input" placeholder="Engineering, Operations, Finance, HR" />
+                    <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <label for="f-new-opt" class="font-semibold text-[#334155]">Options List *</label>
+                        <span class="text-[10px] text-[#64748B]">Players pick 1 option</span>
+                      </div>
+                      <div class="flex gap-1.5">
+                        <input
+                          id="f-new-opt"
+                          type="text"
+                          [(ngModel)]="newOptionText"
+                          (keyup.enter)="addOptionItem()"
+                          class="tos-input flex-1"
+                          placeholder="Add option (e.g. Engineering)"
+                        />
+                        <button type="button" class="tos-btn-secondary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="addOptionItem()">
+                          + Add
+                        </button>
+                      </div>
+                      @if (optionItems.length > 0) {
+                        <ul class="space-y-1">
+                          @for (opt of optionItems; track $index; let oi = $index) {
+                            <li class="flex items-center gap-1.5 rounded bg-white border border-[#E2E8F0] px-2 py-1">
+                              <input
+                                type="text"
+                                [ngModel]="opt"
+                                (ngModelChange)="updateOptionItem(oi, $event)"
+                                class="flex-1 text-xs border-0 bg-transparent focus:outline-none"
+                                [attr.aria-label]="'Option ' + (oi + 1)"
+                              />
+                              <button type="button" class="text-[11px] px-1 text-[#475569] cursor-pointer" [disabled]="oi === 0" (click)="moveOptionItem(oi, -1)" title="Up">↑</button>
+                              <button type="button" class="text-[11px] px-1 text-[#475569] cursor-pointer" [disabled]="oi === optionItems.length - 1" (click)="moveOptionItem(oi, 1)" title="Down">↓</button>
+                              <button type="button" class="text-[11px] px-1 font-bold text-[#DC2626] cursor-pointer" (click)="removeOptionItem(oi)" title="Remove">✕</button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                      <input
+                        id="f-opts"
+                        type="text"
+                        [(ngModel)]="form.optionsText"
+                        (ngModelChange)="syncOptionItemsFromText()"
+                        class="tos-input text-[11px]"
+                        placeholder="Or quick comma-separated: Engineering, Operations, HR"
+                      />
                     </div>
                   }
 
@@ -232,12 +277,12 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <input type="number" [(ngModel)]="form.minVal" class="tos-input" placeholder="Min value" aria-label="Minimum value" />
                         <input type="number" [(ngModel)]="form.maxVal" class="tos-input" placeholder="Max value" aria-label="Maximum value" />
                       </div>
-                    } @else if (form.fieldType === 'FILE') {
+                    } @else if (form.fieldType === 'FILE' || form.fieldType === 'IMAGE') {
                       <div>
                         <label for="f-mb" class="block text-[11px] font-semibold text-[#475569] mb-1">Max File Size (MB, max 10)</label>
                         <input id="f-mb" type="number" min="1" max="10" [(ngModel)]="form.maxFileMb" class="tos-input" />
                       </div>
-                    } @else if (form.fieldType === 'TEXT' || form.fieldType === 'TEXTAREA') {
+                    } @else if (form.fieldType === 'TEXT' || form.fieldType === 'TEXTAREA' || form.fieldType === 'EMAIL' || form.fieldType === 'PHONE') {
                       <div class="grid grid-cols-2 gap-2">
                         <input type="number" min="0" [(ngModel)]="form.minLength" class="tos-input" placeholder="Min length" aria-label="Minimum length" />
                         <input type="number" min="1" [(ngModel)]="form.maxLength" class="tos-input" placeholder="Max length" aria-label="Maximum length" />
@@ -291,6 +336,8 @@ export class RegistrationFormBuilderPage implements OnInit {
 
   protected scopeCategoryId = '';
   protected previewValues: Record<string, CustomValueInput> = {};
+  protected newOptionText = '';
+  protected optionItems: string[] = [];
 
   protected form = {
     categoryId: '',
@@ -340,6 +387,8 @@ export class RegistrationFormBuilderPage implements OnInit {
     this.editingFieldId.set(f.id);
     const rules = this.parseRules(f.validationJson);
     const opts = this.parseOptions(f.optionsJson);
+    this.optionItems = [...opts];
+    this.newOptionText = '';
     this.form = {
       categoryId: f.categoryId ?? '',
       fieldKey: f.fieldKey,
@@ -362,6 +411,8 @@ export class RegistrationFormBuilderPage implements OnInit {
 
   protected resetEditor(): void {
     this.editingFieldId.set(null);
+    this.optionItems = [];
+    this.newOptionText = '';
     this.form = {
       categoryId: this.scopeCategoryId,
       fieldKey: '',
@@ -392,13 +443,12 @@ export class RegistrationFormBuilderPage implements OnInit {
 
     const options =
       this.form.fieldType === 'DROPDOWN' || this.form.fieldType === 'RADIO'
-        ? this.form.optionsText
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
+        ? (this.optionItems.length > 0
+            ? this.optionItems.map((s) => s.trim()).filter(Boolean)
+            : this.form.optionsText.split(',').map((s) => s.trim()).filter(Boolean))
         : [];
     if ((this.form.fieldType === 'DROPDOWN' || this.form.fieldType === 'RADIO') && options.length === 0) {
-      this.toast.show({ title: 'Provide comma-separated options for this field.', tone: 'warning' });
+      this.toast.show({ title: 'Provide at least one option for this field.', tone: 'warning' });
       return;
     }
 
@@ -406,9 +456,9 @@ export class RegistrationFormBuilderPage implements OnInit {
     if (this.form.fieldType === 'NUMBER') {
       if (this.form.minVal !== null) validation['min'] = Number(this.form.minVal);
       if (this.form.maxVal !== null) validation['max'] = Number(this.form.maxVal);
-    } else if (this.form.fieldType === 'FILE') {
+    } else if (this.form.fieldType === 'FILE' || this.form.fieldType === 'IMAGE') {
       if (this.form.maxFileMb !== null) validation['maxFileMb'] = Number(this.form.maxFileMb);
-    } else if (this.form.fieldType === 'TEXT' || this.form.fieldType === 'TEXTAREA') {
+    } else if (this.form.fieldType === 'TEXT' || this.form.fieldType === 'TEXTAREA' || this.form.fieldType === 'EMAIL' || this.form.fieldType === 'PHONE') {
       if (this.form.minLength !== null) validation['minLength'] = Number(this.form.minLength);
       if (this.form.maxLength !== null) validation['maxLength'] = Number(this.form.maxLength);
       if (this.form.pattern.trim()) validation['pattern'] = this.form.pattern.trim();
@@ -445,6 +495,56 @@ export class RegistrationFormBuilderPage implements OnInit {
         this.toast.show({ title: err?.error?.detail ?? 'Could not save field.', tone: 'error' });
       },
     });
+  }
+
+  protected fieldTypeHint(type: string): string {
+    switch (type) {
+      case 'EMAIL': return 'Validates email syntax automatically (e.g. player@company.com).';
+      case 'PHONE': return 'Collects mobile numbers (7-15 digits) with phone keypad on mobile.';
+      case 'IMAGE': return 'Allows uploading PNG/JPG/WEBP images like Player Photo or ID Card.';
+      case 'FILE': return 'Allows uploading PDF or document attachments.';
+      case 'DROPDOWN': return 'Shows a single-select dropdown menu with your options.';
+      case 'RADIO': return 'Displays clickable choice buttons side-by-side.';
+      case 'CHECKBOX': return 'Adds a Yes/No consent or confirmation toggle.';
+      case 'DATE': return 'Displays a calendar date picker.';
+      case 'NUMBER': return 'Accepts numeric input with optional min/max range.';
+      default: return 'Single-line or multi-line text with optional length/pattern rules.';
+    }
+  }
+
+  protected addOptionItem(): void {
+    const val = this.newOptionText.trim();
+    if (!val) return;
+    if (!this.optionItems.includes(val)) {
+      this.optionItems = [...this.optionItems, val];
+      this.form.optionsText = this.optionItems.join(', ');
+    }
+    this.newOptionText = '';
+  }
+
+  protected updateOptionItem(idx: number, nextVal: string): void {
+    const copy = [...this.optionItems];
+    copy[idx] = nextVal;
+    this.optionItems = copy;
+    this.form.optionsText = copy.map((s) => s.trim()).filter(Boolean).join(', ');
+  }
+
+  protected moveOptionItem(idx: number, delta: -1 | 1): void {
+    const target = idx + delta;
+    if (target < 0 || target >= this.optionItems.length) return;
+    const copy = [...this.optionItems];
+    [copy[idx], copy[target]] = [copy[target], copy[idx]];
+    this.optionItems = copy;
+    this.form.optionsText = copy.join(', ');
+  }
+
+  protected removeOptionItem(idx: number): void {
+    this.optionItems = this.optionItems.filter((_, i) => i !== idx);
+    this.form.optionsText = this.optionItems.join(', ');
+  }
+
+  protected syncOptionItemsFromText(): void {
+    this.optionItems = this.form.optionsText.split(',').map((s) => s.trim()).filter(Boolean);
   }
 
   protected moveField(idx: number, delta: -1 | 1): void {

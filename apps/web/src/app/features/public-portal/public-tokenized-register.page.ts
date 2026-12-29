@@ -4,6 +4,7 @@ import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CustomValueInput, DynamicFormFieldDto } from '../../core/players/player-registration.service';
 import {
+  MultiCategoryRegistrationResponse,
   PublicCategoryDto,
   PublicPortalApiService,
   PublicRegistrationResponse,
@@ -83,7 +84,29 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </div>
             </section>
 
-            @if (regResult(); as res) {
+            @if (multiRegResult(); as mres) {
+              <section class="tos-card p-6 space-y-4 border-emerald-200 bg-emerald-50/70">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-lg font-bold text-[#0F172A]">Multi-Category Registration Submitted!</h2>
+                    <p class="text-xs text-[#475569]">Primary Code: <strong class="font-mono text-[#0755FF]">{{ mres.primaryRegistrationCode }}</strong> · Total Fee: <strong>{{ mres.totalAmountMinor === 0 ? 'FREE' : (mres.totalAmountMinor / 100).toFixed(0) + ' ' + mres.currency }}</strong></p>
+                  </div>
+                  <app-tos-status-badge [label]="mres.registrations.length + ' CATEGORIES'" tone="success" />
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  @for (item of mres.registrations; track item.registrationCode) {
+                    <div class="rounded-xl border border-emerald-200 bg-white p-3.5 flex items-center gap-3">
+                      <img [src]="passQrUrl(item.registrationCode)" alt="QR Pass" class="w-20 h-20 rounded border border-[#E2E8F0] shrink-0" />
+                      <div class="text-xs space-y-1 min-w-0">
+                        <p class="font-bold text-[#0F172A] truncate">{{ item.categoryName }}</p>
+                        <p class="font-mono text-[#0755FF] font-semibold">{{ item.registrationCode }}</p>
+                        <p class="text-[#475569]">Status: <strong>{{ item.status }}</strong> · {{ item.paymentStatus }}</p>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </section>
+            } @else if (regResult(); as res) {
               <section class="tos-card p-6 space-y-3 border-emerald-200 bg-emerald-50/70">
                 <div class="flex items-center justify-between gap-2">
                   <h2 class="text-lg font-bold text-[#0F172A]">Registration Submitted!</h2>
@@ -125,136 +148,329 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   }
                 </div>
 
-                <form [formGroup]="regForm" (ngSubmit)="submit()" class="space-y-4 text-sm">
-                  @if (availableFormatFilters().length > 1) {
-                    <div class="space-y-1.5">
-                      <span class="block text-xs font-semibold text-[#334155]">Filter by Badminton Game Format</span>
-                      <div class="flex flex-wrap gap-1.5">
-                        @for (ff of availableFormatFilters(); track ff.key) {
-                          <button
-                            type="button"
-                            class="rounded-full px-3.5 py-2 min-h-[44px] sm:min-h-0 sm:py-1 text-xs font-bold border transition-colors cursor-pointer"
-                            [class]="selectedFormatFilter() === ff.key ? 'bg-[#14243A] text-white border-[#14243A]' : 'bg-white text-[#475569] border-slate-300 hover:border-[#2563EB]'"
-                            (click)="selectFormatFilter(ff.key)"
-                          >
-                            {{ ff.label }}
-                          </button>
+                <form [formGroup]="regForm" (ngSubmit)="submit()" class="space-y-5 text-sm">
+                  <!-- CARD 1: COMPETITION CATEGORIES (Slate / Indigo Card) -->
+                  <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 sm:p-5 space-y-3.5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex items-center gap-2">
+                        <span class="rounded-full bg-[#14243A] text-white px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">Step 1</span>
+                        <h3 class="text-sm font-bold text-[#0F172A]">Select Competition Categories *</h3>
+                      </div>
+                      <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-[#2563EB]">
+                        {{ selectedCategoryIds().length }} selected
+                        @if (p.tournament.categoryLimitRule?.enabled && p.tournament.categoryLimitRule?.maxCategoriesPerPlayer; as maxCap) {
+                          / Max {{ maxCap }}
                         }
+                      </span>
+                    </div>
+
+                    @if (availableFormatFilters().length > 1) {
+                      <div class="space-y-1.5">
+                        <span class="block text-[11px] font-semibold text-[#475569]">Filter by Badminton Game Format</span>
+                        <div class="flex flex-wrap gap-1.5">
+                          @for (ff of availableFormatFilters(); track ff.key) {
+                            <button
+                              type="button"
+                              class="rounded-full px-3.5 py-2 min-h-[44px] sm:min-h-0 sm:py-1 text-xs font-bold border transition-colors cursor-pointer"
+                              [class]="selectedFormatFilter() === ff.key ? 'bg-[#14243A] text-white border-[#14243A]' : 'bg-white text-[#475569] border-slate-300 hover:border-[#2563EB]'"
+                              (click)="selectFormatFilter(ff.key)"
+                            >
+                              {{ ff.label }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+
+                    <div class="grid gap-2.5 sm:grid-cols-2">
+                      @for (c of filteredCategories(); track c.id) {
+                        <label
+                          class="rounded-xl border p-3 flex items-start gap-2.5 cursor-pointer transition-colors text-xs"
+                          [class]="isCategorySelected(c.id) ? 'border-[#2563EB] bg-white shadow-sm ring-1 ring-[#2563EB]/25' : (categoryBlockReason(c.id) ? 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed' : 'border-[#E2E8F0] bg-white/90 hover:border-[#94A3B8]')"
+                        >
+                          <input
+                            type="checkbox"
+                            class="mt-0.5"
+                            [checked]="isCategorySelected(c.id)"
+                            [disabled]="!isCategorySelected(c.id) && !!categoryBlockReason(c.id)"
+                            (change)="toggleCategorySelection(c, $any($event.target).checked)"
+                          />
+                          <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="font-bold text-[#0F172A] truncate">{{ c.name }}{{ c.subcategory ? ' — ' + c.subcategory : '' }}</span>
+                              <span class="font-semibold text-[#0755FF] shrink-0">
+                                {{ c.entryFeeMinor === 0 ? 'FREE' : (c.entryFeeMinor / 100).toFixed(0) + ' ' + c.currency }}
+                              </span>
+                            </div>
+                            <p class="text-[11px] text-[#64748B]">
+                              {{ gameFormatBadge(c) }} · {{ c.registeredCount }}/{{ c.maxEntries }} filled
+                            </p>
+                            @if (eligibilityNote(c); as note) {
+                              <p class="text-[10px] text-[#475569]">{{ note }}</p>
+                            }
+                            @if (!isCategorySelected(c.id) && categoryBlockReason(c.id); as blk) {
+                              <p class="text-[10px] font-semibold text-[#B91C1C]">{{ blk }}</p>
+                            }
+                          </div>
+                        </label>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- CARD 2: PRIMARY PLAYER DETAILS + CUSTOM ORGANIZATION FIELDS IN ONE UNIFIED BLUE CARD -->
+                  <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 sm:p-5 space-y-4 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 pb-3">
+                      <div class="flex items-center gap-2.5">
+                        <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">Player 1</span>
+                        <div>
+                          <h3 class="text-sm font-bold text-[#0F172A]">Primary Player Details (You)</h3>
+                          <p class="text-[11px] text-[#475569]">Complete your personal contact info and all organization registration fields in this section.</p>
+                        </div>
                       </div>
                     </div>
-                  }
 
-                  <div>
-                    <label for="tok-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category *</label>
-                    <select id="tok-cat" formControlName="categoryId" (change)="onCategoryChanged()" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 text-sm">
-                      @for (c of filteredCategories(); track c.id) {
-                        <option [value]="c.id">
-                          {{ c.name }}{{ c.subcategory ? ' — ' + c.subcategory : '' }}
-                          ({{ c.entryFeeMinor === 0 ? 'FREE' : (c.entryFeeMinor / 100).toFixed(0) + ' ' + c.currency }} · {{ c.registeredCount }}/{{ c.maxEntries }})
-                        </option>
-                      }
-                    </select>
-                    @if (selectedCategory(); as cat) {
-                      <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#475569]">
-                        <span class="rounded bg-blue-50 px-2 py-0.5 font-bold text-[#2563EB]">
-                          {{ gameFormatBadge(cat) }}
-                        </span>
-                        <span>Cohort: {{ cat.ageGroup }}</span>
-                        @if (eligibilityNote(cat); as note) { <span>· {{ note }}</span> }
+                    <div class="grid gap-3.5 sm:grid-cols-2">
+                      <div>
+                        <label for="tok-name" class="block text-xs font-semibold text-[#1E293B] mb-1">Full Name *</label>
+                        <input id="tok-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="tok-email" class="block text-xs font-semibold text-[#1E293B] mb-1">Email Address *</label>
+                        <input id="tok-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="tok-phone" class="block text-xs font-semibold text-[#1E293B] mb-1">Mobile Number *</label>
+                        <input id="tok-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                      </div>
+                      <div>
+                        <label for="tok-dob" class="block text-xs font-semibold text-[#1E293B] mb-1">Date of Birth</label>
+                        <input id="tok-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="tok-gender" class="block text-xs font-semibold text-[#1E293B] mb-1">Gender *</label>
+                        <select id="tok-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                          <option value="MALE">Male</option>
+                          <option value="FEMALE">Female</option>
+                          <option value="OTHER">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label for="tok-club" class="block text-xs font-semibold text-[#1E293B] mb-1">Club / Organization / Unit</label>
+                        <input id="tok-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                    </div>
+
+                    @if (isMinorDob()) {
+                      <div class="rounded-xl border border-amber-300 bg-amber-50 p-3.5 grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label for="tok-gname" class="block text-xs font-semibold text-[#334155] mb-1">Parent / Guardian Name *</label>
+                          <input id="tok-gname" type="text" formControlName="guardianName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                        </div>
+                        <div>
+                          <label for="tok-gphone" class="block text-xs font-semibold text-[#334155] mb-1">Guardian Phone *</label>
+                          <input id="tok-gphone" type="tel" formControlName="guardianPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                        </div>
+                      </div>
+                    }
+
+                    @if (activeDynamicFields().length > 0) {
+                      <div class="border-t border-blue-200/80 pt-4 space-y-2.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">
+                          Organization &amp; Custom Registration Fields
+                        </p>
+                        <app-dynamic-form-fields-renderer
+                          [fields]="activeDynamicFields()"
+                          [values]="customValues"
+                          (valuesChange)="customValues = $event"
+                          [uploadingFieldKey]="uploadingFieldKey()"
+                          [gridLayout]="true"
+                          (fileSelected)="uploadFile($event)"
+                          idPrefix="pubdyn_"
+                        />
                       </div>
                     }
                   </div>
 
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label for="tok-name" class="block text-xs font-semibold text-[#334155] mb-1">Full Name *</label>
-                      <input id="tok-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="tok-email" class="block text-xs font-semibold text-[#334155] mb-1">Email Address *</label>
-                      <input id="tok-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="tok-phone" class="block text-xs font-semibold text-[#334155] mb-1">Mobile Number *</label>
-                      <input id="tok-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
-                    </div>
-                    <div>
-                      <label for="tok-dob" class="block text-xs font-semibold text-[#334155] mb-1">Date of Birth</label>
-                      <input id="tok-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="tok-gender" class="block text-xs font-semibold text-[#334155] mb-1">Gender *</label>
-                      <select id="tok-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                        <option value="MALE">Male</option>
-                        <option value="FEMALE">Female</option>
-                        <option value="OTHER">Other</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label for="tok-club" class="block text-xs font-semibold text-[#334155] mb-1">Club / Organization / Unit</label>
-                      <input id="tok-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                  </div>
-
-                  @if (isMinorDob()) {
-                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label for="tok-gname" class="block text-xs font-semibold text-[#334155] mb-1">Parent / Guardian Name *</label>
-                        <input id="tok-gname" type="text" formControlName="guardianName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                      </div>
-                      <div>
-                        <label for="tok-gphone" class="block text-xs font-semibold text-[#334155] mb-1">Guardian Phone *</label>
-                        <input id="tok-gphone" type="tel" formControlName="guardianPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                      </div>
-                    </div>
-                  }
-
-                  @if (selectedCategory()?.matchFormat === 'DOUBLES') {
-                    <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p class="text-xs font-bold text-[#0F172A]">
-                            {{ isMixedDoublesCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Partner & Team Details' }}
-                          </p>
-                          <p class="text-[11px] text-[#64748B]">Both players are linked as one team entry with individual athlete records.</p>
+                  <!-- CARD 3+: DOUBLES & MIXED DOUBLES PARTNER CARDS (Distinct Teal / Amber Cards) -->
+                  @for (dCat of selectedDoublesCategories(); track dCat.id) {
+                    <div
+                      class="rounded-2xl border-2 p-4 sm:p-5 space-y-3.5 shadow-sm"
+                      [class]="isCategoryMixed(dCat) ? 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-[#FFFDF7] to-orange-50/65' : 'border-teal-300 bg-gradient-to-br from-teal-50/90 via-[#F6FEFC] to-emerald-50/70'"
+                    >
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3" [class]="isCategoryMixed(dCat) ? 'border-amber-200' : 'border-teal-200'">
+                        <div class="flex items-start gap-2.5">
+                          <span
+                            class="rounded-full text-white px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase shrink-0 mt-0.5"
+                            [class]="isCategoryMixed(dCat) ? 'bg-[#D97706]' : 'bg-[#0D9488]'"
+                          >
+                            {{ isCategoryMixed(dCat) ? 'Mixed Partner' : 'Doubles Partner' }}
+                          </span>
+                          <div>
+                            <p class="text-sm font-bold text-[#0F172A]">
+                              {{ dCat.name }} — {{ isCategoryMixed(dCat) ? 'Mixed Doubles Partner Details (1 Male + 1 Female Required)' : 'Doubles Partner & Team Details' }}
+                            </p>
+                            <p class="text-[11px] text-[#475569]">Enter Player 2's identity and workplace details for {{ dCat.name }}.</p>
+                          </div>
                         </div>
-                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
-                          <input type="checkbox" formControlName="partnerWanted" />
-                          <span>Need a partner (Join Open Partner Pool)</span>
+                        <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer" [class]="isCategoryMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                          <input
+                            type="checkbox"
+                            [checked]="getPartnerDraft(dCat.id).partnerWanted"
+                            (change)="updatePartnerDraft(dCat.id, { partnerWanted: $any($event.target).checked })"
+                          />
+                          <span>Need a partner</span>
                         </label>
                       </div>
-                      @if (regForm.controls.partnerWanted.value) {
+                      @if (getPartnerDraft(dCat.id).partnerWanted) {
                         <div>
-                          <label for="tok-pnotes" class="block text-xs font-semibold text-[#334155] mb-1">Partner Preference / Skill Note</label>
-                          <input id="tok-pnotes" type="text" formControlName="partnerNotes" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Looking for intermediate back-court partner" />
+                          <label [for]="'pnotes-' + dCat.id" class="block text-xs font-semibold text-[#334155] mb-1">Partner Preference / Skill Note</label>
+                          <input
+                            [id]="'pnotes-' + dCat.id"
+                            type="text"
+                            [ngModel]="getPartnerDraft(dCat.id).partnerNotes"
+                            [ngModelOptions]="{ standalone: true }"
+                            (ngModelChange)="updatePartnerDraft(dCat.id, { partnerNotes: $event })"
+                            class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            placeholder="e.g. Looking for intermediate partner"
+                          />
                         </div>
                       } @else {
                         <div>
-                          <label for="tok-teamname" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
-                          <input id="tok-teamname" type="text" formControlName="teamName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Indore Strikers" />
+                          <label [for]="'tname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Team Name (Optional)</label>
+                          <input
+                            [id]="'tname-' + dCat.id"
+                            type="text"
+                            [ngModel]="getPartnerDraft(dCat.id).teamName"
+                            [ngModelOptions]="{ standalone: true }"
+                            (ngModelChange)="updatePartnerDraft(dCat.id, { teamName: $event })"
+                            class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            placeholder="e.g. Indore Strikers"
+                          />
                         </div>
-                        <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="grid gap-3.5 sm:grid-cols-2">
                           <div>
-                            <label for="tok-pname" class="block text-xs font-semibold text-[#334155] mb-1">Partner Full Name *</label>
-                            <input id="tok-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                            <label [for]="'pname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Full Name *</label>
+                            <input
+                              [id]="'pname-' + dCat.id"
+                              type="text"
+                              [ngModel]="getPartnerDraft(dCat.id).partnerFullName"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updatePartnerDraft(dCat.id, { partnerFullName: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            />
                           </div>
                           <div>
-                            <label for="tok-pemail" class="block text-xs font-semibold text-[#334155] mb-1">Partner Email *</label>
-                            <input id="tok-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                            <label [for]="'pemail-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Email *</label>
+                            <input
+                              [id]="'pemail-' + dCat.id"
+                              type="email"
+                              [ngModel]="getPartnerDraft(dCat.id).partnerEmail"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updatePartnerDraft(dCat.id, { partnerEmail: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            />
                           </div>
                           <div>
-                            <label for="tok-pphone" class="block text-xs font-semibold text-[#334155] mb-1">Partner Phone</label>
-                            <input id="tok-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                            <label [for]="'pphone-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Phone</label>
+                            <input
+                              [id]="'pphone-' + dCat.id"
+                              type="tel"
+                              [ngModel]="getPartnerDraft(dCat.id).partnerPhone"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updatePartnerDraft(dCat.id, { partnerPhone: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            />
                           </div>
                           <div>
-                            <label for="tok-pgender" class="block text-xs font-semibold text-[#334155] mb-1">Partner Gender *</label>
-                            <select id="tok-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                            <label [for]="'pgender-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Gender *</label>
+                            <select
+                              [id]="'pgender-' + dCat.id"
+                              [ngModel]="getPartnerDraft(dCat.id).partnerGender"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updatePartnerDraft(dCat.id, { partnerGender: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                            >
                               <option value="MALE">Male</option>
                               <option value="FEMALE">Female</option>
                             </select>
                           </div>
                         </div>
-                        @if (mixedGenderWarning(); as mgw) {
+
+                        <!-- Partner Work / Organization Details -->
+                        <div class="border-t pt-3.5 space-y-2.5" [class]="isCategoryMixed(dCat) ? 'border-amber-200/80' : 'border-teal-200/80'">
+                          <p class="text-[11px] font-bold uppercase tracking-wider" [class]="isCategoryMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                            Partner Workplace &amp; Posting Details
+                          </p>
+                          <div class="grid gap-3.5 sm:grid-cols-2">
+                            <div>
+                              <label [for]="'pemp-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Employee Number</label>
+                              <input
+                                [id]="'pemp-' + dCat.id"
+                                type="text"
+                                [ngModel]="getPartnerDraft(dCat.id).partnerEmployeeNumber"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updatePartnerDraft(dCat.id, { partnerEmployeeNumber: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                placeholder="e.g. EMP-2045"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'pdesig-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Designation</label>
+                              <input
+                                [id]="'pdesig-' + dCat.id"
+                                type="text"
+                                [ngModel]="getPartnerDraft(dCat.id).partnerDesignation"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updatePartnerDraft(dCat.id, { partnerDesignation: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                placeholder="e.g. Senior Engineer"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'ppost-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Place of Posting</label>
+                              <input
+                                [id]="'ppost-' + dCat.id"
+                                type="text"
+                                [ngModel]="getPartnerDraft(dCat.id).partnerPlaceOfPosting"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updatePartnerDraft(dCat.id, { partnerPlaceOfPosting: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                placeholder="e.g. Mumbai HQ / Indore Plant"
+                              />
+                            </div>
+                            @if (departmentField(); as deptField) {
+                              <div>
+                                <label [for]="'pdept-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner {{ deptField.label }}</label>
+                                @if (parseFieldOptions(deptField.optionsJson).length > 0) {
+                                  <select
+                                    [id]="'pdept-' + dCat.id"
+                                    [ngModel]="getPartnerDraft(dCat.id).partnerDepartmentName"
+                                    [ngModelOptions]="{ standalone: true }"
+                                    (ngModelChange)="updatePartnerDraft(dCat.id, { partnerDepartmentName: $event })"
+                                    class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                  >
+                                    <option value="">Select {{ deptField.label }}…</option>
+                                    @for (opt of parseFieldOptions(deptField.optionsJson); track opt) {
+                                      <option [value]="opt">{{ opt }}</option>
+                                    }
+                                  </select>
+                                } @else {
+                                  <input
+                                    [id]="'pdept-' + dCat.id"
+                                    type="text"
+                                    [ngModel]="getPartnerDraft(dCat.id).partnerDepartmentName"
+                                    [ngModelOptions]="{ standalone: true }"
+                                    (ngModelChange)="updatePartnerDraft(dCat.id, { partnerDepartmentName: $event })"
+                                    class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                    [placeholder]="deptField.placeholder || 'Department Name'"
+                                  />
+                                }
+                              </div>
+                            }
+                          </div>
+                        </div>
+
+                        @if (mixedGenderWarningFor(dCat); as mgw) {
                           <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#DC2626]">
                             {{ mgw }}
                           </div>
@@ -263,24 +479,13 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                     </div>
                   }
 
-                  @if (activeDynamicFields().length > 0) {
-                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2">
-                      <p class="text-xs font-bold uppercase tracking-wider text-[#0755FF]">Organization Registration Fields</p>
-                      <app-dynamic-form-fields-renderer
-                        [fields]="activeDynamicFields()"
-                        [values]="customValues"
-                        (valuesChange)="customValues = $event"
-                        [uploadingFieldKey]="uploadingFieldKey()"
-                        (fileSelected)="uploadFile($event)"
-                        idPrefix="pubdyn_"
-                      />
-                    </div>
-                  }
-
-                  @if ((selectedCategory()?.entryFeeMinor ?? 0) > 0) {
-                    <div>
-                      <label for="tok-coupon" class="block text-xs font-semibold text-[#334155] mb-1">Promo / Fee Waiver Coupon (Optional)</label>
-                      <input id="tok-coupon" type="text" formControlName="couponCode" class="w-full sm:w-64 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-mono uppercase" placeholder="EXPLORE100" />
+                  @if (totalSelectedFeeMinor() > 0) {
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">Total Entry Fee: {{ (totalSelectedFeeMinor() / 100).toFixed(0) }} {{ selectedCurrency() }}</p>
+                        <p class="text-[11px] text-[#64748B]">Have a promo / waiver coupon? Enter it below.</p>
+                      </div>
+                      <input id="tok-coupon" type="text" formControlName="couponCode" class="w-full sm:w-52 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-mono uppercase" placeholder="EXPLORE100" />
                     </div>
                   }
 
@@ -290,8 +495,8 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                     </div>
                   }
 
-                  <button type="submit" [disabled]="regForm.invalid || busy() || !!uploadingFieldKey() || !!mixedGenderWarning()" class="tos-btn-primary w-full sm:w-auto px-6 py-3 text-sm justify-center cursor-pointer">
-                    {{ busy() ? 'Submitting Registration…' : 'Complete Registration' }}
+                  <button type="submit" [disabled]="regForm.invalid || selectedCategoryIds().length === 0 || busy() || !!uploadingFieldKey() || !!anyMixedGenderWarning()" class="tos-btn-primary w-full sm:w-auto px-6 py-3 text-sm justify-center cursor-pointer">
+                    {{ busy() ? 'Submitting Registration…' : (selectedCategoryIds().length > 1 ? 'Register for ' + selectedCategoryIds().length + ' Categories' : 'Complete Registration') }}
                   </button>
                 </form>
               </section>
@@ -313,9 +518,24 @@ export class PublicTokenizedRegisterPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly submitError = signal('');
   protected readonly regResult = signal<PublicRegistrationResponse | null>(null);
+  protected readonly multiRegResult = signal<MultiCategoryRegistrationResponse | null>(null);
+  protected readonly selectedCategoryIds = signal<string[]>([]);
   protected readonly uploadingFieldKey = signal<string | null>(null);
 
   protected customValues: Record<string, CustomValueInput> = {};
+  protected partnerByCategory: Record<string, {
+    partnerFullName: string;
+    partnerEmail: string;
+    partnerPhone: string;
+    partnerGender: string;
+    partnerWanted: boolean;
+    partnerNotes: string;
+    teamName: string;
+    partnerEmployeeNumber: string;
+    partnerDesignation: string;
+    partnerPlaceOfPosting: string;
+    partnerDepartmentName: string;
+  }> = {};
   private token = '';
 
   protected readonly regForm = this.fb.nonNullable.group({
@@ -357,7 +577,7 @@ export class PublicTokenizedRegisterPage implements OnInit {
       options.push({ key: 'XD', label: 'Mixed Doubles' });
     }
     if (has((c) => c.discipline === 'WR' || c.discipline === 'WRD' || c.discipline === 'WRXD' || c.ageGroup === 'WEIGHT_RUNNER')) {
-      options.push({ key: 'WR_GROUP', label: 'Weight-Run (45+)' });
+      options.push({ key: 'WR_GROUP', label: 'Veterans (45+)' });
     }
     return options;
   });
@@ -398,9 +618,9 @@ export class PublicTokenizedRegisterPage implements OnInit {
   }
 
   protected gameFormatBadge(cat: PublicCategoryDto): string {
-    if (cat.discipline === 'WRXD') return 'Weight-Run Mixed Doubles (45+ Pair)';
-    if (cat.discipline === 'WRD') return 'Weight-Run Doubles (45+ Pair)';
-    if (cat.discipline === 'WR') return 'Weight Runner Singles (45+)';
+    if (cat.discipline === 'WRXD') return 'Veterans Mixed Doubles (45+ Pair)';
+    if (cat.discipline === 'WRD') return 'Veterans Doubles (45+ Pair)';
+    if (cat.discipline === 'WR') return 'Veterans Singles (45+)';
     if (cat.discipline === 'XD' || (cat.matchFormat === 'DOUBLES' && cat.name.toLowerCase().includes('mixed'))) {
       return 'Mixed Doubles (Pair)';
     }
@@ -408,6 +628,188 @@ export class PublicTokenizedRegisterPage implements OnInit {
       return cat.discipline === 'WD' ? "Women's Doubles (Pair)" : "Men's / Open Doubles (Pair)";
     }
     return cat.discipline === 'WS' ? "Women's Singles" : "Men's / Open Singles";
+  }
+
+  protected readonly selectedDoublesCategories = computed<PublicCategoryDto[]>(() => {
+    const ids = new Set(this.selectedCategoryIds());
+    return (this.portal()?.tournament?.categories ?? []).filter((c) => ids.has(c.id) && c.matchFormat === 'DOUBLES');
+  });
+
+  protected isCategorySelected(cid: string): boolean {
+    return this.selectedCategoryIds().includes(cid);
+  }
+
+  protected toggleCategorySelection(cat: PublicCategoryDto, checked: boolean): void {
+    if (checked) {
+      const reason = this.categoryBlockReason(cat.id);
+      if (reason) {
+        this.submitError.set(reason);
+        return;
+      }
+      this.selectedCategoryIds.update((curr) => (curr.includes(cat.id) ? curr : [...curr, cat.id]));
+      this.regForm.patchValue({ categoryId: cat.id });
+      this.onCategoryChanged();
+    } else {
+      this.selectedCategoryIds.update((curr) => curr.filter((x) => x !== cat.id));
+      const rem = this.selectedCategoryIds();
+      this.regForm.patchValue({ categoryId: rem[0] ?? '' });
+    }
+  }
+
+  protected categoryBlockReason(candidateId: string): string | null {
+    const rule = this.portal()?.tournament?.categoryLimitRule;
+    if (!rule?.enabled) return null;
+    const chosen = this.selectedCategoryIds();
+    if (rule.eligibleCategoryIds && rule.eligibleCategoryIds.length > 0 && !rule.eligibleCategoryIds.includes(candidateId)) {
+      return 'Not eligible under tournament participation rules.';
+    }
+    if (rule.maxCategoriesPerPlayer && chosen.length >= rule.maxCategoriesPerPlayer) {
+      return `Maximum ${rule.maxCategoriesPerPlayer} category(s) allowed per player.`;
+    }
+    for (const rc of rule.restrictedCombinations ?? []) {
+      if ((rc.categoryIdA === candidateId && chosen.includes(rc.categoryIdB))
+          || (rc.categoryIdB === candidateId && chosen.includes(rc.categoryIdA))) {
+        return rc.reason || 'Mutually exclusive with a selected category.';
+      }
+    }
+    for (const pr of rule.perCategoryRules ?? []) {
+      if (chosen.includes(pr.sourceCategoryId) && !pr.allowUnlimited) {
+        if (pr.restrictedCategoryIds?.includes(candidateId)) {
+          return 'Restricted alongside an already selected category.';
+        }
+        if (pr.allowedAdditionalCategoryIds && pr.allowedAdditionalCategoryIds.length > 0
+            && !pr.allowedAdditionalCategoryIds.includes(candidateId)) {
+          return 'Not allowed alongside your selected category.';
+        }
+        if (pr.maxAdditionalCategories != null && chosen.length >= pr.maxAdditionalCategories) {
+          return `Max ${pr.maxAdditionalCategories} categories allowed with current selection.`;
+        }
+      }
+      if (pr.sourceCategoryId === candidateId && !pr.allowUnlimited) {
+        for (const existing of chosen) {
+          if (pr.restrictedCategoryIds?.includes(existing)) {
+            return 'Restricted alongside an already selected category.';
+          }
+          if (pr.allowedAdditionalCategoryIds && pr.allowedAdditionalCategoryIds.length > 0
+              && !pr.allowedAdditionalCategoryIds.includes(existing)) {
+            return 'Cannot be combined with an already selected category.';
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  protected getPartnerDraft(cid: string) {
+    if (!this.partnerByCategory[cid]) {
+      const cat = this.portal()?.tournament?.categories.find((c) => c.id === cid);
+      const g1 = this.regForm.controls.gender.value;
+      const defGender = cat?.discipline === 'WD' ? 'FEMALE' : cat?.discipline === 'MD' ? 'MALE' : (g1 === 'MALE' ? 'FEMALE' : 'MALE');
+      this.partnerByCategory[cid] = {
+        partnerFullName: '',
+        partnerEmail: '',
+        partnerPhone: '',
+        partnerGender: defGender,
+        partnerWanted: false,
+        partnerNotes: '',
+        teamName: '',
+        partnerEmployeeNumber: '',
+        partnerDesignation: '',
+        partnerPlaceOfPosting: '',
+        partnerDepartmentName: '',
+      };
+    }
+    return this.partnerByCategory[cid];
+  }
+
+  protected updatePartnerDraft(
+    cid: string,
+    patch: Partial<{
+      partnerFullName: string;
+      partnerEmail: string;
+      partnerPhone: string;
+      partnerGender: string;
+      partnerWanted: boolean;
+      partnerNotes: string;
+      teamName: string;
+      partnerEmployeeNumber: string;
+      partnerDesignation: string;
+      partnerPlaceOfPosting: string;
+      partnerDepartmentName: string;
+    }>,
+  ): void {
+    const cur = this.getPartnerDraft(cid);
+    this.partnerByCategory = { ...this.partnerByCategory, [cid]: { ...cur, ...patch } };
+  }
+
+  protected readonly departmentField = computed<DynamicFormFieldDto | undefined>(() => {
+    return this.activeDynamicFields().find((f) => f.fieldKey.toLowerCase() === 'department_name');
+  });
+
+  protected parseFieldOptions(optionsJson: string | null): string[] {
+    if (!optionsJson) return [];
+    try {
+      const arr = JSON.parse(optionsJson) as unknown[];
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .map((x) => (typeof x === 'string' ? x : typeof x === 'object' && x !== null && 'value' in x ? String((x as Record<string, unknown>)['value']) : ''))
+        .filter((s) => s.length > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  private buildPartnerCustomValues(cid: string): CustomValueInput[] {
+    const pd = this.getPartnerDraft(cid);
+    if (pd.partnerWanted) return [];
+    const list: CustomValueInput[] = [];
+    if (pd.partnerEmployeeNumber.trim()) {
+      list.push({ fieldKey: 'employee_number', valueText: pd.partnerEmployeeNumber.trim() });
+    }
+    if (pd.partnerDesignation.trim()) {
+      list.push({ fieldKey: 'designation', valueText: pd.partnerDesignation.trim() });
+    }
+    if (pd.partnerPlaceOfPosting.trim()) {
+      list.push({ fieldKey: 'place_of_posting', valueText: pd.partnerPlaceOfPosting.trim() });
+    }
+    if (pd.partnerDepartmentName.trim()) {
+      list.push({ fieldKey: 'department_name', valueText: pd.partnerDepartmentName.trim() });
+    }
+    return list;
+  }
+
+  protected isCategoryMixed(cat: PublicCategoryDto): boolean {
+    if (cat.matchFormat !== 'DOUBLES') return false;
+    return cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.name.toLowerCase().includes('mixed');
+  }
+
+  protected mixedGenderWarningFor(cat: PublicCategoryDto): string | null {
+    const draft = this.getPartnerDraft(cat.id);
+    if (!this.isCategoryMixed(cat) || draft.partnerWanted) return null;
+    const g1 = this.regForm.controls.gender.value;
+    const g2 = draft.partnerGender;
+    if ((g1 === 'MALE' && g2 === 'FEMALE') || (g1 === 'FEMALE' && g2 === 'MALE')) return null;
+    return `Mixed Doubles (${cat.name}) requires 1 Male and 1 Female player.`;
+  }
+
+  protected anyMixedGenderWarning(): string | null {
+    for (const c of this.selectedDoublesCategories()) {
+      const msg = this.mixedGenderWarningFor(c);
+      if (msg) return msg;
+    }
+    return null;
+  }
+
+  protected totalSelectedFeeMinor(): number {
+    const ids = new Set(this.selectedCategoryIds());
+    return (this.portal()?.tournament?.categories ?? [])
+      .filter((c) => ids.has(c.id))
+      .reduce((acc, c) => acc + c.entryFeeMinor, 0);
+  }
+
+  protected selectedCurrency(): string {
+    const ids = new Set(this.selectedCategoryIds());
+    return (this.portal()?.tournament?.categories ?? []).find((c) => ids.has(c.id))?.currency ?? 'INR';
   }
 
   protected isMixedDoublesCategory(): boolean {
@@ -428,13 +830,13 @@ export class PublicTokenizedRegisterPage implements OnInit {
 
   protected readonly activeDynamicFields = computed<DynamicFormFieldDto[]>(() => {
     const fields = this.portal()?.tournament?.formFields ?? [];
-    const cid = this.regForm.controls.categoryId.value;
+    const selectedSet = new Set(this.selectedCategoryIds());
     const byKey = new Map<string, DynamicFormFieldDto>();
     for (const f of fields) {
       if (!f.categoryId) byKey.set(f.fieldKey.toLowerCase(), f);
     }
     for (const f of fields) {
-      if (cid && f.categoryId === cid) byKey.set(f.fieldKey.toLowerCase(), f);
+      if (f.categoryId && selectedSet.has(f.categoryId)) byKey.set(f.fieldKey.toLowerCase(), f);
     }
     return [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
   });
@@ -448,7 +850,9 @@ export class PublicTokenizedRegisterPage implements OnInit {
         if (data.tournament) {
           this.title.setTitle(`${data.tournament.name} — Register`);
           if (data.tournament.categories.length > 0) {
-            this.regForm.patchValue({ categoryId: data.tournament.categories[0].id });
+            const firstId = data.tournament.categories[0].id;
+            this.selectedCategoryIds.set([firstId]);
+            this.regForm.patchValue({ categoryId: firstId });
             this.onCategoryChanged();
           }
         }
@@ -517,14 +921,72 @@ export class PublicTokenizedRegisterPage implements OnInit {
   }
 
   protected submit(): void {
-    if (this.regForm.invalid) return;
+    const ids = this.selectedCategoryIds();
+    if (this.regForm.invalid || ids.length === 0) return;
     const v = this.regForm.getRawValue();
     this.busy.set(true);
     this.submitError.set('');
 
+    if (ids.length === 1) {
+      const singleId = ids[0];
+      const cat = this.portal()?.tournament?.categories.find((c) => c.id === singleId);
+      const pd = cat?.matchFormat === 'DOUBLES' ? this.getPartnerDraft(singleId) : null;
+      const partnerCustom = pd && !pd.partnerWanted ? this.buildPartnerCustomValues(singleId) : [];
+      this.api
+        .submitTokenizedRegistration(this.token, {
+          categoryId: singleId,
+          fullName: v.fullName.trim(),
+          email: v.email.trim(),
+          phone: v.phone.trim(),
+          dateOfBirth: v.dateOfBirth || null,
+          gender: v.gender,
+          clubName: v.clubName.trim() || undefined,
+          guardianName: v.guardianName.trim() || undefined,
+          guardianPhone: v.guardianPhone.trim() || undefined,
+          partnerFullName: pd && !pd.partnerWanted ? (pd.partnerFullName.trim() || undefined) : undefined,
+          partnerEmail: pd && !pd.partnerWanted ? (pd.partnerEmail.trim() || undefined) : undefined,
+          partnerPhone: pd && !pd.partnerWanted ? (pd.partnerPhone.trim() || undefined) : undefined,
+          partnerGender: pd ? pd.partnerGender : v.partnerGender,
+          partnerWanted: pd ? pd.partnerWanted : v.partnerWanted,
+          partnerNotes: pd ? (pd.partnerNotes.trim() || undefined) : undefined,
+          teamName: pd ? (pd.teamName.trim() || undefined) : undefined,
+          couponCode: v.couponCode.trim() || undefined,
+          customValues: Object.values(this.customValues),
+          partnerCustomValues: partnerCustom.length > 0 ? partnerCustom : undefined,
+        })
+        .subscribe({
+          next: (res) => {
+            this.busy.set(false);
+            this.regResult.set(res);
+          },
+          error: (err) => {
+            this.busy.set(false);
+            this.submitError.set(err?.error?.detail ?? 'Registration failed.');
+          },
+        });
+      return;
+    }
+
+    const cats = this.portal()?.tournament?.categories ?? [];
+    const categoryEntries = ids.map((cid) => {
+      const cat = cats.find((c) => c.id === cid);
+      const pd = cat?.matchFormat === 'DOUBLES' ? this.getPartnerDraft(cid) : null;
+      const partnerCustom = pd && !pd.partnerWanted ? this.buildPartnerCustomValues(cid) : [];
+      return {
+        categoryId: cid,
+        partnerFullName: pd && !pd.partnerWanted ? (pd.partnerFullName.trim() || undefined) : undefined,
+        partnerEmail: pd && !pd.partnerWanted ? (pd.partnerEmail.trim() || undefined) : undefined,
+        partnerPhone: pd && !pd.partnerWanted ? (pd.partnerPhone.trim() || undefined) : undefined,
+        partnerGender: pd ? pd.partnerGender : undefined,
+        partnerWanted: pd ? pd.partnerWanted : undefined,
+        partnerNotes: pd ? (pd.partnerNotes.trim() || undefined) : undefined,
+        teamName: pd ? (pd.teamName.trim() || undefined) : undefined,
+        partnerCustomValues: partnerCustom.length > 0 ? partnerCustom : undefined,
+      };
+    });
+
     this.api
-      .submitTokenizedRegistration(this.token, {
-        categoryId: v.categoryId,
+      .submitTokenizedMultiCategory(this.token, {
         fullName: v.fullName.trim(),
         email: v.email.trim(),
         phone: v.phone.trim(),
@@ -533,24 +995,18 @@ export class PublicTokenizedRegisterPage implements OnInit {
         clubName: v.clubName.trim() || undefined,
         guardianName: v.guardianName.trim() || undefined,
         guardianPhone: v.guardianPhone.trim() || undefined,
-        partnerFullName: v.partnerWanted ? undefined : (v.partnerFullName.trim() || undefined),
-        partnerEmail: v.partnerWanted ? undefined : (v.partnerEmail.trim() || undefined),
-        partnerPhone: v.partnerWanted ? undefined : (v.partnerPhone.trim() || undefined),
-        partnerGender: v.partnerGender,
-        partnerWanted: v.partnerWanted,
-        partnerNotes: v.partnerNotes.trim() || undefined,
-        teamName: v.teamName.trim() || undefined,
         couponCode: v.couponCode.trim() || undefined,
         customValues: Object.values(this.customValues),
+        categoryEntries,
       })
       .subscribe({
-        next: (res) => {
+        next: (mres) => {
           this.busy.set(false);
-          this.regResult.set(res);
+          this.multiRegResult.set(mres);
         },
         error: (err) => {
           this.busy.set(false);
-          this.submitError.set(err?.error?.detail ?? 'Registration failed.');
+          this.submitError.set(err?.error?.detail ?? 'Multi-category registration failed.');
         },
       });
   }

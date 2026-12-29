@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from '../tournaments/tournament-workflow-state.service';
 
 export interface SeedingEntryDto {
   registrationId: string;
@@ -103,12 +104,22 @@ export interface DrawViewDto {
   publishedAt: string | null;
   groups: GroupDto[];
   matches: DrawMatchDto[];
+  separationWarnings?: string[];
+}
+
+export interface SeparationPreviewDto {
+  separationMode: string;
+  attributeKey: string | null;
+  attributeValueCounts: Record<string, number>;
+  previewGroups: { groupCode: string; participants: string[] }[];
+  warnings: string[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class DrawsApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   listSeedings(orgId: string, tournamentId: string, categoryId: string) {
     return this.http.get<SeedingEntryDto[]>(
@@ -157,12 +168,37 @@ export class DrawsApiService {
     randomSeed?: number,
     separationMode?: string,
     separationFieldKey?: string,
+    separationGroupMap?: Record<string, string>,
+    groupCount?: number,
   ) {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.post<DrawViewDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/generate`,
-          { format, randomSeed, separationMode, separationFieldKey },
+          { format, randomSeed, groupCount, separationMode, separationFieldKey, separationGroupMap },
+        ),
+      ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
+    );
+  }
+
+  previewSeparation(
+    orgId: string,
+    tournamentId: string,
+    categoryId: string,
+    payload: {
+      format?: string;
+      groupCount?: number;
+      separationMode?: string;
+      separationFieldKey?: string;
+      separationGroupMap?: Record<string, string>;
+    },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<SeparationPreviewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/draws/separation-preview`,
+          payload,
         ),
       ),
     );
@@ -325,6 +361,7 @@ export class DrawsApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 

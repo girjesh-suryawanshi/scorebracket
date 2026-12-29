@@ -217,7 +217,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <input id="grp-xd" type="number" min="0" max="5" class="tos-input" [(ngModel)]="groupLimitsForm['MIXED_DOUBLES']" />
                         </div>
                         <div>
-                          <label for="grp-wr" class="block font-semibold text-[#475569] mb-1">Max Weight-Run</label>
+                          <label for="grp-wr" class="block font-semibold text-[#475569] mb-1">Max Veterans (45+)</label>
                           <input id="grp-wr" type="number" min="0" max="5" class="tos-input" [(ngModel)]="groupLimitsForm['WEIGHT_RUN']" />
                         </div>
                       </div>
@@ -269,6 +269,97 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                               </span>
                             }
                           </div>
+                        }
+                      </div>
+
+                      <!-- Per-Category Participation Rules Matrix -->
+                      <div class="space-y-2.5 border-t border-[#E2E8F0] pt-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p class="font-semibold text-[#334155]">Per-Category Participation Matrix (Optional)</p>
+                            <p class="text-[11px] text-[#64748B]">Define which additional categories remain eligible or restricted when a player enters a specific category.</p>
+                          </div>
+                        </div>
+                        <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2.5">
+                          <div class="grid gap-2.5 sm:grid-cols-3">
+                            <div>
+                              <label for="mat-src-cat" class="block text-[11px] font-semibold text-[#475569] mb-1">If Player Selects Category *</label>
+                              <select id="mat-src-cat" class="tos-input" [(ngModel)]="matrixDraft.sourceCategoryId">
+                                @for (c of t.categories; track c.id) {
+                                  <option [value]="c.id">{{ c.name }}</option>
+                                }
+                              </select>
+                            </div>
+                            <div>
+                              <label for="mat-max-cat" class="block text-[11px] font-semibold text-[#475569] mb-1">Max Total Categories (with this)</label>
+                              <input id="mat-max-cat" type="number" min="1" max="12" class="tos-input" [(ngModel)]="matrixDraft.maxAdditionalCategories" [disabled]="matrixDraft.allowUnlimited" placeholder="Optional cap" />
+                            </div>
+                            <div class="flex items-end pb-1.5">
+                              <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
+                                <input type="checkbox" [(ngModel)]="matrixDraft.allowUnlimited" />
+                                <span>Allow Unlimited Combinations</span>
+                              </label>
+                            </div>
+                          </div>
+                          @if (!matrixDraft.allowUnlimited) {
+                            <div class="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <p class="text-[11px] font-semibold text-[#15803D] mb-1">Allowed Additional Categories (leave blank for any non-restricted)</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                  @for (c of t.categories; track c.id) {
+                                    @if (c.id !== matrixDraft.sourceCategoryId) {
+                                      <button type="button" class="rounded-full px-2 py-0.5 text-[11px] border cursor-pointer"
+                                        [class]="matrixDraft.allowedAdditionalCategoryIds.includes(c.id) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-[#334155] border-[#CBD5E1]'"
+                                        (click)="toggleMatrixCat('allowed', c.id)">
+                                        {{ matrixDraft.allowedAdditionalCategoryIds.includes(c.id) ? '✓ ' : '' }}{{ c.name }}
+                                      </button>
+                                    }
+                                  }
+                                </div>
+                              </div>
+                              <div>
+                                <p class="text-[11px] font-semibold text-[#B91C1C] mb-1">Restricted Categories (Mutually Exclusive)</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                  @for (c of t.categories; track c.id) {
+                                    @if (c.id !== matrixDraft.sourceCategoryId) {
+                                      <button type="button" class="rounded-full px-2 py-0.5 text-[11px] border cursor-pointer"
+                                        [class]="matrixDraft.restrictedCategoryIds.includes(c.id) ? 'bg-red-600 text-white border-red-600' : 'bg-white text-[#334155] border-[#CBD5E1]'"
+                                        (click)="toggleMatrixCat('restricted', c.id)">
+                                        {{ matrixDraft.restrictedCategoryIds.includes(c.id) ? '✕ ' : '' }}{{ c.name }}
+                                      </button>
+                                    }
+                                  }
+                                </div>
+                              </div>
+                            </div>
+                          }
+                          <button type="button" class="tos-btn-secondary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="saveMatrixRule()">
+                            + Save Per-Category Rule
+                          </button>
+                        </div>
+
+                        @if ((limitRule.perCategoryRules?.length ?? 0) > 0) {
+                          <ul class="space-y-1.5">
+                            @for (pr of limitRule.perCategoryRules ?? []; track pr.sourceCategoryId; let pi = $index) {
+                              <li class="rounded-lg bg-white border border-[#E2E8F0] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div>
+                                  <strong>{{ categoryName(pr.sourceCategoryId) }}</strong> →
+                                  @if (pr.allowUnlimited) {
+                                    <span class="text-emerald-700 font-semibold">Unlimited additional events</span>
+                                  } @else {
+                                    <span>Max {{ pr.maxAdditionalCategories ?? 'any' }}</span>
+                                    @if (pr.allowedAdditionalCategoryIds.length) {
+                                      · Allowed: <strong>{{ joinCatNames(pr.allowedAdditionalCategoryIds) }}</strong>
+                                    }
+                                    @if (pr.restrictedCategoryIds.length) {
+                                      · Blocked: <span class="text-red-700 font-semibold">{{ joinCatNames(pr.restrictedCategoryIds) }}</span>
+                                    }
+                                  }
+                                </div>
+                                <button type="button" class="text-red-600 font-bold hover:underline cursor-pointer" (click)="removeMatrixRule(pi)">Remove</button>
+                              </li>
+                            }
+                          </ul>
                         }
                       </div>
                     }
@@ -528,7 +619,15 @@ export class TournamentStaffRulesPage implements OnInit {
           groupMaxLimits: { ...(ov.categoryLimitRule.groupMaxLimits ?? {}) },
           eligibleCategoryIds: [...(ov.categoryLimitRule.eligibleCategoryIds ?? [])],
           restrictedCombinations: (ov.categoryLimitRule.restrictedCombinations ?? []).map((p) => ({ ...p })),
+          perCategoryRules: (ov.categoryLimitRule.perCategoryRules ?? []).map((pr) => ({
+            ...pr,
+            allowedAdditionalCategoryIds: [...(pr.allowedAdditionalCategoryIds ?? [])],
+            restrictedCategoryIds: [...(pr.restrictedCategoryIds ?? [])],
+          })),
         };
+        if (!this.matrixDraft.sourceCategoryId && (this.detail()?.categories?.length ?? 0) > 0) {
+          this.matrixDraft.sourceCategoryId = this.detail()!.categories[0].id;
+        }
         this.groupLimitsForm = {
           SINGLES: ov.categoryLimitRule.groupMaxLimits?.['SINGLES'] ?? null,
           DOUBLES: ov.categoryLimitRule.groupMaxLimits?.['DOUBLES'] ?? null,
@@ -613,6 +712,57 @@ export class TournamentStaffRulesPage implements OnInit {
     this.limitRule.restrictedCombinations = this.limitRule.restrictedCombinations.filter((_, i) => i !== index);
   }
 
+  protected matrixDraft = {
+    sourceCategoryId: '',
+    allowedAdditionalCategoryIds: [] as string[],
+    restrictedCategoryIds: [] as string[],
+    maxAdditionalCategories: null as number | null,
+    allowUnlimited: false,
+  };
+
+  protected toggleMatrixCat(kind: 'allowed' | 'restricted', catId: string): void {
+    if (kind === 'allowed') {
+      const has = this.matrixDraft.allowedAdditionalCategoryIds.includes(catId);
+      this.matrixDraft.allowedAdditionalCategoryIds = has
+        ? this.matrixDraft.allowedAdditionalCategoryIds.filter((id) => id !== catId)
+        : [...this.matrixDraft.allowedAdditionalCategoryIds, catId];
+      if (!has) {
+        this.matrixDraft.restrictedCategoryIds = this.matrixDraft.restrictedCategoryIds.filter((id) => id !== catId);
+      }
+    } else {
+      const has = this.matrixDraft.restrictedCategoryIds.includes(catId);
+      this.matrixDraft.restrictedCategoryIds = has
+        ? this.matrixDraft.restrictedCategoryIds.filter((id) => id !== catId)
+        : [...this.matrixDraft.restrictedCategoryIds, catId];
+      if (!has) {
+        this.matrixDraft.allowedAdditionalCategoryIds = this.matrixDraft.allowedAdditionalCategoryIds.filter((id) => id !== catId);
+      }
+    }
+  }
+
+  protected saveMatrixRule(): void {
+    if (!this.matrixDraft.sourceCategoryId) return;
+    const rule = {
+      sourceCategoryId: this.matrixDraft.sourceCategoryId,
+      allowedAdditionalCategoryIds: this.matrixDraft.allowUnlimited ? [] : [...this.matrixDraft.allowedAdditionalCategoryIds],
+      restrictedCategoryIds: this.matrixDraft.allowUnlimited ? [] : [...this.matrixDraft.restrictedCategoryIds],
+      maxAdditionalCategories: this.matrixDraft.allowUnlimited ? null : (this.matrixDraft.maxAdditionalCategories ? Number(this.matrixDraft.maxAdditionalCategories) : null),
+      allowUnlimited: this.matrixDraft.allowUnlimited,
+    };
+    const existing = (this.limitRule.perCategoryRules ?? []).filter((r) => r.sourceCategoryId !== rule.sourceCategoryId);
+    this.limitRule.perCategoryRules = [...existing, rule];
+    this.limitRule.enabled = true;
+    this.toast.show({ title: `Saved per-category rule for ${this.categoryName(rule.sourceCategoryId)}.`, tone: 'success' });
+  }
+
+  protected removeMatrixRule(idx: number): void {
+    this.limitRule.perCategoryRules = (this.limitRule.perCategoryRules ?? []).filter((_, i) => i !== idx);
+  }
+
+  protected joinCatNames(ids: string[]): string {
+    return ids.map((id) => this.categoryName(id)).join(', ');
+  }
+
   protected categoryName(catId: string): string {
     return this.detail()?.categories.find((c) => c.id === catId)?.name ?? catId;
   }
@@ -633,6 +783,7 @@ export class TournamentStaffRulesPage implements OnInit {
       ...this.limitRule,
       maxCategoriesPerPlayer: this.limitRule.maxCategoriesPerPlayer ? Number(this.limitRule.maxCategoriesPerPlayer) : null,
       groupMaxLimits: this.limitRule.limitScope === 'CATEGORY_GROUP' ? cleanedGroups : {},
+      perCategoryRules: this.limitRule.perCategoryRules ?? [],
     };
   }
 

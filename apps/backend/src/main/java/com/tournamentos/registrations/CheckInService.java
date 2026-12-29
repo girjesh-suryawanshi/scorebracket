@@ -127,6 +127,7 @@ public class CheckInService {
 
     public record CheckInDashboardDto(
             UUID tournamentId,
+            boolean checkInEnabled,
             long totalRegistered,
             long totalApproved,
             long totalCheckedIn,
@@ -134,7 +135,16 @@ public class CheckInService {
             int checkInPercentage,
             List<CategoryAttendanceDto> categoryStats,
             List<AttendanceEntryDto> entries
-    ) {}
+    ) {
+        public CheckInDashboardDto(
+                UUID tournamentId, long totalRegistered, long totalApproved, long totalCheckedIn,
+                long notCheckedIn, int checkInPercentage, List<CategoryAttendanceDto> categoryStats,
+                List<AttendanceEntryDto> entries
+        ) {
+            this(tournamentId, true, totalRegistered, totalApproved, totalCheckedIn, notCheckedIn,
+                    checkInPercentage, categoryStats, entries);
+        }
+    }
 
     public record CorrectAttendanceRequest(
             String action,
@@ -202,6 +212,9 @@ public class CheckInService {
     @Transactional
     public CheckInSessionDto createSession(UUID orgId, UUID tournamentId, UUID actorUserId, CreateSessionRequest req) {
         requireTournamentOwned(orgId, tournamentId);
+        if (!isTournamentCheckInEnabled(tournamentId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "QR Check-In is disabled for this tournament.");
+        }
         String scope = normalizeScope(req != null ? req.scopeType() : null, req != null ? req.categoryId() : null, req != null ? req.matchId() : null);
         UUID categoryId = req != null ? req.categoryId() : null;
         UUID matchId = req != null ? req.matchId() : null;
@@ -410,7 +423,8 @@ public class CheckInService {
 
         long notCheckedIn = Math.max(0, totalRegistered - totalCheckedIn);
         int pct = totalRegistered > 0 ? (int) Math.round((totalCheckedIn * 100.0) / totalRegistered) : 0;
-        return new CheckInDashboardDto(tournamentId, totalRegistered, totalApproved, totalCheckedIn, notCheckedIn, pct, categoryStats, entries);
+        boolean checkInEnabled = isTournamentCheckInEnabled(tournamentId);
+        return new CheckInDashboardDto(tournamentId, checkInEnabled, totalRegistered, totalApproved, totalCheckedIn, notCheckedIn, pct, categoryStats, entries);
     }
 
     @Transactional
@@ -922,7 +936,18 @@ public class CheckInService {
         return rows.get(0);
     }
 
+    private boolean isTournamentCheckInEnabled(UUID tournamentId) {
+        Boolean enabled = jdbcTemplate.queryForObject(
+                "SELECT check_in_enabled FROM tournaments WHERE id = ?",
+                Boolean.class, tournamentId
+        );
+        return !Boolean.FALSE.equals(enabled);
+    }
+
     private String evaluateSessionAccessBlock(SessionRecord s) {
+        if (!isTournamentCheckInEnabled(s.tournamentId())) {
+            return "QR Check-In is currently disabled for this tournament.";
+        }
         if (s.revokedAt() != null) {
             return "This check-in QR code has been revoked by the tournament organizer.";
         }

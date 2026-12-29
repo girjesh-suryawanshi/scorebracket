@@ -387,7 +387,7 @@ public class RegistrationCsvImportService {
             }
             if (isWeightRunner(cat) && (p1Dob == null || Period.between(p1Dob, LocalDate.now()).getYears() <= 45)) {
                 evaluated.add(errRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob, p2Name, p2Email, p2Phone, p2Gender, null, club,
-                        "Weight Runner (45+) requires Player 1 age strictly > 45."));
+                        "Veterans (45+) requires Player 1 age strictly > 45."));
                 continue;
             }
 
@@ -433,7 +433,7 @@ public class RegistrationCsvImportService {
                 }
                 if (isWeightRunner(cat) && (p2Dob == null || Period.between(p2Dob, LocalDate.now()).getYears() <= 45)) {
                     evaluated.add(errRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob, p2Name, p2Email, p2Phone, p2Gender, p2Dob, club,
-                            "Weight Runner (45+) requires Player 2 age strictly > 45."));
+                            "Veterans (45+) requires Player 2 age strictly > 45."));
                     continue;
                 }
                 if (cat.isMixedDoubles()) {
@@ -604,9 +604,9 @@ public class RegistrationCsvImportService {
     private boolean isWeightRunner(CategoryCtx cat) {
         String ag = cat.ageGroup != null ? cat.ageGroup.toUpperCase(Locale.ROOT) : "";
         String disc = cat.discipline != null ? cat.discipline.toUpperCase(Locale.ROOT) : "";
-        return ag.contains("WEIGHT") || ag.contains("45")
+        return ag.contains("WEIGHT") || ag.contains("VETERAN") || ag.contains("45")
                 || "WR".equals(disc) || "WRD".equals(disc) || "WRXD".equals(disc)
-                || "WR_DOUBLES".equals(disc) || "WR_XD".equals(disc) || disc.contains("WEIGHT");
+                || "WR_DOUBLES".equals(disc) || "WR_XD".equals(disc) || disc.contains("WEIGHT") || disc.contains("VETERAN");
     }
 
     private boolean isDangerousPhone(String val) {

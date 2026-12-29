@@ -9,6 +9,7 @@ import {
   OrganizationAdminService,
   SearchHitDto,
 } from '../../core/org/organization-admin.service';
+import { TournamentWorkflowStateService } from '../../core/tournaments/tournament-workflow-state.service';
 import { MaFloatingHelpComponent } from '../ui/ma-floating-help.component';
 import { MaSportBadgeComponent } from '../ui/ma-sport-badge.component';
 import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
@@ -32,6 +33,8 @@ export interface WorkflowStepItem {
   label: string;
   route: string;
   status: 'COMPLETED' | 'IN_PROGRESS' | 'ACTION_REQUIRED' | 'WAITING' | 'NOT_STARTED';
+  description?: string;
+  blockedReason?: string;
 }
 
 export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
@@ -153,47 +156,53 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
             </div>
           }
 
-          <!-- Guided 12-Step Tournament Workflow (Shown when active tournament is known & sidebar expanded) -->
+          <!-- Guided 14-Stage Tournament Workflow (Synchronized live via TournamentWorkflowStateService) -->
           @if (!collapsed() && activeWorkflowTournament(); as wt) {
             <div class="rounded-xl border border-white/15 bg-white/5 p-3 space-y-2.5">
               <div class="flex items-center justify-between gap-2">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-[#5EEAD4]">
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#5EEAD4]">
+                  <span class="h-1.5 w-1.5 rounded-full bg-[#14B8A6] motion-safe:animate-pulse"></span>
                   Guided Workflow
-                </p>
-                <span class="text-[10px] font-extrabold text-white tabular-nums">{{ wt.completionPercent }}%</span>
+                </span>
+                <span class="text-[10px] font-extrabold text-white tabular-nums transition-all duration-300">{{ wt.completionPercent }}%</span>
               </div>
               <p class="text-xs font-bold text-white truncate" [title]="wt.name">{{ wt.name }}</p>
-              <div class="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                <div class="h-full rounded-full bg-[#14B8A6] transition-all duration-300" [style.width.%]="wt.completionPercent"></div>
+              <div class="h-2 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  class="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#14B8A6] transition-all duration-500 ease-out"
+                  [style.width.%]="wt.completionPercent"
+                ></div>
               </div>
 
               <a
                 [routerLink]="wt.nextActionRoute"
-                class="block rounded-lg bg-[#2563EB]/80 hover:bg-[#2563EB] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors"
+                class="block rounded-lg bg-[#2563EB]/90 hover:bg-[#2563EB] px-2.5 py-2 text-[11px] font-semibold text-white transition-all shadow-sm"
                 (click)="mobileDrawerOpen.set(false)"
               >
-                Next: {{ wt.nextActionLabel }} →
+                <span class="block text-[9px] uppercase tracking-wider text-blue-100/90">Next Recommended Action</span>
+                <span>{{ wt.nextActionLabel }} →</span>
               </a>
 
-              <ul class="space-y-0.5 pt-1 max-h-60 overflow-y-auto pr-1">
+              <ul class="space-y-1 pt-1 max-h-64 overflow-y-auto pr-1">
                 @for (step of workflowSteps(); track step.number) {
-                  <li>
+                  <li class="relative">
                     <a
                       [routerLink]="step.route"
                       routerLinkActive="bg-white/15 text-white font-semibold"
+                      [title]="step.blockedReason || step.description || step.label"
                       class="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
                       (click)="mobileDrawerOpen.set(false)"
                     >
                       <span class="flex items-center gap-2 min-w-0">
                         <span
-                          class="h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0"
+                          class="h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0 transition-transform duration-300"
                           [class]="
                             step.status === 'COMPLETED'
                               ? 'bg-[#16A34A] text-white'
                               : step.status === 'ACTION_REQUIRED'
-                                ? 'bg-[#F59E0B] text-black'
+                                ? 'bg-[#F59E0B] text-black motion-safe:ring-2 motion-safe:ring-amber-300/60'
                                 : step.status === 'IN_PROGRESS'
-                                  ? 'bg-[#2563EB] text-white'
+                                  ? 'bg-[#2563EB] text-white motion-safe:ring-2 motion-safe:ring-blue-400/50'
                                   : 'bg-white/15 text-slate-300'
                           "
                         >
@@ -203,6 +212,8 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
                       </span>
                       @if (step.status === 'ACTION_REQUIRED') {
                         <span class="text-[9px] font-bold text-[#FBBF24] shrink-0">Action</span>
+                      } @else if (step.status === 'IN_PROGRESS') {
+                        <span class="text-[9px] font-bold text-[#60A5FA] shrink-0">Live</span>
                       } @else if (step.status === 'WAITING') {
                         <span class="text-[9px] text-slate-400 shrink-0">Wait</span>
                       }
@@ -367,6 +378,7 @@ export const DEFAULT_ADMIN_NAV: AdminNavItem[] = [
 export class AdminLayoutComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly orgAdmin = inject(OrganizationAdminService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
 
@@ -385,7 +397,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
   protected readonly searchOpen = signal(false);
   protected readonly searchLoading = signal(false);
   protected readonly searchHits = signal<SearchHitDto[]>([]);
-  protected readonly orgTournaments = signal<DashboardTournamentItemDto[]>([]);
+  protected readonly orgTournaments = this.workflowState.orgTournaments;
   protected readonly routeTournamentId = signal<string | null>(null);
   protected searchQuery = '';
 
@@ -393,10 +405,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     effect(() => {
       const orgId = this.auth.activeOrganization()?.id;
       if (orgId) {
-        this.orgAdmin.getDashboard(orgId).subscribe({
-          next: (sum) => this.orgTournaments.set(sum.tournaments ?? []),
-          error: () => undefined,
-        });
+        this.workflowState.ensureLoaded(orgId);
       }
     });
     effect(() => {
@@ -417,6 +426,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     this.syncRouteTournamentId(this.router.url);
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
       this.syncRouteTournamentId(e.urlAfterRedirects);
+      this.workflowState.ensureLoaded();
     });
   }
 
@@ -461,8 +471,10 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     const tid = t.id;
     const isPublished = t.status !== 'DRAFT';
     const hasCats = t.categoryCount > 0;
+    const hasFormFields = (t.formFieldCount ?? 0) > 0;
     const regOpened = t.status === 'REGISTRATION_OPEN' || t.status === 'REGISTRATION_CLOSED' || t.status === 'CHECK_IN_OPEN' || t.status === 'DRAW_PUBLISHED' || t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS' || t.status === 'COMPLETED';
     const hasRegs = t.registeredCount > 0;
+    const checkInEnabled = t.checkInEnabled !== false;
     const hasCheckIn = t.checkedInCount > 0;
     const hasDraw = t.drawCount > 0;
     const hasSched = t.scheduledCount > 0;
@@ -471,20 +483,28 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     const isCompleted = t.status === 'COMPLETED';
     const hasCerts = t.certificatesCount > 0;
 
-    return [
-      { number: 1, label: 'Create Tournament', route: `/app/tournaments/${tid}/wizard`, status: 'COMPLETED' },
-      { number: 2, label: 'Configure Categories', route: `/app/tournaments/${tid}/categories`, status: hasCats ? 'COMPLETED' : 'ACTION_REQUIRED' },
-      { number: 3, label: 'Configure Registration', route: `/app/tournaments/${tid}/form-builder`, status: isPublished ? 'COMPLETED' : hasCats ? 'IN_PROGRESS' : 'WAITING' },
-      { number: 4, label: 'Open Registration', route: `/app/tournaments/${tid}/overview`, status: regOpened ? 'COMPLETED' : isPublished ? 'ACTION_REQUIRED' : 'WAITING' },
-      { number: 5, label: 'Approve Players', route: `/app/tournaments/${tid}/registrations`, status: hasRegs ? (t.pendingCount > 0 ? 'ACTION_REQUIRED' : 'COMPLETED') : regOpened ? 'IN_PROGRESS' : 'WAITING' },
-      { number: 6, label: 'QR Check-In', route: `/app/tournaments/${tid}/check-in`, status: hasCheckIn ? 'COMPLETED' : hasRegs ? 'IN_PROGRESS' : 'WAITING' },
-      { number: 7, label: 'Generate Draws', route: `/app/tournaments/${tid}/draws`, status: hasDraw ? 'COMPLETED' : hasRegs ? 'ACTION_REQUIRED' : 'WAITING' },
-      { number: 8, label: 'Create Schedule', route: `/app/tournaments/${tid}/scheduling`, status: hasSched ? 'COMPLETED' : hasDraw ? 'ACTION_REQUIRED' : 'WAITING' },
-      { number: 9, label: 'Match Operations', route: `/app/tournaments/${tid}/operations`, status: scoringActive ? 'COMPLETED' : hasSched ? 'ACTION_REQUIRED' : 'WAITING' },
-      { number: 10, label: 'Live Scoring', route: '/app/scoring', status: allMatchesDone ? 'COMPLETED' : scoringActive ? 'IN_PROGRESS' : hasSched ? 'NOT_STARTED' : 'WAITING' },
-      { number: 11, label: 'Publish Results', route: `/app/tournaments/${tid}/results`, status: isCompleted ? 'COMPLETED' : allMatchesDone ? 'ACTION_REQUIRED' : 'WAITING' },
-      { number: 12, label: 'Certificates', route: `/app/tournaments/${tid}/certificates`, status: hasCerts ? 'COMPLETED' : isCompleted ? 'ACTION_REQUIRED' : 'WAITING' },
+    const raw: Omit<WorkflowStepItem, 'number'>[] = [
+      { label: 'Create Tournament', route: `/app/tournaments/${tid}/wizard`, status: 'COMPLETED', description: 'Tournament basics created' },
+      { label: 'Sports & Categories', route: `/app/tournaments/${tid}/categories`, status: hasCats ? 'COMPLETED' : 'ACTION_REQUIRED', description: 'Define competition events' },
+      { label: 'Rules & Eligibility', route: `/app/tournaments/${tid}/staff-rules`, status: hasCats ? 'COMPLETED' : 'WAITING', description: 'Scoring preset & entry limits' },
+      { label: 'Configure Registration', route: `/app/tournaments/${tid}/form-builder`, status: hasFormFields || isPublished ? 'COMPLETED' : hasCats ? 'IN_PROGRESS' : 'WAITING', description: 'Registration fields & rules' },
+      { label: 'Publish Registration', route: `/app/tournaments/${tid}/overview`, status: regOpened ? 'COMPLETED' : isPublished ? 'ACTION_REQUIRED' : 'WAITING', description: 'Open public link & QR registration' },
+      { label: 'Review & Approve', route: `/app/tournaments/${tid}/registrations`, status: t.pendingCount > 0 ? 'ACTION_REQUIRED' : hasRegs ? 'COMPLETED' : regOpened ? 'IN_PROGRESS' : 'WAITING', description: 'Verify players & approve entries' },
+      { label: 'Generate Draws', route: `/app/tournaments/${tid}/draws`, status: hasDraw ? 'COMPLETED' : hasRegs ? 'ACTION_REQUIRED' : 'WAITING', description: 'Create & publish brackets' },
+      { label: 'Create Schedule', route: `/app/tournaments/${tid}/scheduling`, status: hasSched ? 'COMPLETED' : hasDraw ? 'ACTION_REQUIRED' : 'WAITING', description: 'Allocate courts & match slots' },
+      ...(checkInEnabled ? [{
+        label: 'Manage Check-In',
+        route: `/app/tournaments/${tid}/check-in`,
+        status: (hasCheckIn ? 'COMPLETED' : hasSched || hasRegs ? 'IN_PROGRESS' : 'WAITING') as WorkflowStepItem['status'],
+        description: 'Optional QR venue attendance check-in',
+      }] : []),
+      { label: 'Start Matches & Score', route: `/app/tournaments/${tid}/operations`, status: scoringActive ? 'COMPLETED' : hasSched ? 'ACTION_REQUIRED' : 'WAITING', description: 'Call matches & assign umpires' },
+      { label: 'Live Scoring', route: '/app/scoring', status: allMatchesDone ? 'COMPLETED' : scoringActive ? 'IN_PROGRESS' : hasSched ? 'NOT_STARTED' : 'WAITING', description: 'Real-time match scoring' },
+      { label: 'Results & Standings', route: `/app/tournaments/${tid}/results`, status: isCompleted ? 'COMPLETED' : allMatchesDone ? 'ACTION_REQUIRED' : 'WAITING', description: 'Finalize podium & rankings' },
+      { label: 'Certificates', route: `/app/tournaments/${tid}/certificates`, status: hasCerts ? 'COMPLETED' : isCompleted ? 'ACTION_REQUIRED' : 'WAITING', description: 'Generate & issue player certificates' },
+      { label: 'Close Tournament', route: `/app/tournaments/${tid}/overview`, status: isCompleted && hasCerts ? 'COMPLETED' : isCompleted ? 'IN_PROGRESS' : 'WAITING', description: 'Complete & archive tournament' },
     ];
+    return raw.map((step, i) => ({ ...step, number: i + 1 }));
   });
 
   @HostListener('window:keydown', ['$event'])

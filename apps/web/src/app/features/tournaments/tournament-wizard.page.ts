@@ -1,6 +1,7 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
@@ -295,9 +296,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <option value="MD">MD · Men's Doubles</option>
                           <option value="WD">WD · Women's Doubles</option>
                           <option value="XD">XD · Mixed Doubles</option>
-                          <option value="WR">WR · Weight Runner Singles (Age &gt; 45)</option>
-                          <option value="WRD">WRD · Weight-Run Doubles (Age &gt; 45)</option>
-                          <option value="WRXD">WRXD · Weight-Run Mixed Doubles (Age &gt; 45)</option>
+                          <option value="WR">WR · Veterans Singles (Age &gt; 45)</option>
+                          <option value="WRD">WRD · Veterans Doubles (Age &gt; 45)</option>
+                          <option value="WRXD">WRXD · Veterans Mixed Doubles (Age &gt; 45)</option>
                           <option value="CUSTOM">Custom Organization Category…</option>
                         </select>
                       </div>
@@ -474,6 +475,10 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
                         <input type="checkbox" [(ngModel)]="form.publicTournament" (ngModelChange)="onDraftFieldChange()" />
                         <span>List on public MatchArena directory when published</span>
+                      </label>
+                      <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
+                        <input type="checkbox" [(ngModel)]="form.checkInEnabled" (ngModelChange)="onDraftFieldChange()" />
+                        <span>Enable optional QR Code Player Check-In for venue attendance</span>
                       </label>
                     </div>
                   </div>
@@ -679,20 +684,81 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     </label>
                   </div>
 
-                  <div>
-                    <label for="w-sep" class="block text-xs font-semibold text-[#334155] mb-1">Same-Club / Department Draw Separation</label>
-                    <select id="w-sep" class="tos-input" [(ngModel)]="form.defaultSeparationMode" (ngModelChange)="onDraftFieldChange()">
-                      <option value="FIRST_ROUND">Automatically separate same club / department / school in Round 1 (Recommended)</option>
-                      <option value="NONE">No affiliation separation</option>
-                    </select>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label for="w-sep" class="block text-xs font-semibold text-[#334155] mb-1">Participant Draw Separation Policy</label>
+                      <select id="w-sep" class="tos-input" [(ngModel)]="form.defaultSeparationMode" (ngModelChange)="onDraftFieldChange()">
+                        <option value="FIRST_ROUND">Separate matching attribute in Round 1 / Groups (Recommended)</option>
+                        <option value="NONE">No separation constraint</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="w-sep-attr" class="block text-xs font-semibold text-[#334155] mb-1">Separation Attribute (Club, City, Dept, Region…)</label>
+                      <select id="w-sep-attr" class="tos-input" [(ngModel)]="separationAttributeKey" (ngModelChange)="syncSeparationConfigJson()">
+                        <option value="">Default Club / Academy Name</option>
+                        <option value="city">City</option>
+                        @for (attr of availableIdentityAttributes(); track attr.key) {
+                          <option [value]="attr.key">{{ attr.label }} ({{ attr.key }})</option>
+                        }
+                      </select>
+                    </div>
                   </div>
+
+                  @if (form.defaultSeparationMode !== 'NONE') {
+                    <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-[#0F172A]">Optional Attribute Value → Group Mapping (for Group Stage)</p>
+                          <p class="text-[11px] text-[#64748B]">Example: Map Region <strong>Indore → Group A</strong> and <strong>Ujjain → Group B</strong>.</p>
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" class="tos-input !w-auto min-w-[160px]" [(ngModel)]="newSepVal" placeholder="Value (e.g. Indore)" />
+                        <span class="font-bold text-[#64748B]">→</span>
+                        <select class="tos-input !w-28" [(ngModel)]="newSepGroup">
+                          <option value="A">Group A</option>
+                          <option value="B">Group B</option>
+                          <option value="C">Group C</option>
+                          <option value="D">Group D</option>
+                        </select>
+                        <button type="button" class="tos-btn-secondary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="addSeparationMapping()">
+                          + Add Rule
+                        </button>
+                      </div>
+                      @if (separationMappingsList().length > 0) {
+                        <div class="flex flex-wrap gap-1.5">
+                          @for (m of separationMappingsList(); track m.val) {
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-1 text-[11px] font-semibold text-[#1E40AF]">
+                              {{ m.val }} → Group {{ m.group }}
+                              <button type="button" class="font-bold hover:text-red-600 cursor-pointer" (click)="removeSeparationMapping(m.val)">✕</button>
+                            </span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
                 </div>
               }
 
               @case (7) {
                 <div class="space-y-4">
-                  <h2 class="text-lg font-bold text-[#0F172A]">Step 8: Review &amp; Publish</h2>
-                  <p class="text-xs text-[#64748B]">Review your tournament setup and resolve any highlighted items before going live.</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-lg font-bold text-[#0F172A]">
+                        {{ isAlreadyPublished() ? 'Step 8: Review & Save Changes' : 'Step 8: Review & Publish' }}
+                      </h2>
+                      <p class="text-xs text-[#64748B]">
+                        @if (isAlreadyPublished()) {
+                          This tournament is already active ({{ detail()?.status }}). Saving applies your updates without altering its lifecycle status.
+                        } @else {
+                          Review your tournament setup and resolve any highlighted items before going live.
+                        }
+                      </p>
+                    </div>
+                    @if (isAlreadyPublished()) {
+                      <app-tos-status-badge [label]="detail()?.status ?? 'ACTIVE'" tone="success" />
+                    }
+                  </div>
 
                   <div class="grid gap-3 sm:grid-cols-2 text-xs">
                     <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1">
@@ -711,11 +777,13 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
                   <div class="rounded-xl border p-4 space-y-2"
                     [class]="detail()?.readiness?.publishReady ? 'border-emerald-200 bg-emerald-50/70' : 'border-amber-200 bg-amber-50/70'">
-                    <p class="text-sm font-bold text-[#0F172A]">Publish Readiness</p>
+                    <p class="text-sm font-bold text-[#0F172A]">{{ isAlreadyPublished() ? 'Configuration Status' : 'Publish Readiness' }}</p>
                     @if (detail()?.readiness?.publishReady) {
-                      <p class="text-sm text-[#15803D] font-semibold">✓ All required fields and categories are complete. Ready to publish!</p>
+                      <p class="text-sm text-[#15803D] font-semibold">
+                        {{ isAlreadyPublished() ? '✓ All required tournament fields and categories are complete.' : '✓ All required fields and categories are complete. Ready to publish!' }}
+                      </p>
                     } @else {
-                      <p class="text-sm text-[#B45309] font-semibold">Missing before publish:</p>
+                      <p class="text-sm text-[#B45309] font-semibold">Missing required items:</p>
                       <ul class="space-y-1 text-xs text-[#B45309]">
                         @for (m of detail()?.readiness?.missingItems ?? ['Save draft to validate']; track m) {
                           <li class="flex items-center justify-between">
@@ -730,14 +798,25 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   </div>
 
                   <div class="flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      class="tos-btn-primary cursor-pointer"
-                      [disabled]="saving() || !(detail()?.readiness?.publishReady)"
-                      (click)="publishNow()"
-                    >
-                      Publish Tournament
-                    </button>
+                    @if (isAlreadyPublished()) {
+                      <button
+                        type="button"
+                        class="tos-btn-primary cursor-pointer"
+                        [disabled]="saving()"
+                        (click)="saveAndReturnToOverview()"
+                      >
+                        {{ saving() ? 'Saving Changes…' : 'Save Changes & Return to Overview' }}
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="tos-btn-primary cursor-pointer"
+                        [disabled]="saving() || !(detail()?.readiness?.publishReady)"
+                        (click)="publishNow()"
+                      >
+                        {{ saving() ? 'Publishing…' : 'Publish Tournament' }}
+                      </button>
+                    }
                     @if (tournamentId()) {
                       <a [routerLink]="['/app/tournaments', tournamentId(), 'overview']" class="tos-btn-secondary">
                         Go to Tournament Overview
@@ -769,7 +848,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <div class="tos-card p-5 space-y-4">
               <div class="flex items-center justify-between">
                 <h2 class="text-sm font-bold text-[#0F172A]">Live Tournament Preview</h2>
-                <app-tos-status-badge [label]="detail()?.status ?? 'DRAFT'" tone="warning" />
+                <app-tos-status-badge [label]="detail()?.status ?? 'DRAFT'" [tone]="isAlreadyPublished() ? 'success' : 'warning'" />
               </div>
 
               <div class="rounded-xl bg-gradient-to-br from-[#06182F] via-[#0B2D5B] to-[#0755FF] p-5 text-white space-y-2">
@@ -850,12 +929,19 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     maxPlayers: 256 as number | null,
     allowWaitlist: true,
     publicTournament: true,
+    checkInEnabled: true,
     ruleSetId: '' as string,
     customFieldsJson: null as string | null,
     duplicateRule: 'PLAYER_CATEGORY',
     defaultDrawFormat: 'KNOCKOUT',
     defaultSeparationMode: 'FIRST_ROUND',
+    separationConfigJson: null as string | null,
   };
+
+  protected separationAttributeKey = '';
+  protected separationMappings: Record<string, string> = {};
+  protected newSepVal = '';
+  protected newSepGroup = 'A';
 
   protected ruleDraft = {
     uniqueEnabled: false,
@@ -881,6 +967,11 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
   protected staffUserId = '';
   protected staffRole = 'TOURNAMENT_DIRECTOR';
 
+  protected readonly isAlreadyPublished = computed(() => {
+    const status = this.detail()?.status;
+    return !!status && status !== 'DRAFT';
+  });
+
   protected readonly wizardSteps = computed<StepItem[]>(() => {
     this.formVersion();
     return [
@@ -891,7 +982,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       { id: 'reg', label: 'Registration', completed: this.stepIndex() > 4 },
       { id: 'venue', label: 'Venue & Dates', completed: !!this.form.venueName.trim() && !!this.form.startDate && !!this.form.endDate && this.stepIndex() > 5 },
       { id: 'draws', label: 'Draw Format', completed: this.stepIndex() > 6 },
-      { id: 'review', label: 'Review & Publish', completed: false },
+      { id: 'review', label: this.isAlreadyPublished() ? 'Review & Save' : 'Review & Publish', completed: false },
     ];
   });
 
@@ -947,7 +1038,9 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       case 6:
         return 'Step 7: Pick your default automatic draw format and club/department separation rule.';
       default:
-        return 'Step 8: Review all checks and click Publish Tournament when ready.';
+        return this.isAlreadyPublished()
+          ? 'Step 8: Review your edits and click Save Changes & Return to Overview.'
+          : 'Step 8: Review all checks and click Publish Tournament when ready.';
     }
   });
 
@@ -1117,21 +1210,21 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       this.quickCategory.matchFormat = 'SINGLES';
       this.quickCategory.gender = 'MIXED';
       this.quickCategory.ageGroup = 'WEIGHT_RUNNER';
-      this.quickCategory.name = 'Weight Runner (Age 45+)';
+      this.quickCategory.name = 'Veterans Singles (Age 45+)';
       return;
     }
     if (disc === 'WRD') {
       this.quickCategory.matchFormat = 'DOUBLES';
       this.quickCategory.gender = 'MIXED';
       this.quickCategory.ageGroup = 'WEIGHT_RUNNER';
-      this.quickCategory.name = 'Weight-Run Doubles (Age 45+)';
+      this.quickCategory.name = 'Veterans Doubles (Age 45+)';
       return;
     }
     if (disc === 'WRXD') {
       this.quickCategory.matchFormat = 'DOUBLES';
       this.quickCategory.gender = 'MIXED';
       this.quickCategory.ageGroup = 'WEIGHT_RUNNER';
-      this.quickCategory.name = 'Weight-Run Mixed Doubles (Age 45+)';
+      this.quickCategory.name = 'Veterans Mixed Doubles (Age 45+)';
       return;
     }
     this.quickCategory.matchFormat = disc === 'MD' || disc === 'WD' || disc === 'XD' ? 'DOUBLES' : 'SINGLES';
@@ -1250,7 +1343,10 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
         this.saving.set(false);
         this.autoSaveStatus.set('Draft saved');
         this.clearLocalDraftCache();
-        this.toast.show({ title: id ? 'Draft step saved.' : 'Tournament draft created.', tone: 'success' });
+        this.toast.show({
+          title: id ? (this.isAlreadyPublished() ? 'Tournament changes saved.' : 'Draft step saved.') : 'Tournament draft created.',
+          tone: 'success',
+        });
         if (!id) {
           this.tournamentId.set(saved.id);
           void this.router.navigate(['/app/tournaments', saved.id, 'wizard'], {
@@ -1275,6 +1371,23 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     const discipline = this.quickCategory.discipline === 'CUSTOM'
       ? (this.quickCustomDiscipline.trim().toUpperCase() || 'CUSTOM')
       : this.quickCategory.discipline;
+    const targetName = this.quickCategory.name.trim().toLowerCase();
+    const targetSub = this.quickCategory.subcategory.trim().toUpperCase();
+    const dup = this.categories().find((c) => {
+      if (c.status === 'INACTIVE' || c.status === 'ARCHIVED') return false;
+      if (c.name.trim().toLowerCase() === targetName) return true;
+      if (discipline !== 'CUSTOM' && discipline !== 'OTHER') {
+        return c.discipline === discipline && c.matchFormat === this.quickCategory.matchFormat
+          && c.gender === this.quickCategory.gender && c.ageGroup === this.quickCategory.ageGroup
+          && (c.subcategory ?? '').trim().toUpperCase() === targetSub
+          && c.entryFeeMinor === this.quickCategory.entryFeeMinor;
+      }
+      return false;
+    });
+    if (dup) {
+      this.toast.show({ title: `Duplicate category prevented: '${dup.name}' is already added.`, tone: 'warning' });
+      return;
+    }
     this.api
       .createCategory(orgId, id, {
         ...this.quickCategory,
@@ -1329,18 +1442,58 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     const orgId = this.auth.activeOrganization()?.id;
     const id = this.tournamentId();
     if (!orgId || !id) return;
+    if (this.isAlreadyPublished()) {
+      this.saveAndReturnToOverview();
+      return;
+    }
+    if (!this.form.name.trim()) {
+      this.toast.show({ title: 'Tournament name is required.', tone: 'warning' });
+      return;
+    }
     this.saving.set(true);
-    this.api.transitionTournament(orgId, id, 'PUBLISHED', 'Wizard completed').subscribe({
-      next: (d) => {
-        this.detail.set(d);
+    this.api
+      .updateTournament(orgId, id, this.buildPayload(8))
+      .pipe(switchMap(() => this.api.transitionTournament(orgId, id, 'PUBLISHED', 'Wizard completed')))
+      .subscribe({
+        next: (d) => {
+          this.detail.set(d);
+          this.saving.set(false);
+          this.clearLocalDraftCache();
+          this.toast.show({ title: 'Tournament published!', tone: 'success' });
+          void this.router.navigate(['/app/tournaments', id, 'overview']);
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.toast.show({ title: err?.error?.detail ?? 'Publish failed.', tone: 'error' });
+        },
+      });
+  }
+
+  protected saveAndReturnToOverview(): void {
+    if (this.autoSaveTimer) {
+      clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
+    const orgId = this.auth.activeOrganization()?.id;
+    const id = this.tournamentId();
+    if (!orgId || !id) return;
+    if (!this.form.name.trim()) {
+      this.toast.show({ title: 'Tournament name is required.', tone: 'warning' });
+      return;
+    }
+    this.saving.set(true);
+    this.api.updateTournament(orgId, id, this.buildPayload(8)).subscribe({
+      next: (saved) => {
+        this.applyDetail(saved, 7);
         this.saving.set(false);
+        this.autoSaveStatus.set('Changes saved');
         this.clearLocalDraftCache();
-        this.toast.show({ title: 'Tournament published!', tone: 'success' });
+        this.toast.show({ title: 'Tournament changes saved.', tone: 'success' });
         void this.router.navigate(['/app/tournaments', id, 'overview']);
       },
       error: (err) => {
         this.saving.set(false);
-        this.toast.show({ title: err?.error?.detail ?? 'Publish failed.', tone: 'error' });
+        this.toast.show({ title: err?.error?.detail ?? 'Unable to save tournament.', tone: 'error' });
       },
     });
   }
@@ -1372,13 +1525,46 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       maxPlayers: this.form.maxPlayers || null,
       allowWaitlist: this.form.allowWaitlist,
       publicTournament: this.form.publicTournament,
+      checkInEnabled: this.form.checkInEnabled,
       ruleSetId: this.form.ruleSetId || null,
       customFieldsJson: this.form.customFieldsJson,
       duplicateRule: this.form.duplicateRule,
       defaultDrawFormat: this.form.defaultDrawFormat,
       defaultSeparationMode: this.form.defaultSeparationMode,
+      separationConfigJson: this.form.separationConfigJson,
       currentWizardStep: wizardStep1Based,
     };
+  }
+
+  protected separationMappingsList(): { val: string; group: string }[] {
+    return Object.entries(this.separationMappings).map(([val, group]) => ({ val, group }));
+  }
+
+  protected addSeparationMapping(): void {
+    const val = this.newSepVal.trim();
+    if (!val) return;
+    this.separationMappings = { ...this.separationMappings, [val]: this.newSepGroup };
+    this.newSepVal = '';
+    this.syncSeparationConfigJson();
+  }
+
+  protected removeSeparationMapping(val: string): void {
+    const copy = { ...this.separationMappings };
+    delete copy[val];
+    this.separationMappings = copy;
+    this.syncSeparationConfigJson();
+  }
+
+  protected syncSeparationConfigJson(): void {
+    if (!this.separationAttributeKey && Object.keys(this.separationMappings).length === 0) {
+      this.form.separationConfigJson = null;
+    } else {
+      this.form.separationConfigJson = JSON.stringify({
+        attributeKey: this.separationAttributeKey || null,
+        groupMappings: this.separationMappings,
+      });
+    }
+    this.onDraftFieldChange();
   }
 
   private silentBackendSave(step1Based = this.stepIndex() + 1): void {
@@ -1522,12 +1708,24 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       maxPlayers: d.maxPlayers,
       allowWaitlist: d.allowWaitlist,
       publicTournament: d.publicTournament,
+      checkInEnabled: d.checkInEnabled !== false,
       ruleSetId: d.ruleSetId ?? this.form.ruleSetId,
       customFieldsJson: d.customFieldsJson ?? null,
       duplicateRule: d.duplicateRule ?? 'PLAYER_CATEGORY',
       defaultDrawFormat: d.defaultDrawFormat ?? 'KNOCKOUT',
       defaultSeparationMode: d.defaultSeparationMode ?? 'FIRST_ROUND',
+      separationConfigJson: d.separationConfigJson ?? null,
     };
+    if (d.separationConfigJson) {
+      try {
+        const parsed = JSON.parse(d.separationConfigJson) as { attributeKey?: string; groupMappings?: Record<string, string> };
+        this.separationAttributeKey = parsed.attributeKey ?? '';
+        this.separationMappings = parsed.groupMappings ? { ...parsed.groupMappings } : {};
+      } catch {
+        this.separationAttributeKey = '';
+        this.separationMappings = {};
+      }
+    }
     this.formVersion.update((v) => v + 1);
   }
 }

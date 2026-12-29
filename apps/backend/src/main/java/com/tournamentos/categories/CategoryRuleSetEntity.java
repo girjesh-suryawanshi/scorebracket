@@ -95,4 +95,26 @@ class CategoryRuleSetEntity {
         this.rulesJson = rulesJson;
         this.updatedAt = now;
     }
+
+    void applyTournamentPreset(
+            UUID sourceRuleSetId,
+            int bestOfGames,
+            int pointsToWin,
+            int capPoints,
+            boolean winByTwo,
+            int seededSlots,
+            int walkoverGraceMinutes,
+            String rulesJson,
+            Instant now
+    ) {
+        this.sourceRuleSetId = sourceRuleSetId;
+        this.bestOfGames = bestOfGames;
+        this.pointsToWin = pointsToWin;
+        this.capPoints = capPoints;
+        this.winByTwo = winByTwo;
+        this.seededSlots = seededSlots;
+        this.walkoverGraceMinutes = walkoverGraceMinutes;
+        this.rulesJson = rulesJson;
+        this.updatedAt = now;
+    }
 }

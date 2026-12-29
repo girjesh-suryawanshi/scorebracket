@@ -75,6 +75,19 @@ public class DrawController {
         return ResponseEntity.ok().headers(headers).body(pdf);
     }
 
+    @PostMapping("/separation-preview")
+    @Operation(summary = "Preview draw separation groups and potential clashes before generating")
+    public DrawService.SeparationPreviewDto previewSeparation(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @RequestBody(required = false) DrawService.SeparationPreviewRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return drawService.previewSeparation(orgId, tournamentId, categoryId, request);
+    }
+
     @PostMapping("/generate")
     @Operation(summary = "Generate a reproducible draw version (Knockout, Round Robin, Group-to-Knockout)")
     public DrawService.DrawViewDto generateDraw(

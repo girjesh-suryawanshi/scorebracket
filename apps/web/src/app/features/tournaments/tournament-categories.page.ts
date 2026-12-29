@@ -213,9 +213,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <option value="XD">XD</option>
                       <option value="BS">BS (Boys Singles)</option>
                       <option value="GS">GS (Girls Singles)</option>
-                      <option value="WR">WR (Weight Runner 45+ Singles)</option>
-                      <option value="WRD">WRD (Weight-Run Doubles 45+)</option>
-                      <option value="WRXD">WRXD (Weight-Run Mixed Doubles 45+)</option>
+                      <option value="WR">WR (Veterans 45+ Singles)</option>
+                      <option value="WRD">WRD (Veterans Doubles 45+)</option>
+                      <option value="WRXD">WRXD (Veterans Mixed Doubles 45+)</option>
                       <option value="CUSTOM">Custom / Org-Specific…</option>
                     </select>
                     @if (editorForm.controls.discipline.value === 'CUSTOM') {
@@ -244,7 +244,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <label for="cat-age" class="block text-xs font-semibold text-[#334155] mb-1">Age Group / Cohort</label>
                     <select id="cat-age" class="tos-input" formControlName="ageGroup">
                       <option value="OPEN">Open (18+)</option>
-                      <option value="WEIGHT_RUNNER">Weight Runner (Age &gt; 45)</option>
+                      <option value="WEIGHT_RUNNER">Veterans (Age &gt; 45)</option>
                       <option value="U19">Under 19</option>
                       <option value="U17">Under 17</option>
                       <option value="U15">Under 15</option>
@@ -500,6 +500,29 @@ export class TournamentCategoriesPage implements OnInit {
       currency: 'INR',
     };
     const editId = this.editingId();
+    const targetName = v.name.trim().toLowerCase();
+    const targetSub = (v.subcategory ?? '').trim().toUpperCase();
+    const targetFee = Math.max(0, Math.round((v.feeInr || 0) * 100));
+    const dup = this.categories().find((c) => {
+      if (editId && c.id === editId) return false;
+      if (c.status === 'INACTIVE' || c.status === 'ARCHIVED') return false;
+      if (c.name.trim().toLowerCase() === targetName) return true;
+      if (discipline !== 'CUSTOM' && discipline !== 'OTHER') {
+        return c.discipline === discipline && c.matchFormat === v.matchFormat
+          && c.gender === v.gender && c.ageGroup === ageGroup
+          && (c.subcategory ?? '').trim().toUpperCase() === targetSub
+          && c.entryFeeMinor === targetFee;
+      }
+      return false;
+    });
+    if (dup) {
+      this.toast.show({
+        title: `Duplicate category prevented: '${dup.name}' already exists in this tournament.`,
+        tone: 'warning',
+      });
+      return;
+    }
+
     const obs = editId
       ? this.api.updateCategory(orgId, tournamentId, editId, payload)
       : this.api.createCategory(orgId, tournamentId, payload);

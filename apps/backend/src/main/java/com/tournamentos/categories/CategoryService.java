@@ -127,7 +127,12 @@ public class CategoryService {
         if (!"SINGLES".equals(matchFormat) && !"DOUBLES".equals(matchFormat)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "matchFormat must be SINGLES or DOUBLES.");
         }
+        String gender = req.gender().trim().toUpperCase(Locale.ROOT);
         String ageGroup = req.ageGroup().trim().toUpperCase(Locale.ROOT);
+        String trimmedName = req.name().trim();
+        String normSubcategory = req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null;
+        ensureNoDuplicateCategory(tournamentId, null, trimmedName, discipline, matchFormat, gender, ageGroup, normSubcategory, req.entryFeeMinor());
+
         String baseCode = (req.code() != null && !req.code().isBlank())
                 ? req.code().trim().toUpperCase(Locale.ROOT)
                 : (discipline + "-" + ageGroup).replaceAll("[^A-Z0-9-]+", "-");
@@ -146,10 +151,10 @@ public class CategoryService {
                 UUID.randomUUID(),
                 tournamentId,
                 code,
-                req.name().trim(),
+                trimmedName,
                 discipline,
                 matchFormat,
-                req.gender().trim().toUpperCase(Locale.ROOT),
+                gender,
                 ageGroup,
                 req.drawFormat() != null && !req.drawFormat().isBlank() ? req.drawFormat().trim().toUpperCase(Locale.ROOT) : "KNOCKOUT",
                 req.maxEntries(),
@@ -160,24 +165,25 @@ public class CategoryService {
                 now
         );
         catEntity.setDynamicMetadata(
-                req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null,
+                normSubcategory,
                 req.eligibilityRulesJson(),
                 req.customFieldsJson()
         );
         TournamentCategoryEntity saved = categoryRepo.save(catEntity);
 
-        UUID defaultRuleSetId = sportService.findDefaultBadmintonRuleSet().map(r -> r.id()).orElse(null);
+        UUID tournamentRuleSetId = findTournamentRuleSetId(tournamentId);
+        var resolvedRule = sportService.resolveRuleSpec(tournamentRuleSetId);
         ruleSetRepo.save(new CategoryRuleSetEntity(
                 UUID.randomUUID(),
                 saved.getId(),
-                defaultRuleSetId,
-                3,
-                21,
-                30,
-                true,
-                4,
-                15,
-                "{\"bestOfGames\":3,\"pointsToWin\":21,\"capPoints\":30,\"winByTwo\":true,\"seededSlots\":4,\"walkoverGraceMinutes\":15}",
+                resolvedRule.ruleSetId(),
+                resolvedRule.bestOfGames(),
+                resolvedRule.pointsToWin(),
+                resolvedRule.capPoints(),
+                resolvedRule.winByTwo(),
+                resolvedRule.seededSlots(),
+                resolvedRule.walkoverGraceMinutes(),
+                resolvedRule.rulesJson(),
                 now
         ));
 
@@ -194,12 +200,19 @@ public class CategoryService {
         if (!"SINGLES".equals(matchFormat) && !"DOUBLES".equals(matchFormat)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "matchFormat must be SINGLES or DOUBLES.");
         }
+        String discipline = req.discipline().trim().toUpperCase(Locale.ROOT);
+        String gender = req.gender().trim().toUpperCase(Locale.ROOT);
+        String ageGroup = req.ageGroup().trim().toUpperCase(Locale.ROOT);
+        String trimmedName = req.name().trim();
+        String normSubcategory = req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null;
+        ensureNoDuplicateCategory(tournamentId, categoryId, trimmedName, discipline, matchFormat, gender, ageGroup, normSubcategory, req.entryFeeMinor());
+
         entity.update(
-                req.name().trim(),
-                req.discipline().trim().toUpperCase(Locale.ROOT),
+                trimmedName,
+                discipline,
                 matchFormat,
-                req.gender().trim().toUpperCase(Locale.ROOT),
-                req.ageGroup().trim().toUpperCase(Locale.ROOT),
+                gender,
+                ageGroup,
                 req.drawFormat() != null && !req.drawFormat().isBlank() ? req.drawFormat().trim().toUpperCase(Locale.ROOT) : entity.getDrawFormat(),
                 req.maxEntries(),
                 req.entryFeeMinor(),
@@ -208,13 +221,104 @@ public class CategoryService {
                 Instant.now()
         );
         entity.setDynamicMetadata(
-                req.subcategory() != null && !req.subcategory().isBlank() ? req.subcategory().trim() : null,
+                normSubcategory,
                 req.eligibilityRulesJson() != null ? req.eligibilityRulesJson() : entity.getEligibilityRulesJson(),
                 req.customFieldsJson() != null ? req.customFieldsJson() : entity.getCustomFieldsJson()
         );
         TournamentCategoryEntity saved = categoryRepo.save(entity);
         auditService.record(orgId, actorUserId, "TOURNAMENT_CATEGORY_UPDATED", "TOURNAMENT_CATEGORY", saved.getId().toString(), null);
         return toDto(saved);
+    }
+
+    /**
+     * Propagates a tournament-level scoring preset change to categories still inheriting preset rules.
+     */
+    @Transactional
+    public void syncTournamentRuleSet(UUID tournamentId, UUID previousRuleSetId, UUID nextRuleSetId) {
+        if (nextRuleSetId == null) {
+            return;
+        }
+        var resolved = sportService.resolveRuleSpec(nextRuleSetId);
+        Instant now = Instant.now();
+        for (TournamentCategoryEntity cat : categoryRepo.findByTournamentIdOrderBySortOrderAscCreatedAtAsc(tournamentId)) {
+            ruleSetRepo.findByCategoryId(cat.getId()).ifPresent(rules -> {
+                UUID currentSrc = rules.getSourceRuleSetId();
+                boolean matchesPrevious = previousRuleSetId != null && previousRuleSetId.equals(currentSrc);
+                boolean inheritsPreset = currentSrc == null || matchesPrevious || currentSrc.equals(nextRuleSetId)
+                        || (rules.getBestOfGames() == 3 && rules.getPointsToWin() == 21 && rules.getCapPoints() == 30);
+                if (inheritsPreset) {
+                    rules.applyTournamentPreset(
+                            resolved.ruleSetId(),
+                            resolved.bestOfGames(),
+                            resolved.pointsToWin(),
+                            resolved.capPoints(),
+                            resolved.winByTwo(),
+                            rules.getSeededSlots(),
+                            rules.getWalkoverGraceMinutes(),
+                            resolved.rulesJson(),
+                            now
+                    );
+                    ruleSetRepo.save(rules);
+                }
+            });
+        }
+    }
+
+    private void ensureNoDuplicateCategory(
+            UUID tournamentId,
+            UUID ignoreCategoryId,
+            String name,
+            String discipline,
+            String matchFormat,
+            String gender,
+            String ageGroup,
+            String subcategory,
+            long entryFeeMinor
+    ) {
+        String targetName = name.trim().toLowerCase(Locale.ROOT);
+        String targetSub = subcategory != null ? subcategory.trim().toUpperCase(Locale.ROOT) : "";
+        boolean isCustomDiscipline = "CUSTOM".equals(discipline) || "OTHER".equals(discipline);
+
+        for (TournamentCategoryEntity existing : categoryRepo.findByTournamentIdOrderBySortOrderAscCreatedAtAsc(tournamentId)) {
+            if (ignoreCategoryId != null && ignoreCategoryId.equals(existing.getId())) {
+                continue;
+            }
+            if ("INACTIVE".equalsIgnoreCase(existing.getStatus()) || "ARCHIVED".equalsIgnoreCase(existing.getStatus())) {
+                continue;
+            }
+            String existingName = existing.getName() != null ? existing.getName().trim().toLowerCase(Locale.ROOT) : "";
+            if (targetName.equals(existingName)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Duplicate category prevented: a category named '" + name.trim() + "' already exists in this tournament."
+                );
+            }
+            if (!isCustomDiscipline) {
+                String existingSub = existing.getSubcategory() != null ? existing.getSubcategory().trim().toUpperCase(Locale.ROOT) : "";
+                boolean sameSignature = discipline.equalsIgnoreCase(existing.getDiscipline())
+                        && matchFormat.equalsIgnoreCase(existing.getMatchFormat())
+                        && gender.equalsIgnoreCase(existing.getGender())
+                        && ageGroup.equalsIgnoreCase(existing.getAgeGroup())
+                        && targetSub.equals(existingSub)
+                        && entryFeeMinor == existing.getEntryFeeMinor();
+                if (sameSignature) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Duplicate category prevented: an equivalent category ('" + existing.getName()
+                                    + "') with the same discipline, format, gender, eligibility, and fee already exists."
+                    );
+                }
+            }
+        }
+    }
+
+    private UUID findTournamentRuleSetId(UUID tournamentId) {
+        List<UUID> ids = jdbcTemplate.query(
+                "SELECT rule_set_id FROM tournaments WHERE id = ?",
+                (rs, rowNum) -> (UUID) rs.getObject("rule_set_id"),
+                tournamentId
+        );
+        return ids.isEmpty() ? null : ids.get(0);
     }
 
     @Transactional

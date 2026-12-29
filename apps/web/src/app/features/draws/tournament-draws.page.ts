@@ -12,6 +12,7 @@ import {
   DrawsApiService,
   DrawViewDto,
   SeedingEntryDto,
+  SeparationPreviewDto,
 } from '../../core/draws/draws.service';
 import { TeamTieApiService, TeamTieDto } from '../../core/teamties/team-tie.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
@@ -268,10 +269,16 @@ interface SvgMatchBox {
                   </select>
                   <select class="tos-input w-40" [(ngModel)]="separationMode" aria-label="Separation mode">
                     <option value="NONE">No Club Separation</option>
-                    <option value="FIRST_ROUND">Separate Same Club / Dept (R1)</option>
+                    <option value="FIRST_ROUND">Separate Attribute (R1 / Groups)</option>
                   </select>
+                  @if (drawFormat === 'GROUP_TO_KNOCKOUT') {
+                    <input type="number" min="2" max="16" class="tos-input w-20" [(ngModel)]="groupCount" placeholder="Groups" aria-label="Group count" title="Number of groups" />
+                  }
                   <button type="button" class="tos-btn-primary cursor-pointer" [disabled]="generating() || entrants().length < 2" (click)="generateDraw()">
                     {{ generating() ? 'Generating...' : 'Generate Draw' }}
+                  </button>
+                  <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="entrants().length < 2" (click)="toggleSeparationConfigurator()">
+                    ⚙ Attribute Separation
                   </button>
                   <button type="button" class="tos-btn-secondary cursor-pointer" [disabled]="generating() || entrants().length < 2" (click)="createManualDraw(false)" title="Create editable draft in custom seed/list order">
                     Manual Draw
@@ -294,6 +301,77 @@ interface SvgMatchBox {
                   }
                 </div>
               </div>
+
+              @if (showSeparationConfig()) {
+                <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p class="font-bold text-[#0F172A]">Custom Draw Separation Attribute &amp; Group Assignment</p>
+                      <p class="text-[11px] text-[#64748B]">Separate participants by city, club, region, or any registration custom field (e.g. Region: Indore → Group A, Ujjain → Group B).</p>
+                    </div>
+                    <button type="button" class="tos-btn-secondary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="runSeparationPreview()">
+                      🔍 Preview Separation
+                    </button>
+                  </div>
+                  <div class="grid gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <label for="dr-sep-key" class="block font-semibold text-[#334155] mb-1">Attribute Key</label>
+                      <input id="dr-sep-key" type="text" class="tos-input font-mono" [(ngModel)]="separationAttributeKey" placeholder="e.g. region, city, club_name (empty = club)" />
+                    </div>
+                    <div>
+                      <label for="dr-sep-val" class="block font-semibold text-[#334155] mb-1">Attribute Value → Group</label>
+                      <input id="dr-sep-val" type="text" class="tos-input" [(ngModel)]="sepMapValInput" placeholder="e.g. Indore" />
+                    </div>
+                    <div class="flex items-end gap-2">
+                      <select class="tos-input flex-1" [(ngModel)]="sepMapGroupInput" aria-label="Target group">
+                        <option value="A">Group A</option>
+                        <option value="B">Group B</option>
+                        <option value="C">Group C</option>
+                        <option value="D">Group D</option>
+                      </select>
+                      <button type="button" class="tos-btn-secondary !min-h-[38px] px-3 text-xs cursor-pointer" (click)="addSepMapping()">+ Map</button>
+                    </div>
+                  </div>
+                  @if (sepMappingEntries().length > 0) {
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (entry of sepMappingEntries(); track entry.val) {
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-1 text-[11px] font-semibold text-[#1E40AF]">
+                          {{ entry.val }} → Group {{ entry.group }}
+                          <button type="button" class="font-bold hover:text-red-600 cursor-pointer" (click)="removeSepMapping(entry.val)">✕</button>
+                        </span>
+                      }
+                    </div>
+                  }
+                  @if (separationPreview(); as sp) {
+                    <div class="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-2">
+                      @if (sp.warnings.length > 0) {
+                        <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900 space-y-0.5">
+                          @for (w of sp.warnings; track w) { <p>⚠ {{ w }}</p> }
+                        </div>
+                      }
+                      <div class="grid gap-2 sm:grid-cols-2">
+                        @for (pg of sp.previewGroups; track pg.groupCode) {
+                          <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2">
+                            <p class="font-bold text-[#0755FF]">{{ pg.groupCode }}</p>
+                            <ul class="text-[11px] text-[#334155] space-y-0.5 mt-1">
+                              @for (member of pg.participants; track member) { <li>• {{ member }}</li> }
+                            </ul>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if ((draw()?.separationWarnings?.length ?? 0) > 0) {
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 space-y-1">
+                  <p class="font-bold">Separation Advisory</p>
+                  @for (w of draw()?.separationWarnings ?? []; track w) {
+                    <p class="text-[11px]">• {{ w }}</p>
+                  }
+                </div>
+              }
 
               @if (showUnlockPanel() && draw()?.status === 'PUBLISHED') {
                 <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5 text-xs">
@@ -793,6 +871,8 @@ export class TournamentDrawsPage implements OnInit {
   protected readonly showUnlockPanel = signal(false);
   protected readonly showDrawTips = signal(false);
   protected readonly publishModalOpen = signal(false);
+  protected readonly showSeparationConfig = signal(false);
+  protected readonly separationPreview = signal<SeparationPreviewDto | null>(null);
   protected readonly swapSelection = signal<{ matchId: string; slotNumber: number } | null>(null);
 
   protected readonly guidedDrawSteps = computed(() => {
@@ -813,6 +893,11 @@ export class TournamentDrawsPage implements OnInit {
 
   protected drawFormat = 'KNOCKOUT';
   protected separationMode = 'NONE';
+  protected groupCount = 2;
+  protected separationAttributeKey = '';
+  protected separationGroupMap: Record<string, string> = {};
+  protected sepMapValInput = '';
+  protected sepMapGroupInput = 'A';
   protected tieFormat = '3S_2D';
   protected unlockReason = '';
 
@@ -1093,7 +1178,22 @@ export class TournamentDrawsPage implements OnInit {
     if (!orgId || !tid || !cid) return;
 
     this.generating.set(true);
-    this.drawsApi.generateDraw(orgId, tid, cid, this.drawFormat, undefined, this.separationMode).subscribe({
+    const effectiveMode = this.separationAttributeKey.trim() || Object.keys(this.separationGroupMap).length > 0
+      ? (this.separationMode === 'NONE' ? 'FIRST_ROUND' : this.separationMode)
+      : this.separationMode;
+    this.drawsApi
+      .generateDraw(
+        orgId,
+        tid,
+        cid,
+        this.drawFormat,
+        undefined,
+        effectiveMode,
+        this.separationAttributeKey.trim() || undefined,
+        Object.keys(this.separationGroupMap).length > 0 ? this.separationGroupMap : undefined,
+        this.drawFormat === 'GROUP_TO_KNOCKOUT' ? this.groupCount : undefined,
+      )
+      .subscribe({
       next: (d) => {
         this.draw.set(d);
         this.bracketStageFilter.set('MAIN');
@@ -1106,6 +1206,61 @@ export class TournamentDrawsPage implements OnInit {
         this.toast.show({ title: err?.error?.detail ?? 'Draw generation failed.', tone: 'error' });
       },
     });
+  }
+
+  protected toggleSeparationConfigurator(): void {
+    const next = !this.showSeparationConfig();
+    this.showSeparationConfig.set(next);
+    if (next && this.separationMode === 'NONE') {
+      this.separationMode = 'FIRST_ROUND';
+    }
+    const cfgRaw = this.tournament()?.separationConfigJson;
+    if (next && cfgRaw && !this.separationAttributeKey && Object.keys(this.separationGroupMap).length === 0) {
+      try {
+        const parsed = JSON.parse(cfgRaw) as { attributeKey?: string; groupMappings?: Record<string, string> };
+        this.separationAttributeKey = parsed.attributeKey ?? '';
+        this.separationGroupMap = parsed.groupMappings ? { ...parsed.groupMappings } : {};
+      } catch {
+        // ignore invalid config JSON
+      }
+    }
+  }
+
+  protected sepMappingEntries(): { val: string; group: string }[] {
+    return Object.entries(this.separationGroupMap).map(([val, group]) => ({ val, group }));
+  }
+
+  protected addSepMapping(): void {
+    const val = this.sepMapValInput.trim();
+    if (!val) return;
+    this.separationGroupMap = { ...this.separationGroupMap, [val]: this.sepMapGroupInput };
+    this.sepMapValInput = '';
+    if (this.separationMode === 'NONE') this.separationMode = 'FIRST_ROUND';
+  }
+
+  protected removeSepMapping(val: string): void {
+    const copy = { ...this.separationGroupMap };
+    delete copy[val];
+    this.separationGroupMap = copy;
+  }
+
+  protected runSeparationPreview(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    const cid = this.selectedCategoryId();
+    if (!orgId || !tid || !cid) return;
+    this.drawsApi
+      .previewSeparation(orgId, tid, cid, {
+        format: this.drawFormat,
+        groupCount: this.groupCount,
+        separationMode: this.separationMode === 'NONE' ? 'FIRST_ROUND' : this.separationMode,
+        separationFieldKey: this.separationAttributeKey.trim() || undefined,
+        separationGroupMap: this.separationGroupMap,
+      })
+      .subscribe({
+        next: (p) => this.separationPreview.set(p),
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Preview failed.', tone: 'error' }),
+      });
   }
 
   protected generatePlate(): void {

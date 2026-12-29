@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ViewportService } from '../../core/layout/viewport.service';
 import { PaymentApiService } from '../../core/payments/payment.service';
 import {
+  BulkActionResultDto,
   CustomValueInput,
   DynamicFormFieldDto,
   PlayerDto,
@@ -142,6 +143,63 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 </div>
               </div>
 
+              <!-- Bulk Player Approval & Rejection Bar -->
+              <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <label class="inline-flex items-center gap-1.5 font-semibold text-[#0F172A] cursor-pointer">
+                    <input type="checkbox" [checked]="allVisibleSelected()" (change)="toggleSelectAllRegs($any($event.target).checked)" />
+                    <span>Select All Visible</span>
+                  </label>
+                  <span class="rounded-full bg-white border border-[#CBD5E1] px-2.5 py-0.5 font-bold text-[#0755FF]">
+                    {{ selectedRegIds().length }} selected
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    class="rounded-lg bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-45 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                    [disabled]="selectedRegIds().length === 0 || bulkBusy()"
+                    (click)="openBulkConfirm('APPROVE', 'SELECTED')"
+                  >
+                    ✓ Approve Selected ({{ selectedRegIds().length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-45 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                    [disabled]="selectedRegIds().length === 0 || bulkBusy()"
+                    (click)="openBulkConfirm('REJECT', 'SELECTED')"
+                  >
+                    ✕ Reject Selected
+                  </button>
+                  @if (pendingActionableCount() > 0) {
+                    <button
+                      type="button"
+                      class="rounded-lg border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      [disabled]="bulkBusy()"
+                      (click)="openBulkConfirm('APPROVE', 'ALL_PENDING')"
+                    >
+                      Approve All Pending ({{ pendingActionableCount() }})
+                    </button>
+                  }
+                </div>
+              </div>
+
+              @if (bulkResult(); as br) {
+                <div class="rounded-xl border p-3.5 text-xs space-y-2" [class]="br.failed > 0 ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50'">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="font-bold text-[#0F172A]">{{ br.summary }}</p>
+                    <button type="button" class="text-[11px] font-semibold text-[#475569] hover:underline cursor-pointer" (click)="bulkResult.set(null)">Dismiss</button>
+                  </div>
+                  @if (br.failures.length > 0) {
+                    <ul class="space-y-1 text-[11px] text-[#991B1B]">
+                      @for (f of br.failures; track f.registrationId) {
+                        <li>• <strong>{{ f.participantName }}</strong> ({{ f.registrationCode }}): {{ f.reason }}</li>
+                      }
+                    </ul>
+                  }
+                </div>
+              }
+
               @if (viewport.isBelowMd()) {
                 <!-- Mobile Card View (< md) -->
                 <div class="divide-y divide-[#F1F5F9]">
@@ -156,9 +214,18 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       [class.bg-[#EFF6FF]/60]="selected()?.id === r.id"
                     >
                       <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="font-bold text-sm text-[#0F172A] truncate">{{ r.displayParticipant }}</p>
-                          <p class="text-[11px] font-mono text-[#64748B]">{{ r.registrationCode }} · {{ r.entryType }}</p>
+                        <div class="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            class="mt-1"
+                            [checked]="isRegSelected(r.id)"
+                            (change)="toggleSelectReg(r.id, $any($event.target).checked)"
+                            [attr.aria-label]="'Select ' + r.displayParticipant"
+                          />
+                          <div class="min-w-0">
+                            <p class="font-bold text-sm text-[#0F172A] truncate">{{ r.displayParticipant }}</p>
+                            <p class="text-[11px] font-mono text-[#64748B]">{{ r.registrationCode }} · {{ r.entryType }}</p>
+                          </div>
                         </div>
                         <app-tos-status-badge [label]="r.status" [tone]="statusTone(r.status)" />
                       </div>
@@ -178,6 +245,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <table class="w-full text-sm text-left">
                   <thead class="text-xs uppercase text-[#64748B] border-b border-[#E2E8F0]">
                     <tr>
+                      <th class="py-2.5 pr-2 w-8">
+                        <input type="checkbox" [checked]="allVisibleSelected()" (change)="toggleSelectAllRegs($any($event.target).checked)" aria-label="Select all visible registrations" />
+                      </th>
                       <th class="py-2.5 pr-3">Participant / Team</th>
                       <th class="py-2.5 px-2">Category</th>
                       <th class="py-2.5 px-2">Type</th>
@@ -199,6 +269,14 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           [class.bg-[#EFF6FF]/60]="selected()?.id === r.id"
                           (click)="selected.set(r)"
                         >
+                          <td class="py-3 pr-2" (click)="$event.stopPropagation()">
+                            <input
+                              type="checkbox"
+                              [checked]="isRegSelected(r.id)"
+                              (change)="toggleSelectReg(r.id, $any($event.target).checked)"
+                              [attr.aria-label]="'Select ' + r.displayParticipant"
+                            />
+                          </td>
                           <td class="py-3 pr-3">
                             <p class="font-semibold text-[#0F172A]">{{ r.displayParticipant }}</p>
                             <p class="text-[11px] font-mono text-[#64748B]">{{ r.registrationCode }}</p>
@@ -632,6 +710,47 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
       </div>
     </app-tos-modal-shell>
 
+    <!-- Bulk Approval / Rejection Confirmation Modal -->
+    <app-tos-modal-shell
+      [open]="!!bulkConfirmState()"
+      [title]="bulkConfirmState()?.action === 'APPROVE' ? 'Confirm Bulk Player Approval' : 'Confirm Bulk Player Rejection'"
+      subtitle="All selected entries are validated against tournament eligibility and participation limit rules"
+      (closed)="bulkConfirmState.set(null)"
+    >
+      <div class="space-y-4 text-xs text-[#172033]">
+        <p class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 leading-relaxed">
+          @if (bulkConfirmState()?.scope === 'ALL_PENDING') {
+            You are about to <strong>{{ bulkConfirmState()?.action === 'APPROVE' ? 'APPROVE' : 'REJECT' }}</strong> all
+            <strong>{{ pendingActionableCount() }}</strong> pending registrations matching your current view.
+          } @else {
+            You are about to <strong>{{ bulkConfirmState()?.action === 'APPROVE' ? 'APPROVE' : 'REJECT' }}</strong>
+            <strong>{{ selectedRegIds().length }}</strong> selected registration(s).
+          }
+          Invalid or rule-violating entries will never be approved silently and will appear in a summary report.
+        </p>
+
+        @if (bulkConfirmState()?.action === 'REJECT') {
+          <div>
+            <label for="bulk-rej-reason" class="block font-semibold text-[#334155] mb-1">Rejection Reason (Optional)</label>
+            <input id="bulk-rej-reason" type="text" class="tos-input" [(ngModel)]="bulkRejectReason" placeholder="e.g. Incomplete eligibility document or duplicate entry" />
+          </div>
+        }
+
+        <div class="flex justify-end gap-2">
+          <button type="button" class="tos-btn-secondary cursor-pointer" (click)="bulkConfirmState.set(null)">Cancel</button>
+          <button
+            type="button"
+            class="px-4 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer"
+            [class]="bulkConfirmState()?.action === 'APPROVE' ? 'bg-[#16A34A] hover:bg-[#15803D]' : 'bg-[#DC2626] hover:bg-[#B91C1C]'"
+            [disabled]="bulkBusy()"
+            (click)="executeBulkAction()"
+          >
+            {{ bulkBusy() ? 'Processing…' : (bulkConfirmState()?.action === 'APPROVE' ? 'Confirm Bulk Approve' : 'Confirm Bulk Reject') }}
+          </button>
+        </div>
+      </div>
+    </app-tos-modal-shell>
+
     @if (tournament(); as t) {
       <app-ma-csv-import-modal
         [open]="csvImportOpen()"
@@ -669,6 +788,11 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly rulesOverview = signal<TournamentRulesOverviewDto | null>(null);
   protected readonly modalUploadingKey = signal<string | null>(null);
   protected readonly regEntryMode = signal<'EXISTING' | 'NEW_SYNCED'>('EXISTING');
+  protected readonly selectedRegIds = signal<string[]>([]);
+  protected readonly bulkBusy = signal(false);
+  protected readonly bulkConfirmState = signal<{ action: 'APPROVE' | 'REJECT'; scope: 'SELECTED' | 'ALL_PENDING' } | null>(null);
+  protected readonly bulkResult = signal<BulkActionResultDto | null>(null);
+  protected bulkRejectReason = '';
 
   protected newAthlete = {
     fullName: '',
@@ -708,6 +832,15 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly partnerPool = computed(() =>
     this.registrations().filter((r) => r.partnerWanted && r.status !== 'WITHDRAWN' && r.status !== 'REJECTED'),
   );
+
+  protected readonly pendingActionableCount = computed(() =>
+    this.registrations().filter((r) => r.status === 'PENDING' || r.status === 'WAITLISTED').length,
+  );
+
+  protected readonly allVisibleSelected = computed(() => {
+    const list = this.registrations();
+    return list.length > 0 && list.every((r) => this.selectedRegIds().includes(r.id));
+  });
 
   protected readonly singlesCount = computed(() => this.registrations().filter((r) => r.entryType === 'SINGLES').length);
   protected readonly doublesCount = computed(() => this.registrations().filter((r) => r.entryType === 'DOUBLES').length);
@@ -1046,6 +1179,58 @@ export class TournamentRegistrationsPage implements OnInit {
           this.loadRegistrations();
         },
         error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Registration blocked.', tone: 'error' }),
+      });
+  }
+
+  protected isRegSelected(id: string): boolean {
+    return this.selectedRegIds().includes(id);
+  }
+
+  protected toggleSelectReg(id: string, checked: boolean): void {
+    this.selectedRegIds.update((curr) =>
+      checked ? (curr.includes(id) ? curr : [...curr, id]) : curr.filter((x) => x !== id),
+    );
+  }
+
+  protected toggleSelectAllRegs(checked: boolean): void {
+    this.selectedRegIds.set(checked ? this.registrations().map((r) => r.id) : []);
+  }
+
+  protected openBulkConfirm(action: 'APPROVE' | 'REJECT', scope: 'SELECTED' | 'ALL_PENDING'): void {
+    this.bulkRejectReason = '';
+    this.bulkConfirmState.set({ action, scope });
+  }
+
+  protected executeBulkAction(): void {
+    const cfg = this.bulkConfirmState();
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!cfg || !orgId || !tid) return;
+    this.bulkBusy.set(true);
+    this.regApi
+      .bulkAction(orgId, tid, {
+        action: cfg.action,
+        scope: cfg.scope,
+        registrationIds: cfg.scope === 'SELECTED' ? this.selectedRegIds() : undefined,
+        reason: cfg.action === 'REJECT' ? (this.bulkRejectReason.trim() || 'Bulk rejected by organizer') : undefined,
+        categoryIdFilter: this.categoryFilter || null,
+      })
+      .subscribe({
+        next: (res) => {
+          this.bulkBusy.set(false);
+          this.bulkConfirmState.set(null);
+          this.bulkResult.set(res);
+          this.selectedRegIds.set([]);
+          this.toast.show({
+            title: res.summary,
+            tone: res.failed > 0 ? 'warning' : 'success',
+          });
+          this.loadRegistrations();
+        },
+        error: (err) => {
+          this.bulkBusy.set(false);
+          this.toast.show({ title: err?.error?.detail ?? 'Bulk action failed.', tone: 'error' });
+        },
       });
   }
 

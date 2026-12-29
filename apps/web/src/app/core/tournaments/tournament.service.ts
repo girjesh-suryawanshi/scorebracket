@@ -1,7 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from './tournament-workflow-state.service';
 
 export interface SportRuleSetDto {
   id: string;
@@ -81,6 +82,7 @@ export interface TournamentSummaryDto extends Record<string, unknown> {
   currentWizardStep: number;
   categoryCount: number;
   publicTournament: boolean;
+  checkInEnabled?: boolean;
   bannerAssetId: string | null;
 }
 
@@ -106,6 +108,7 @@ export interface TournamentDetailDto {
   maxPlayers: number | null;
   allowWaitlist: boolean;
   publicTournament: boolean;
+  checkInEnabled: boolean;
   bannerAssetId: string | null;
   logoAssetId: string | null;
   currentWizardStep: number;
@@ -115,6 +118,7 @@ export interface TournamentDetailDto {
   duplicateRule: string;
   defaultDrawFormat: string;
   defaultSeparationMode: string;
+  separationConfigJson?: string | null;
   registrationFormTemplate: string | null;
   wizardPreferencesJson: string | null;
   categories: CategoryDto[];
@@ -186,6 +190,7 @@ export interface CategoryImpactDto {
 export class TournamentApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   listRuleSets() {
     return this.http.get<SportRuleSetDto[]>('/api/v1/public/sports/rule-sets');
@@ -203,6 +208,7 @@ export class TournamentApiService {
       switchMap(() =>
         this.http.post<TournamentDetailDto>(`/api/v1/organizations/${orgId}/tournaments`, payload),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -215,6 +221,7 @@ export class TournamentApiService {
       switchMap(() =>
         this.http.patch<TournamentDetailDto>(`/api/v1/organizations/${orgId}/tournaments/${tournamentId}`, payload),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -226,6 +233,7 @@ export class TournamentApiService {
           { targetStatus, reason },
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -237,6 +245,7 @@ export class TournamentApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -247,6 +256,7 @@ export class TournamentApiService {
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}`,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -272,6 +282,7 @@ export class TournamentApiService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -283,6 +294,7 @@ export class TournamentApiService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -294,6 +306,7 @@ export class TournamentApiService {
           rules,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -302,6 +315,7 @@ export class TournamentApiService {
       switchMap(() =>
         this.http.delete<void>(`/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}`),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -319,6 +333,7 @@ export class TournamentApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 

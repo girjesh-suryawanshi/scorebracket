@@ -69,6 +69,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           </div>
 
           @if (dashboard(); as dash) {
+            @if (dash.checkInEnabled === false) {
+              <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 print:hidden">
+                <span>
+                  <strong>QR Check-In is currently disabled</strong> for this tournament. Draws, scheduling, and match operations proceed without requiring player check-in. Historical attendance logs remain preserved below.
+                </span>
+                <a [routerLink]="['/app/tournaments', t.id, 'overview']" class="rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white">
+                  Enable on Overview →
+                </a>
+              </div>
+            }
             <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 print:hidden">
               <app-tos-kpi-card label="Total Registered" [value]="dash.totalRegistered" tone="blue"><span kpiIcon>👥</span></app-tos-kpi-card>
               <app-tos-kpi-card label="Checked In" [value]="dash.totalCheckedIn" tone="green"><span kpiIcon>✓</span></app-tos-kpi-card>

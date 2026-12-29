@@ -14,9 +14,9 @@ export interface DynamicFileSelection {
   imports: [FormsModule],
   template: `
     @if (fields.length > 0) {
-      <div class="space-y-3 pt-1">
+      <div [class]="gridLayout ? 'grid gap-3.5 sm:grid-cols-2 pt-1' : 'space-y-3 pt-1'">
         @for (f of fields; track f.id || f.fieldKey) {
-          <div class="space-y-1">
+          <div [class]="gridLayout && isWideField(f) ? 'space-y-1 sm:col-span-2' : 'space-y-1'">
             @if (f.fieldType !== 'CHECKBOX') {
               <label [for]="idPrefix + f.fieldKey" class="block text-xs font-semibold text-[#334155]">
                 {{ f.label }}
@@ -46,6 +46,42 @@ export interface DynamicFileSelection {
                   (ngModelChange)="onValueChange(f.fieldKey, $event === null || $event === undefined ? '' : '' + $event)"
                   class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
                 />
+              }
+              @case ('EMAIL') {
+                <input
+                  [id]="idPrefix + f.fieldKey"
+                  type="email"
+                  [placeholder]="f.placeholder || 'name@example.com'"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                />
+              }
+              @case ('PHONE') {
+                <input
+                  [id]="idPrefix + f.fieldKey"
+                  type="tel"
+                  [placeholder]="f.placeholder || '+91 9876543210'"
+                  [ngModel]="getValue(f.fieldKey)"
+                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
+                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                />
+              }
+              @case ('IMAGE') {
+                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-1.5">
+                  <input
+                    [id]="idPrefix + f.fieldKey"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    (change)="onFileInput($event, f)"
+                    class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
+                  />
+                  @if (uploadingFieldKey === f.fieldKey) {
+                    <p class="text-[11px] font-semibold text-[#0755FF]">Uploading image…</p>
+                  } @else if (getAssetId(f.fieldKey)) {
+                    <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'Image attached' }}</p>
+                  }
+                </div>
               }
               @case ('DATE') {
                 <input
@@ -145,6 +181,17 @@ export class DynamicFormFieldsRendererComponent {
   @Input() idPrefix = 'dyn_';
   @Input() uploadingFieldKey: string | null = null;
   @Input() previewOnly = false;
+  @Input() gridLayout = false;
+
+  protected isWideField(f: DynamicFormFieldDto): boolean {
+    return (
+      f.fieldType === 'TEXTAREA' ||
+      f.fieldType === 'FILE' ||
+      f.fieldType === 'IMAGE' ||
+      f.fieldType === 'RADIO' ||
+      f.fieldType === 'CHECKBOX'
+    );
+  }
 
   @Output() valuesChange = new EventEmitter<Record<string, CustomValueInput>>();
   @Output() fileSelected = new EventEmitter<DynamicFileSelection>();

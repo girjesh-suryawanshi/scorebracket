@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from '../tournaments/tournament-workflow-state.service';
 
 export interface GameScoreDto {
   gameNumber: number;
@@ -89,6 +90,7 @@ export interface LiveOverviewDto {
 export class ScoringApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   getOverview(orgId: string, tournamentId: string) {
     return this.http.get<LiveOverviewDto>(
@@ -104,6 +106,7 @@ export class ScoringApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -137,6 +140,11 @@ export class ScoringApiService {
           payload,
         ),
       ),
+      tap((session) => {
+        if (session.status === 'COMPLETED' || session.winnerSlot != null) {
+          this.workflowState.notifyMutation(orgId);
+        }
+      }),
     );
   }
 

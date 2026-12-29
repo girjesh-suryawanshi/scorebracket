@@ -52,6 +52,7 @@ export interface AttendanceEntryDto {
 
 export interface CheckInDashboardDto {
   tournamentId: string;
+  checkInEnabled?: boolean;
   totalRegistered: number;
   totalApproved: number;
   totalCheckedIn: number;

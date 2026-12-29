@@ -65,10 +65,10 @@ test.describe('Product Enhancements: Free Matches, Weight Runner (45+) & Marketi
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText('Fee INR 0').first()).toBeVisible();
 
-    // Also add Weight Runner (45+) via Wizard Step 3
+    // Also add Veterans Singles (45+) via Wizard Step 3
     await page.locator('#wc-disc').selectOption('WR');
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
-    await expect(page.getByText('Weight Runner (Age 45+)').first()).toBeVisible();
+    await expect(page.getByText('Veterans Singles (Age 45+)').first()).toBeVisible();
 
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await page.getByRole('button', { name: /Save & Next/i }).click();

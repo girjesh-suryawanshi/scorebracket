@@ -137,8 +137,25 @@ public class PublicTournamentService {
             List<DynamicRegistrationFormService.FormFieldDto> formFields,
             TournamentRegistrationRuleService.UniqueIdentityRuleConfig uniqueIdentityRule,
             TournamentRegistrationRuleService.CategoryLimitRuleConfig categoryLimitRule,
-            String ruleSummaryText
-    ) {}
+            String ruleSummaryText,
+            boolean checkInEnabled
+    ) {
+        public PublicTournamentDetailDto(
+                String slug, String name, String description, String organizationName, String level,
+                String venueName, String city, String country, String timezone, LocalDate startDate,
+                LocalDate endDate, String status, String customFieldsJson, String duplicateRule,
+                Instant registrationOpensAt, Instant registrationClosesAt, List<PublicCategoryDto> categories,
+                List<DynamicRegistrationFormService.FormFieldDto> formFields,
+                TournamentRegistrationRuleService.UniqueIdentityRuleConfig uniqueIdentityRule,
+                TournamentRegistrationRuleService.CategoryLimitRuleConfig categoryLimitRule,
+                String ruleSummaryText
+        ) {
+            this(slug, name, description, organizationName, level, venueName, city, country, timezone,
+                    startDate, endDate, status, customFieldsJson, duplicateRule, registrationOpensAt,
+                    registrationClosesAt, categories, formFields, uniqueIdentityRule, categoryLimitRule,
+                    ruleSummaryText, true);
+        }
+    }
 
     public record PublicMatchDto(
             UUID matchId,
@@ -207,7 +224,8 @@ public class PublicTournamentService {
             List<DynamicRegistrationFormService.CustomValueInput> customValues,
             Boolean partnerWanted,
             String partnerNotes,
-            String teamName
+            String teamName,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
     ) {
         public PublicRegistrationRequest(
                 UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
@@ -215,7 +233,7 @@ public class PublicTournamentService {
                 String partnerEmail, String partnerGender
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
-                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null, null);
+                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null, null, null);
         }
 
         public PublicRegistrationRequest(
@@ -227,9 +245,84 @@ public class PublicTournamentService {
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
                     partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
-                    customValues, partnerWanted, partnerNotes, null);
+                    customValues, partnerWanted, partnerNotes, null, null);
+        }
+
+        public PublicRegistrationRequest(
+                UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
+                String clubName, String guardianName, String guardianPhone, String partnerFullName,
+                String partnerEmail, String partnerPhone, String partnerGender, LocalDate partnerDateOfBirth,
+                String couponCode, List<DynamicRegistrationFormService.CustomValueInput> customValues,
+                Boolean partnerWanted, String partnerNotes, String teamName
+        ) {
+            this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
+                    partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
+                    customValues, partnerWanted, partnerNotes, teamName, null);
         }
     }
+
+    public record CategoryPartnerEntryRequest(
+            UUID categoryId,
+            String partnerFullName,
+            String partnerEmail,
+            String partnerPhone,
+            String partnerGender,
+            LocalDate partnerDateOfBirth,
+            Boolean partnerWanted,
+            String partnerNotes,
+            String teamName,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+    ) {
+        public CategoryPartnerEntryRequest(
+                UUID categoryId,
+                String partnerFullName,
+                String partnerEmail,
+                String partnerPhone,
+                String partnerGender,
+                LocalDate partnerDateOfBirth,
+                Boolean partnerWanted,
+                String partnerNotes,
+                String teamName,
+                List<DynamicRegistrationFormService.CustomValueInput> customValues
+        ) {
+            this(categoryId, partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth,
+                    partnerWanted, partnerNotes, teamName, customValues, null);
+        }
+    }
+
+    public record MultiCategoryPublicRegistrationRequest(
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            String guardianName,
+            String guardianPhone,
+            String couponCode,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            List<CategoryPartnerEntryRequest> categoryEntries
+    ) {}
+
+    public record MultiCategoryRegistrationItem(
+            UUID categoryId,
+            String categoryName,
+            String registrationCode,
+            String status,
+            String paymentStatus,
+            UUID paymentOrderId,
+            String gatewayOrderId,
+            long amountMinor,
+            String currency
+    ) {}
+
+    public record MultiCategoryRegistrationResponse(
+            String primaryRegistrationCode,
+            long totalAmountMinor,
+            String currency,
+            List<MultiCategoryRegistrationItem> registrations
+    ) {}
 
     public record PublicRankingDto(
             UUID playerId,
@@ -468,6 +561,13 @@ public class PublicTournamentService {
     }
 
     @Transactional
+    public MultiCategoryRegistrationResponse registerMultiCategoryPublicPlayer(String slug, MultiCategoryPublicRegistrationRequest req) {
+        Map<String, Object> t = requirePublishedTournament(slug);
+        requireRegistrationOpenWindow(t);
+        return performMultiCategoryPublicRegistration(t, req);
+    }
+
+    @Transactional
     public TokenizedRegistrationPortalDto getTokenizedRegistrationPortal(String token) {
         var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, true);
         if (resolved.tournamentId() == null) {
@@ -530,6 +630,20 @@ public class PublicTournamentService {
         }
         requireRegistrationOpenWindow(t);
         return performPublicRegistration(t, req);
+    }
+
+    @Transactional
+    public MultiCategoryRegistrationResponse submitTokenizedMultiCategoryRegistration(String token, MultiCategoryPublicRegistrationRequest req) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible()) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        Map<String, Object> t = findTournamentMapById(resolved.tournamentId());
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+        requireRegistrationOpenWindow(t);
+        return performMultiCategoryPublicRegistration(t, req);
     }
 
     @Transactional
@@ -720,7 +834,7 @@ public class PublicTournamentService {
 
         var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
                 req.categoryId(), player1Id, partnerId, true, req.couponCode(), req.customValues(),
-                req.partnerWanted(), req.partnerNotes(), req.teamName()
+                req.partnerWanted(), req.partnerNotes(), req.teamName(), req.partnerCustomValues()
         ));
 
         UUID paymentOrderId = null;
@@ -737,6 +851,73 @@ public class PublicTournamentService {
                 reg.registrationCode(), reg.status(), reg.paymentStatus(),
                 paymentOrderId, gatewayOrderId, reg.entryFeeMinor(), reg.currency()
         );
+    }
+
+    private MultiCategoryRegistrationResponse performMultiCategoryPublicRegistration(
+            Map<String, Object> t,
+            MultiCategoryPublicRegistrationRequest req
+    ) {
+        UUID orgId = (UUID) t.get("organization_id");
+        UUID tid = (UUID) t.get("id");
+        if (req == null || req.fullName() == null || req.fullName().isBlank()
+                || req.email() == null || req.email().isBlank()
+                || req.categoryEntries() == null || req.categoryEntries().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fullName, email, and at least one selected category entry are required.");
+        }
+
+        UUID player1Id = findOrCreatePlayer(orgId, req.fullName(), req.email(), req.phone(), req.gender(),
+                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone());
+
+        List<UUID> selectedCategoryIds = req.categoryEntries().stream()
+                .map(CategoryPartnerEntryRequest::categoryId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        ruleService.validateBatchCategorySelection(orgId, tid, player1Id, selectedCategoryIds, "Player", true);
+
+        List<MultiCategoryRegistrationItem> items = new ArrayList<>();
+        long totalFee = 0L;
+        String currency = "INR";
+        for (CategoryPartnerEntryRequest entry : req.categoryEntries()) {
+            if (entry.categoryId() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each category entry requires categoryId.");
+            }
+            UUID partnerId = null;
+            if (entry.partnerFullName() != null && !entry.partnerFullName().isBlank()) {
+                partnerId = findOrCreatePlayer(orgId, entry.partnerFullName(), entry.partnerEmail(), entry.partnerPhone(),
+                        entry.partnerGender() != null ? entry.partnerGender() : req.gender(),
+                        entry.partnerDateOfBirth(), req.clubName(), null, null);
+            }
+            List<DynamicRegistrationFormService.CustomValueInput> mergedCustom = new ArrayList<>();
+            if (req.customValues() != null) mergedCustom.addAll(req.customValues());
+            if (entry.customValues() != null) mergedCustom.addAll(entry.customValues());
+
+            var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
+                    entry.categoryId(), player1Id, partnerId, true, req.couponCode(), mergedCustom,
+                    entry.partnerWanted(), entry.partnerNotes(), entry.teamName(), entry.partnerCustomValues()
+            ));
+
+            UUID paymentOrderId = null;
+            String gatewayOrderId = null;
+            if (reg.entryFeeMinor() > 0 && !"WAIVED_BY_COUPON".equals(reg.paymentStatus()) && !"NOT_REQUIRED".equals(reg.paymentStatus())) {
+                var order = paymentService.createEntryFeeOrder(orgId, null, new PaymentService.CreateEntryFeeOrderRequest(
+                        reg.id(), req.fullName().trim(), req.email().trim().toLowerCase()
+                ));
+                paymentOrderId = order.id();
+                gatewayOrderId = order.gatewayOrderId();
+            }
+            totalFee += reg.entryFeeMinor();
+            currency = reg.currency();
+            items.add(new MultiCategoryRegistrationItem(
+                    reg.categoryId(), reg.categoryName(), reg.registrationCode(),
+                    reg.status(), reg.paymentStatus(), paymentOrderId, gatewayOrderId,
+                    reg.entryFeeMinor(), reg.currency()
+            ));
+        }
+
+        String primaryCode = items.isEmpty() ? "" : items.get(0).registrationCode();
+        return new MultiCategoryRegistrationResponse(primaryCode, totalFee, currency, items);
     }
 
     private PublicTournamentDetailDto buildTournamentDetailDto(Map<String, Object> t) {
@@ -792,7 +973,8 @@ public class PublicTournamentService {
                 formFields,
                 rulesOverview.uniqueIdentityRule(),
                 rulesOverview.categoryLimitRule(),
-                rulesOverview.ruleSummaryText()
+                rulesOverview.ruleSummaryText(),
+                !Boolean.FALSE.equals(t.get("check_in_enabled"))
         );
     }
 

@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 public class DynamicRegistrationFormService {
 
     public static final Set<String> SUPPORTED_FIELD_TYPES = Set.of(
-            "TEXT", "NUMBER", "DROPDOWN", "RADIO", "CHECKBOX", "DATE", "TEXTAREA", "FILE"
+            "TEXT", "NUMBER", "EMAIL", "PHONE", "DROPDOWN", "RADIO", "CHECKBOX", "DATE", "TEXTAREA", "FILE", "IMAGE"
     );
 
     private static final Pattern FIELD_KEY_PATTERN = Pattern.compile("^[a-z0-9_]{2,64}$");
@@ -332,7 +332,7 @@ public class DynamicRegistrationFormService {
             String val = raw != null && raw.valueText() != null ? raw.valueText().trim() : null;
             UUID fileAssetId = raw != null ? raw.fileAssetId() : null;
 
-            boolean hasValue = "FILE".equals(field.fieldType())
+            boolean hasValue = "FILE".equals(field.fieldType()) || "IMAGE".equals(field.fieldType())
                     ? fileAssetId != null
                     : (val != null && !val.isEmpty());
 
@@ -356,7 +356,7 @@ public class DynamicRegistrationFormService {
             );
 
             if (fileAssetId != null && playerId != null
-                    && "FILE".equals(field.fieldType())
+                    && ("FILE".equals(field.fieldType()) || "IMAGE".equals(field.fieldType()))
                     && (lookupKey.contains("photo") || field.label().toLowerCase(Locale.ROOT).contains("photo"))) {
                 jdbcTemplate.update(
                         "UPDATE players SET photo_asset_id = ?, updated_at = NOW() WHERE id = ? AND organization_id = ?",
@@ -364,6 +364,80 @@ public class DynamicRegistrationFormService {
                 );
             }
         }
+    }
+
+    /**
+     * Persists optional partner-specific custom attributes (e.g. Employee Number, Designation, Place of Posting)
+     * in registration_custom_values with distinct partner_* keys so they never collide with Player 1 values.
+     */
+    @Transactional
+    public void savePartnerSubmission(
+            UUID orgId,
+            UUID tournamentId,
+            UUID categoryId,
+            UUID registrationId,
+            UUID partnerPlayerId,
+            List<CustomValueInput> submittedValues
+    ) {
+        if (partnerPlayerId == null || submittedValues == null || submittedValues.isEmpty()) {
+            return;
+        }
+        Map<String, FormFieldDto> fieldByKey = new HashMap<>();
+        for (FormFieldDto f : getEffectiveFields(orgId, tournamentId, categoryId)) {
+            fieldByKey.put(f.fieldKey().toLowerCase(Locale.ROOT), f);
+        }
+        Set<String> seenKeys = new java.util.HashSet<>();
+        for (CustomValueInput input : submittedValues) {
+            if (input == null || input.fieldKey() == null || input.fieldKey().isBlank()) {
+                continue;
+            }
+            String cleanKey = input.fieldKey().trim().toLowerCase(Locale.ROOT)
+                    .replaceFirst("^partner_", "");
+            if (!seenKeys.add(cleanKey)) {
+                continue;
+            }
+            String val = input.valueText() != null ? input.valueText().trim() : null;
+            UUID fileAssetId = input.fileAssetId();
+            if ((val == null || val.isEmpty()) && fileAssetId == null) {
+                continue;
+            }
+            FormFieldDto matched = fieldByKey.get(cleanKey);
+            String storedValue = matched != null
+                    ? validateSingleFieldValue(orgId, matched, val, fileAssetId)
+                    : (val != null && val.length() > 1000 ? val.substring(0, 1000) : val);
+            String baseLabel = matched != null ? matched.label() : defaultPartnerLabel(cleanKey);
+            String partnerKey = ("partner_" + cleanKey);
+            if (partnerKey.length() > 64) {
+                partnerKey = partnerKey.substring(0, 64);
+            }
+            String partnerLabel = "Partner · " + baseLabel;
+            if (partnerLabel.length() > 140) {
+                partnerLabel = partnerLabel.substring(0, 140);
+            }
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO registration_custom_values (
+                        id, organization_id, tournament_id, registration_id, player_id,
+                        field_id, field_key, field_label, value_text, file_asset_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    """,
+                    UUID.randomUUID(), orgId, tournamentId, registrationId, partnerPlayerId,
+                    matched != null ? matched.id() : null, partnerKey, partnerLabel, storedValue, fileAssetId
+            );
+        }
+    }
+
+    private String defaultPartnerLabel(String key) {
+        return switch (key) {
+            case "employee_number" -> "Employee Number / ID";
+            case "designation" -> "Designation";
+            case "place_of_posting" -> "Place of Posting";
+            case "department_name" -> "Department Name";
+            default -> {
+                String words = key.replace('_', ' ').trim();
+                yield words.isEmpty() ? "Attribute" : Character.toUpperCase(words.charAt(0)) + words.substring(1);
+            }
+        };
     }
 
     @Transactional(readOnly = true)
@@ -637,11 +711,24 @@ public class DynamicRegistrationFormService {
     private String validateSingleFieldValue(UUID orgId, FormFieldDto field, String val, UUID fileAssetId) {
         Map<String, Object> rules = parseValidationMap(field.validationJson());
         switch (field.fieldType()) {
-            case "FILE" -> {
+            case "FILE", "IMAGE" -> {
                 if (fileAssetId == null || !fileAssetHelper.assetExistsForOrg(orgId, fileAssetId)) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Uploaded file not found for field: " + field.label());
                 }
                 return val != null ? val : "Uploaded file";
+            }
+            case "EMAIL" -> {
+                if (!val.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please enter a valid email address for " + field.label());
+                }
+                return val.toLowerCase(Locale.ROOT);
+            }
+            case "PHONE" -> {
+                String digits = val.replaceAll("[^0-9]", "");
+                if (digits.length() < 7 || digits.length() > 15) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please enter a valid mobile number (7-15 digits) for " + field.label());
+                }
+                return val;
             }
             case "NUMBER" -> {
                 BigDecimal num;

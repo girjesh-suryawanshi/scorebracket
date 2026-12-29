@@ -309,8 +309,8 @@ export class MaCsvImportModalComponent {
   }
 
   protected effectiveFormatLabel(): string {
-    if (this.selectedGameFormat === 'WRXD') return 'Weight-Run Mixed Doubles (45+ Mixed Pair)';
-    if (this.selectedGameFormat === 'WRD') return 'Weight-Run Doubles (45+ Pair)';
+    if (this.selectedGameFormat === 'WRXD') return 'Veterans Mixed Doubles (45+ Mixed Pair)';
+    if (this.selectedGameFormat === 'WRD') return 'Veterans Doubles (45+ Pair)';
     if (this.selectedGameFormat === 'MIXED_DOUBLES') return 'Mixed Doubles (1 Male + 1 Female)';
     if (this.selectedGameFormat === 'DOUBLES') return 'Doubles Team Pair';
     return 'Singles Individual Player';

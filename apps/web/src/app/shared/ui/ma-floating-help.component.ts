@@ -349,7 +349,7 @@ export class MaFloatingHelpComponent implements OnInit {
       key: 'dashboard',
       badge: 'Organizer Assistant',
       title: 'MatchArena Quick Start & Tournament Lifecycle',
-      summary: 'Follow the 12-step guided workflow in your left sidebar to launch badminton tournaments effortlessly from creation through certificates.',
+      summary: 'Follow the 14-stage guided workflow in your left sidebar to launch badminton tournaments effortlessly from creation through certificates.',
       steps: [
         'Click + Create Tournament to launch the 8-step guided tournament wizard.',
         'Configure Singles, Doubles, or Mixed Doubles categories and custom registration forms.',
@@ -361,7 +361,7 @@ export class MaFloatingHelpComponent implements OnInit {
         { name: 'Guided Workflow (Sidebar)', desc: 'Shows what step is completed vs what requires your action next.' },
       ],
       faqs: [
-        { q: 'How do I organize free or 45+ Weight Runner events?', a: 'Set entry fee to ₹0 on any category, and choose the Weight Runner (Age > 45) preset in Categories.' },
+        { q: 'How do I organize free or 45+ Veterans events?', a: 'Set entry fee to ₹0 on any category, and choose the Veterans (Age > 45) preset in Categories.' },
         { q: 'How do I quickly search anywhere?', a: 'Press Ctrl+K / ⌘K or use the top search bar to jump to any tournament, player, or member.' },
       ],
       shortcuts: [

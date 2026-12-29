@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from '../tournaments/tournament-workflow-state.service';
 
 export interface ResultMatchRowDto {
   matchId: string;
@@ -180,6 +181,7 @@ export interface SaveCertificateTemplatePayload {
 export class ResultsCertificatesApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   getResults(orgId: string, tournamentId: string) {
     return this.http.get<TournamentResultsDto>(
@@ -206,6 +208,7 @@ export class ResultsCertificatesApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -273,6 +276,7 @@ export class ResultsCertificatesApiService {
           { scope, templateId, ...extra },
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 

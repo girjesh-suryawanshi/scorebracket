@@ -120,6 +120,17 @@ public class PublicTournamentController {
         return portalService.registerPublicPlayer(slug, request);
     }
 
+    @PostMapping("/tournaments/{slug}/register-multi")
+    @Operation(summary = "Self-register player across multiple selected categories with per-category partner entries")
+    public PublicTournamentService.MultiCategoryRegistrationResponse registerMultiCategoryPlayer(
+            @PathVariable String slug,
+            @RequestBody PublicTournamentService.MultiCategoryPublicRegistrationRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:slug:regm:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
+        return portalService.registerMultiCategoryPublicPlayer(slug, request);
+    }
+
     @PostMapping("/tournaments/{slug}/checkout/{orderId}/confirm")
     @Operation(summary = "Verify Razorpay HMAC payment signature for public entry fee")
     public PaymentService.PaymentOrderDto confirmCheckout(
@@ -172,6 +183,17 @@ public class PublicTournamentController {
     ) {
         rateLimiter.checkOrThrow("pub:tok:reg:sub:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
         return portalService.submitTokenizedRegistration(token, request);
+    }
+
+    @PostMapping("/links/registration/{token}/submit-multi")
+    @Operation(summary = "Submit multi-category registration through unique public link")
+    public PublicTournamentService.MultiCategoryRegistrationResponse submitTokenizedMultiRegistration(
+            @PathVariable String token,
+            @RequestBody PublicTournamentService.MultiCategoryPublicRegistrationRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:tok:regm:sub:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
+        return portalService.submitTokenizedMultiCategoryRegistration(token, request);
     }
 
     @PostMapping("/links/registration/{token}/checkout/{orderId}/confirm")

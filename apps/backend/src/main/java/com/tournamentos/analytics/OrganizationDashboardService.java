@@ -96,6 +96,8 @@ public class OrganizationDashboardService {
             long completedMatchesCount,
             long liveMatchesCount,
             long certificatesCount,
+            long formFieldCount,
+            boolean checkInEnabled,
             int completionPercent,
             String currentStageLabel,
             String nextActionLabel,
@@ -276,7 +278,9 @@ public class OrganizationDashboardService {
         if (!tableExists("tournaments")) return List.of();
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT t.id, t.name, t.slug, t.status, t.level, t.tournament_type, t.start_date, t.end_date,
+                       t.check_in_enabled,
                        (SELECT COUNT(*) FROM tournament_categories c WHERE c.tournament_id = t.id AND c.status = 'ACTIVE') AS cat_cnt,
+                       (SELECT COUNT(*) FROM registration_form_fields f WHERE f.tournament_id = t.id AND f.is_active = TRUE) AS field_cnt,
                        (SELECT COUNT(*) FROM registrations r WHERE r.tournament_id = t.id AND r.status IN ('APPROVED', 'RESERVED')) AS reg_cnt,
                        (SELECT COUNT(*) FROM registrations r WHERE r.tournament_id = t.id AND r.status IN ('PENDING', 'WAITLISTED')) AS pend_cnt,
                        (SELECT COUNT(*) FROM check_in_records ci JOIN registrations r ON r.id = ci.registration_id WHERE r.tournament_id = t.id) AS chk_cnt,
@@ -295,7 +299,9 @@ public class OrganizationDashboardService {
         return rows.stream().map(r -> {
             UUID tid = (UUID) r.get("id");
             String status = String.valueOf(r.get("status"));
+            boolean checkInEnabled = !Boolean.FALSE.equals(r.get("check_in_enabled"));
             long catCnt = num(r.get("cat_cnt"));
+            long fieldCnt = num(r.get("field_cnt"));
             long regCnt = num(r.get("reg_cnt"));
             long pendCnt = num(r.get("pend_cnt"));
             long chkCnt = num(r.get("chk_cnt"));
@@ -306,18 +312,21 @@ public class OrganizationDashboardService {
             long liveCnt = num(r.get("live_cnt"));
             long certCnt = num(r.get("cert_cnt"));
 
-            int stepsDone = 1; // Created
-            if (catCnt > 0) stepsDone++;
-            if (!"DRAFT".equals(status)) stepsDone++; // Published / Reg Configured
-            if (regCnt > 0) stepsDone++;
-            if (chkCnt > 0 || "CHECK_IN_OPEN".equals(status) || drawCnt > 0) stepsDone++;
-            if (drawCnt > 0) stepsDone++;
-            if (schedCnt > 0) stepsDone++;
-            if (liveCnt > 0 || doneCnt > 0) stepsDone++;
-            if (matchCnt > 0 && doneCnt == matchCnt) stepsDone++;
-            if ("COMPLETED".equals(status)) stepsDone++;
-            if (certCnt > 0) stepsDone++;
-            int pct = Math.min(100, (stepsDone * 100) / 11);
+            int totalMilestones = checkInEnabled ? 11 : 10;
+            int stepsDone = 1; // 1. Created
+            if (catCnt > 0) stepsDone++; // 2-3. Categories & Rules
+            if (fieldCnt > 0 || !"DRAFT".equals(status)) stepsDone++; // 4. Registration Form Configured
+            if (!"DRAFT".equals(status) && !"PUBLISHED".equals(status)) stepsDone++; // 5. Registration Published
+            if (regCnt > 0 && pendCnt == 0) stepsDone++; // 6. Players Approved
+            if (drawCnt > 0) stepsDone++; // 7. Draws Published
+            if (schedCnt > 0) stepsDone++; // 8. Schedule Published
+            if (checkInEnabled && (chkCnt > 0 || "CHECK_IN_OPEN".equals(status) || liveCnt > 0 || doneCnt > 0)) {
+                stepsDone++; // 9. Check-in Managed
+            }
+            if (liveCnt > 0 || doneCnt > 0) stepsDone++; // 10. Matches Started
+            if (matchCnt > 0 && doneCnt == matchCnt) stepsDone++; // 11. Matches Completed / Results
+            if ("COMPLETED".equals(status) && certCnt > 0) stepsDone++; // 12-14. Finalized & Certificates
+            int pct = Math.min(100, (stepsDone * 100) / totalMilestones);
 
             String stageLabel = status.replace('_', ' ');
             String nextLabel;
@@ -329,7 +338,11 @@ public class OrganizationDashboardService {
                 nextLabel = "Open Player Registration";
                 nextRoute = "/app/tournaments/" + tid + "/overview";
             } else if ("REGISTRATION_OPEN".equals(status)) {
-                nextLabel = pendCnt > 0 ? "Review Pending Registrations (" + pendCnt + ")" : "Share Registration QR or Close Entries";
+                nextLabel = pendCnt > 0 ? "Review Pending Registrations (" + pendCnt + ")"
+                        : (regCnt == 0 ? "Share Registration QR or Add Players" : "Close Registration or Generate Draws");
+                nextRoute = "/app/tournaments/" + tid + "/registrations";
+            } else if (pendCnt > 0 && drawCnt == 0) {
+                nextLabel = "Approve Pending Players (" + pendCnt + ")";
                 nextRoute = "/app/tournaments/" + tid + "/registrations";
             } else if (drawCnt == 0) {
                 nextLabel = "Generate & Publish Draws";
@@ -337,6 +350,9 @@ public class OrganizationDashboardService {
             } else if (schedCnt == 0) {
                 nextLabel = "Auto-Schedule Courts & Publish";
                 nextRoute = "/app/tournaments/" + tid + "/scheduling";
+            } else if (checkInEnabled && chkCnt == 0 && liveCnt == 0 && doneCnt == 0 && !"IN_PROGRESS".equals(status)) {
+                nextLabel = "Manage QR Check-In or Call First Match";
+                nextRoute = "/app/tournaments/" + tid + "/check-in";
             } else if (doneCnt < matchCnt) {
                 nextLabel = liveCnt > 0 ? "Score Live Matches (" + liveCnt + " active)" : "Call Next Match to Court";
                 nextRoute = liveCnt > 0 ? "/app/scoring" : "/app/tournaments/" + tid + "/operations";
@@ -347,7 +363,7 @@ public class OrganizationDashboardService {
                 nextLabel = "Customize & Issue Certificates";
                 nextRoute = "/app/tournaments/" + tid + "/certificates";
             } else {
-                nextLabel = "View Certificates & Analytics";
+                nextLabel = "View Certificates & Reports";
                 nextRoute = "/app/tournaments/" + tid + "/certificates";
             }
 
@@ -361,6 +377,7 @@ public class OrganizationDashboardService {
                     r.get("start_date") != null ? LocalDate.parse(r.get("start_date").toString()) : null,
                     r.get("end_date") != null ? LocalDate.parse(r.get("end_date").toString()) : null,
                     catCnt, regCnt, pendCnt, chkCnt, drawCnt, schedCnt, matchCnt, doneCnt, liveCnt, certCnt,
+                    fieldCnt, checkInEnabled,
                     pct, stageLabel, nextLabel, nextRoute
             );
         }).toList();

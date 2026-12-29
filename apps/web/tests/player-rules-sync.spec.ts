@@ -48,11 +48,11 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
 
     await page.locator('#wc-disc').selectOption('WRD');
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
-    await expect(page.getByText('Weight-Run Doubles (Age 45+)').first()).toBeVisible();
+    await expect(page.getByText('Veterans Doubles (Age 45+)').first()).toBeVisible();
 
     await page.locator('#wc-disc').selectOption('WRXD');
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
-    await expect(page.getByText('Weight-Run Mixed Doubles (Age 45+)').first()).toBeVisible();
+    await expect(page.getByText('Veterans Mixed Doubles (Age 45+)').first()).toBeVisible();
 
     // Advance to Step 5 (Registration Config) and enable Max 1 Category rule right in wizard
     await page.getByRole('button', { name: /Save & Next/i }).click();
@@ -75,9 +75,10 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
     // Publish tournament & open player registration from overview
     await page.goto(`/app/tournaments/${tid}/overview`);
     await page.getByRole('button', { name: /Transition → PUBLISHED/i }).click();
+    await expect(page.getByText('PUBLISHED', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Transition → REGISTRATION_OPEN/i })).toBeVisible();
     await page.getByRole('button', { name: /Transition → REGISTRATION_OPEN/i }).click();
-    await expect(page.getByText('REGISTRATION_OPEN').first()).toBeVisible();
+    await expect(page.getByText('REGISTRATION_OPEN', { exact: true }).first()).toBeVisible();
 
     // 3. Configure Simple Unique ID (`employee_number`) in Rules page & screenshot
     await page.goto(`/app/tournaments/${tid}/rules`);
@@ -111,7 +112,7 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(linkHref!);
-    await expect(page.getByRole('button', { name: /Weight-Run \(45\+\)/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Veterans \(45\+\)/i })).toBeVisible();
     await page.locator('#tok-name').fill('Ramesh Clone');
     await page.locator('#tok-email').fill(`clone.${unique}@arena.test`);
     await page.locator('#tok-phone').fill('+91 9822200333');

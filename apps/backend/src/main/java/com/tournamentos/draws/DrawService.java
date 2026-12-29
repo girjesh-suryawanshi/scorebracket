@@ -1,5 +1,7 @@
 package com.tournamentos.draws;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.seeding.SeedingService;
 import com.tournamentos.shared.PublicFileAssetHelper;
@@ -37,6 +39,7 @@ public class DrawService {
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
     private final PublicFileAssetHelper fileAssetHelper;
+    private final ObjectMapper objectMapper;
 
     DrawService(
             CompetitionStageRepository stageRepo,
@@ -51,7 +54,8 @@ public class DrawService {
             SeedingService seedingService,
             AuditService auditService,
             JdbcTemplate jdbcTemplate,
-            PublicFileAssetHelper fileAssetHelper
+            PublicFileAssetHelper fileAssetHelper,
+            ObjectMapper objectMapper
     ) {
         this.stageRepo = stageRepo;
         this.groupRepo = groupRepo;
@@ -66,6 +70,7 @@ public class DrawService {
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
         this.fileAssetHelper = fileAssetHelper;
+        this.objectMapper = objectMapper;
     }
 
     public record ParticipantSlotDto(int slotNumber, UUID registrationId, String displayName, Integer seedNumber, boolean bye) {}
@@ -115,20 +120,53 @@ public class DrawService {
             boolean validationPassed,
             Instant publishedAt,
             List<GroupDto> groups,
-            List<DrawMatchDto> matches
-    ) {}
+            List<DrawMatchDto> matches,
+            List<String> separationWarnings
+    ) {
+        public DrawViewDto(
+                UUID id, UUID categoryId, String format, int bracketSize, String status, int versionNumber,
+                String algorithmVersion, String inputsHash, long randomSeed, boolean validationPassed,
+                Instant publishedAt, List<GroupDto> groups, List<DrawMatchDto> matches
+        ) {
+            this(id, categoryId, format, bracketSize, status, versionNumber, algorithmVersion, inputsHash,
+                    randomSeed, validationPassed, publishedAt, groups, matches, List.of());
+        }
+    }
 
     public record GenerateDrawRequest(
             String format,
             Long randomSeed,
             Integer groupCount,
             String separationMode,
-            String separationFieldKey
+            String separationFieldKey,
+            Map<String, String> separationGroupMap
     ) {
         public GenerateDrawRequest(String format, Long randomSeed, Integer groupCount) {
-            this(format, randomSeed, groupCount, null, null);
+            this(format, randomSeed, groupCount, null, null, null);
+        }
+
+        public GenerateDrawRequest(String format, Long randomSeed, Integer groupCount, String separationMode, String separationFieldKey) {
+            this(format, randomSeed, groupCount, separationMode, separationFieldKey, null);
         }
     }
+
+    public record SeparationPreviewRequest(
+            String format,
+            Integer groupCount,
+            String separationMode,
+            String separationFieldKey,
+            Map<String, String> separationGroupMap
+    ) {}
+
+    public record SeparationPreviewGroupDto(String groupCode, List<String> participants) {}
+
+    public record SeparationPreviewDto(
+            String separationMode,
+            String attributeKey,
+            Map<String, Integer> attributeValueCounts,
+            List<SeparationPreviewGroupDto> previewGroups,
+            List<String> warnings
+    ) {}
 
     public record SwapSlotsRequest(
             UUID matchAId,
@@ -269,16 +307,17 @@ public class DrawService {
                 versionId, draw.getId(), nextVersionNum, algorithmVersion, inputsHash, randomSeed, true, actorUserId, now
         ));
 
+        SeparationRuleResolved sepRule = resolveSeparationRule(tournamentId, req);
         Map<UUID, String> affiliations = Map.of();
-        String separationMode = (req != null && req.separationMode() != null) ? req.separationMode().trim().toUpperCase(Locale.ROOT) : "NONE";
-        if (!"NONE".equals(separationMode)) {
-            affiliations = seedingService.loadAffiliationsByRegistration(categoryId, req != null ? req.separationFieldKey() : null);
+        if (!"NONE".equals(sepRule.mode())) {
+            affiliations = seedingService.loadAffiliationsByRegistration(categoryId, sepRule.fieldKey());
         }
 
+        List<String> genWarnings = new ArrayList<>();
         switch (format) {
             case "ROUND_ROBIN" -> persistRoundRobin(orgId, tournamentId, categoryId, version.getId(), entrants, randomSeed, now);
-            case "GROUPS", "GROUP_TO_KNOCKOUT" -> persistGroupToKnockout(orgId, tournamentId, categoryId, version.getId(), entrants, req != null ? req.groupCount() : null, randomSeed, affiliations, separationMode, now);
-            default -> persistKnockout(orgId, tournamentId, categoryId, version.getId(), entrants, randomSeed, affiliations, separationMode, now);
+            case "GROUPS", "GROUP_TO_KNOCKOUT" -> persistGroupToKnockout(orgId, tournamentId, categoryId, version.getId(), entrants, req != null ? req.groupCount() : null, randomSeed, affiliations, sepRule.mode(), sepRule.groupMap(), genWarnings, now);
+            default -> persistKnockout(orgId, tournamentId, categoryId, version.getId(), entrants, randomSeed, affiliations, sepRule.mode(), now);
         }
 
         auditService.record(orgId, actorUserId, "DRAW_GENERATED", "DRAW", draw.getId().toString(),
@@ -369,7 +408,7 @@ public class DrawService {
             persistRoundRobin(orgId, tournamentId, categoryId, version.getId(), orderedEntrants, 1L, now);
         } else if ("GROUPS".equals(format) || "GROUP_TO_KNOCKOUT".equals(format)) {
             persistGroupToKnockout(orgId, tournamentId, categoryId, version.getId(), orderedEntrants,
-                    req != null ? req.groupCount() : null, 1L, Map.of(), "NONE", now);
+                    req != null ? req.groupCount() : null, 1L, Map.of(), "NONE", Map.of(), new ArrayList<>(), now);
         } else {
             persistManualKnockout(orgId, tournamentId, categoryId, version.getId(), orderedEntrants, bracketSize, now);
         }
@@ -940,10 +979,68 @@ public class DrawService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public SeparationPreviewDto previewSeparation(UUID orgId, UUID tournamentId, UUID categoryId, SeparationPreviewRequest req) {
+        String catFormat = assertCategoryOwned(orgId, tournamentId, categoryId);
+        var entrants = seedingService.listCategoryEntrantsWithSeeds(orgId, tournamentId, categoryId);
+        SeparationRuleResolved sepRule = resolveSeparationRule(tournamentId,
+                new GenerateDrawRequest(
+                        req != null ? req.format() : catFormat,
+                        42L,
+                        req != null ? req.groupCount() : null,
+                        req != null ? req.separationMode() : null,
+                        req != null ? req.separationFieldKey() : null,
+                        req != null ? req.separationGroupMap() : null
+                ));
+        Map<UUID, String> affiliations = "NONE".equals(sepRule.mode())
+                ? Map.of()
+                : seedingService.loadAffiliationsByRegistration(categoryId, sepRule.fieldKey());
+
+        Map<String, Integer> valueCounts = new java.util.TreeMap<>();
+        for (var e : entrants) {
+            String val = affiliations.getOrDefault(e.registrationId(), "(Unspecified)");
+            valueCounts.merge(val, 1, Integer::sum);
+        }
+
+        String format = (req != null && req.format() != null && !req.format().isBlank())
+                ? req.format().trim().toUpperCase(Locale.ROOT)
+                : catFormat;
+        int requestedGroups = (req != null && req.groupCount() != null && req.groupCount() >= 2) ? req.groupCount() : 2;
+        int groupCount = Math.max(2, Math.min(requestedGroups, Math.max(2, entrants.size() / 2)));
+
+        List<String> warnings = new ArrayList<>();
+        List<SeparationPreviewGroupDto> previewGroups = new ArrayList<>();
+        if (entrants.size() >= 2 && ("GROUPS".equals(format) || "GROUP_TO_KNOCKOUT".equals(format))) {
+            var partitions = BracketPlacementEngine.partitionSnakeGroups(
+                    entrants, groupCount, 42L, affiliations, sepRule.mode(), sepRule.groupMap(), warnings);
+            for (int g = 0; g < partitions.size(); g++) {
+                String code = String.valueOf((char) ('A' + g));
+                previewGroups.add(new SeparationPreviewGroupDto("Group " + code, partitions.get(g).stream()
+                        .map(e -> e.displayParticipant() + (affiliations.containsKey(e.registrationId())
+                                ? " [" + affiliations.get(e.registrationId()) + "]" : ""))
+                        .toList()));
+            }
+        } else if (entrants.size() >= 2) {
+            var slots = BracketPlacementEngine.buildKnockoutSlots(entrants, 42L, affiliations, sepRule.mode());
+            warnings.addAll(BracketPlacementEngine.analyzeKnockoutSeparationWarnings(slots, affiliations));
+            for (int i = 0; i + 1 < slots.size(); i += 2) {
+                var a = slots.get(i);
+                var b = slots.get(i + 1);
+                String n1 = a.bye() ? "BYE" : a.entrant().displayParticipant()
+                        + (affiliations.containsKey(a.entrant().registrationId()) ? " [" + affiliations.get(a.entrant().registrationId()) + "]" : "");
+                String n2 = b.bye() ? "BYE" : b.entrant().displayParticipant()
+                        + (affiliations.containsKey(b.entrant().registrationId()) ? " [" + affiliations.get(b.entrant().registrationId()) + "]" : "");
+                previewGroups.add(new SeparationPreviewGroupDto("Round 1 Match " + ((i / 2) + 1), List.of(n1, n2)));
+            }
+        }
+        return new SeparationPreviewDto(sepRule.mode(), sepRule.fieldKey(), valueCounts, previewGroups, warnings);
+    }
+
     private void persistGroupToKnockout(
             UUID orgId, UUID tournamentId, UUID categoryId, UUID versionId,
             List<SeedingService.SeedingEntryDto> entrants, Integer requestedGroups, long randomSeed,
-            Map<UUID, String> affiliations, String separationMode, Instant now
+            Map<UUID, String> affiliations, String separationMode, Map<String, String> groupMap,
+            List<String> warningsOut, Instant now
     ) {
         int groupCount = (requestedGroups != null && requestedGroups >= 2) ? Math.min(requestedGroups, entrants.size() / 2) : Math.max(2, Math.min(4, entrants.size() / 3));
         groupCount = Math.max(2, Math.min(groupCount, entrants.size() / 2));
@@ -951,7 +1048,7 @@ public class DrawService {
         CompetitionStageEntity groupStage = stageRepo.saveAndFlush(new CompetitionStageEntity(
                 UUID.randomUUID(), tournamentId, categoryId, "GROUP_STAGE", "Group Stage", 1, now
         ));
-        var partitions = BracketPlacementEngine.partitionSnakeGroups(entrants, groupCount, randomSeed, affiliations, separationMode);
+        var partitions = BracketPlacementEngine.partitionSnakeGroups(entrants, groupCount, randomSeed, affiliations, separationMode, groupMap, warningsOut);
         int seq = 1;
         for (int g = 0; g < partitions.size(); g++) {
             String code = String.valueOf((char) ('A' + g));
@@ -1189,11 +1286,92 @@ public class DrawService {
             groups.add(new GroupDto(g.getId(), g.getGroupCode(), g.getName(), g.getAdvancingTop(), memberNames, memberItems));
         }
 
+        List<String> sepWarnings = computeRuntimeSeparationWarnings(draw, groups, matches);
+
         return new DrawViewDto(
                 draw.getId(), draw.getCategoryId(), draw.getFormat(), draw.getBracketSize(),
                 draw.getStatus(), v.getVersionNumber(), v.getAlgorithmVersion(), v.getInputsHash(),
-                v.getRandomSeed(), v.isValidationPassed(), draw.getPublishedAt(), groups, matches
+                v.getRandomSeed(), v.isValidationPassed(), draw.getPublishedAt(), groups, matches, sepWarnings
         );
+    }
+
+    private record SeparationRuleResolved(String mode, String fieldKey, Map<String, String> groupMap) {}
+
+    private SeparationRuleResolved resolveSeparationRule(UUID tournamentId, GenerateDrawRequest req) {
+        String mode = (req != null && req.separationMode() != null && !req.separationMode().isBlank())
+                ? req.separationMode().trim().toUpperCase(Locale.ROOT)
+                : null;
+        String fieldKey = (req != null && req.separationFieldKey() != null && !req.separationFieldKey().isBlank())
+                ? req.separationFieldKey().trim()
+                : null;
+        Map<String, String> map = (req != null && req.separationGroupMap() != null) ? req.separationGroupMap() : new HashMap<>();
+
+        List<Map<String, Object>> tRows = jdbcTemplate.queryForList(
+                "SELECT default_separation_mode, separation_config_json FROM tournaments WHERE id = ?",
+                tournamentId
+        );
+        if (!tRows.isEmpty()) {
+            var r = tRows.get(0);
+            if (mode == null && r.get("default_separation_mode") != null) {
+                mode = String.valueOf(r.get("default_separation_mode")).trim().toUpperCase(Locale.ROOT);
+            }
+            Object cfgObj = r.get("separation_config_json");
+            if (cfgObj != null && !String.valueOf(cfgObj).isBlank()) {
+                try {
+                    JsonNode root = objectMapper.readTree(String.valueOf(cfgObj));
+                    if (fieldKey == null && root.hasNonNull("attributeKey")) {
+                        fieldKey = root.get("attributeKey").asText();
+                    }
+                    if (map.isEmpty() && root.has("groupMappings") && root.get("groupMappings").isObject()) {
+                        Map<String, String> parsed = new HashMap<>();
+                        root.get("groupMappings").fields().forEachRemaining(e -> parsed.put(e.getKey(), e.getValue().asText()));
+                        map = parsed;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return new SeparationRuleResolved(mode != null ? mode : "NONE", fieldKey, map);
+    }
+
+    private List<String> computeRuntimeSeparationWarnings(DrawEntity draw, List<GroupDto> groups, List<DrawMatchDto> matches) {
+        SeparationRuleResolved sep = resolveSeparationRule(draw.getTournamentId(), null);
+        if ("NONE".equals(sep.mode())) {
+            return List.of();
+        }
+        Map<UUID, String> affiliations = seedingService.loadAffiliationsByRegistration(draw.getCategoryId(), sep.fieldKey());
+        if (affiliations.isEmpty()) {
+            return List.of();
+        }
+        List<String> warnings = new ArrayList<>();
+        if (!groups.isEmpty()) {
+            for (GroupDto g : groups) {
+                Map<String, Integer> counts = new HashMap<>();
+                for (GroupMemberDto m : g.memberItems()) {
+                    String aff = affiliations.get(m.registrationId());
+                    if (aff != null) counts.merge(aff, 1, Integer::sum);
+                }
+                for (var e : counts.entrySet()) {
+                    if (e.getValue() > 1 && sep.groupMap().isEmpty()) {
+                        warnings.add(g.name() + " contains " + e.getValue() + " entrants sharing '" + e.getKey()
+                                + "' (complete separation exceeds available groups).");
+                    }
+                }
+            }
+        } else {
+            for (DrawMatchDto m : matches) {
+                if (m.roundNumber() != 1 || m.bye() || m.participants().size() < 2) continue;
+                UUID r1 = m.participants().get(0).registrationId();
+                UUID r2 = m.participants().get(1).registrationId();
+                if (r1 == null || r2 == null) continue;
+                String a1 = affiliations.get(r1);
+                String a2 = affiliations.get(r2);
+                if (a1 != null && a1.equals(a2)) {
+                    warnings.add("Round-1 " + m.matchCode() + " pairs two entrants with '" + a1 + "'.");
+                }
+            }
+        }
+        return warnings;
     }
 
     private DrawMatchDto toMatchDto(MatchEntity m) {

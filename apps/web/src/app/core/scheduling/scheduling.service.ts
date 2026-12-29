@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from '../tournaments/tournament-workflow-state.service';
 
 export interface VenueDto {
   id: string;
@@ -92,6 +93,7 @@ export interface ScheduleBoardDto {
 export class SchedulingApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   listVenues(orgId: string) {
     return this.http.get<VenueDto[]>(`/api/v1/organizations/${orgId}/venues`);
@@ -203,6 +205,7 @@ export class SchedulingApiService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -214,6 +217,7 @@ export class SchedulingApiService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 

@@ -101,6 +101,7 @@ public class TournamentService {
             int currentWizardStep,
             int categoryCount,
             boolean publicTournament,
+            boolean checkInEnabled,
             UUID bannerAssetId
     ) {}
 
@@ -119,6 +120,7 @@ public class TournamentService {
             String duplicateRule,
             String defaultDrawFormat,
             String defaultSeparationMode,
+            String separationConfigJson,
             String registrationFormTemplate,
             String wizardPreferencesJson,
             String venueName,
@@ -132,6 +134,7 @@ public class TournamentService {
             Integer maxPlayers,
             boolean allowWaitlist,
             boolean publicTournament,
+            boolean checkInEnabled,
             UUID bannerAssetId,
             UUID logoAssetId,
             int currentWizardStep,
@@ -154,6 +157,7 @@ public class TournamentService {
             String duplicateRule,
             String defaultDrawFormat,
             String defaultSeparationMode,
+            String separationConfigJson,
             String registrationFormTemplate,
             String wizardPreferencesJson,
             String venueName,
@@ -167,6 +171,7 @@ public class TournamentService {
             Integer maxPlayers,
             Boolean allowWaitlist,
             Boolean publicTournament,
+            Boolean checkInEnabled,
             UUID ruleSetId,
             Integer currentWizardStep
     ) {}
@@ -182,6 +187,7 @@ public class TournamentService {
             String duplicateRule,
             String defaultDrawFormat,
             String defaultSeparationMode,
+            String separationConfigJson,
             String registrationFormTemplate,
             String wizardPreferencesJson,
             String venueName,
@@ -195,6 +201,7 @@ public class TournamentService {
             Integer maxPlayers,
             Boolean allowWaitlist,
             Boolean publicTournament,
+            Boolean checkInEnabled,
             UUID ruleSetId,
             Integer currentWizardStep
     ) {}
@@ -219,7 +226,7 @@ public class TournamentService {
                         t.getLevel(), t.getTournamentType(), t.getVenueName(), t.getCity(),
                         t.getStartDate(), t.getEndDate(), t.getStatus(), t.getCurrentWizardStep(),
                         categoryService.listSummaryForTournament(t.getId()).size(),
-                        t.isPublicTournament(), t.getBannerAssetId()
+                        t.isPublicTournament(), t.isCheckInEnabled(), t.getBannerAssetId()
                 ))
                 .toList();
     }
@@ -278,6 +285,12 @@ public class TournamentService {
         if (req.defaultSeparationMode() != null && !req.defaultSeparationMode().isBlank()) {
             rawEntity.setDefaultSeparationMode(req.defaultSeparationMode().trim().toUpperCase(Locale.ROOT));
         }
+        if (req.separationConfigJson() != null) {
+            rawEntity.setSeparationConfigJson(req.separationConfigJson());
+        }
+        if (req.checkInEnabled() != null) {
+            rawEntity.setCheckInEnabled(req.checkInEnabled());
+        }
         if (req.registrationFormTemplate() != null) {
             rawEntity.setRegistrationFormTemplate(req.registrationFormTemplate());
         }
@@ -325,6 +338,9 @@ public class TournamentService {
         if (req.defaultSeparationMode() != null && !req.defaultSeparationMode().isBlank()) {
             entity.setDefaultSeparationMode(req.defaultSeparationMode().trim().toUpperCase(Locale.ROOT));
         }
+        if (req.separationConfigJson() != null) {
+            entity.setSeparationConfigJson(req.separationConfigJson());
+        }
         if (req.registrationFormTemplate() != null) {
             entity.setRegistrationFormTemplate(req.registrationFormTemplate());
         }
@@ -345,12 +361,18 @@ public class TournamentService {
         if (req.maxPlayers() != null) entity.setMaxPlayers(req.maxPlayers());
         if (req.allowWaitlist() != null) entity.setAllowWaitlist(req.allowWaitlist());
         if (req.publicTournament() != null) entity.setPublicTournament(req.publicTournament());
-        if (req.ruleSetId() != null) entity.setRuleSetId(req.ruleSetId());
+        if (req.checkInEnabled() != null) entity.setCheckInEnabled(req.checkInEnabled());
+        UUID previousRuleSetId = entity.getRuleSetId();
+        boolean ruleSetProvided = req.ruleSetId() != null;
+        if (ruleSetProvided) entity.setRuleSetId(req.ruleSetId());
         if (req.currentWizardStep() != null && req.currentWizardStep() >= 1 && req.currentWizardStep() <= 8) {
             entity.setCurrentWizardStep(req.currentWizardStep());
         }
         entity.setUpdatedAt(Instant.now());
         TournamentEntity saved = tournamentRepo.save(entity);
+        if (ruleSetProvided) {
+            categoryService.syncTournamentRuleSet(tournamentId, previousRuleSetId, req.ruleSetId());
+        }
         auditService.record(orgId, actorUserId, "TOURNAMENT_UPDATED", "TOURNAMENT", tournamentId.toString(), null);
         return toDetailDto(saved);
     }
@@ -435,6 +457,8 @@ public class TournamentService {
         copy.setDuplicateRule(src.getDuplicateRule());
         copy.setDefaultDrawFormat(src.getDefaultDrawFormat());
         copy.setDefaultSeparationMode(src.getDefaultSeparationMode());
+        copy.setSeparationConfigJson(src.getSeparationConfigJson());
+        copy.setCheckInEnabled(src.isCheckInEnabled());
         copy.setRegistrationFormTemplate(src.getRegistrationFormTemplate());
         copy.setWizardPreferencesJson(src.getWizardPreferencesJson());
         tournamentRepo.save(copy);
@@ -623,10 +647,10 @@ public class TournamentService {
                 e.getId(), e.getOrganizationId(), e.getSportId(), e.getRuleSetId(),
                 e.getName(), e.getSlug(), e.getDescription(), e.getLevel(), e.getTournamentType(),
                 e.getTagsJson(), e.getCustomFieldsJson(), e.getDuplicateRule(),
-                e.getDefaultDrawFormat(), e.getDefaultSeparationMode(), e.getRegistrationFormTemplate(), e.getWizardPreferencesJson(),
+                e.getDefaultDrawFormat(), e.getDefaultSeparationMode(), e.getSeparationConfigJson(), e.getRegistrationFormTemplate(), e.getWizardPreferencesJson(),
                 e.getVenueName(), e.getCity(), e.getCountry(), e.getTimezone(),
                 e.getStartDate(), e.getEndDate(), e.getRegistrationOpensAt(), e.getRegistrationClosesAt(),
-                e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.getBannerAssetId(),
+                e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.isCheckInEnabled(), e.getBannerAssetId(),
                 e.getLogoAssetId(), e.getCurrentWizardStep(), e.getStatus(), e.getPublishedAt(),
                 categories, staff, history, computeReadiness(e)
         );

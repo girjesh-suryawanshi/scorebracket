@@ -1,7 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { switchMap, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { TournamentWorkflowStateService } from '../tournaments/tournament-workflow-state.service';
 
 export interface PlayerDto extends Record<string, unknown> {
   id: string;
@@ -43,6 +44,14 @@ export interface RestrictedCombinationConfig {
   reason?: string | null;
 }
 
+export interface PerCategoryParticipationRuleConfig {
+  sourceCategoryId: string;
+  allowedAdditionalCategoryIds: string[];
+  restrictedCategoryIds: string[];
+  maxAdditionalCategories: number | null;
+  allowUnlimited: boolean;
+}
+
 export interface CategoryLimitRuleConfig {
   enabled: boolean;
   maxCategoriesPerPlayer: number | null;
@@ -50,6 +59,31 @@ export interface CategoryLimitRuleConfig {
   groupMaxLimits: Record<string, number>;
   eligibleCategoryIds: string[];
   restrictedCombinations: RestrictedCombinationConfig[];
+  perCategoryRules?: PerCategoryParticipationRuleConfig[];
+}
+
+export interface BulkRegistrationActionRequest {
+  action: 'APPROVE' | 'REJECT';
+  scope: 'SELECTED' | 'ALL_PENDING';
+  registrationIds?: string[];
+  reason?: string | null;
+  categoryIdFilter?: string | null;
+}
+
+export interface BulkFailureItemDto {
+  registrationId: string;
+  registrationCode: string;
+  participantName: string;
+  reason: string;
+}
+
+export interface BulkActionResultDto {
+  action: string;
+  totalTargeted: number;
+  succeeded: number;
+  failed: number;
+  failures: BulkFailureItemDto[];
+  summary: string;
 }
 
 export interface IdentifiableAttributeOptionDto {
@@ -180,7 +214,7 @@ export interface CustomValueInput {
   fileAssetId?: string | null;
 }
 
-export type DynamicFieldType = 'TEXT' | 'NUMBER' | 'DROPDOWN' | 'RADIO' | 'CHECKBOX' | 'DATE' | 'TEXTAREA' | 'FILE';
+export type DynamicFieldType = 'TEXT' | 'NUMBER' | 'EMAIL' | 'PHONE' | 'DROPDOWN' | 'RADIO' | 'CHECKBOX' | 'DATE' | 'TEXTAREA' | 'FILE' | 'IMAGE';
 
 export interface DynamicFormFieldDto {
   id: string;
@@ -318,6 +352,7 @@ export interface PlayerStatsDto {
 export class PlayerRegistrationService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly workflowState = inject(TournamentWorkflowStateService);
 
   listPlayers(orgId: string, q = '', status = '') {
     let params = new HttpParams();
@@ -475,6 +510,7 @@ export class PlayerRegistrationService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -502,6 +538,7 @@ export class PlayerRegistrationService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -513,6 +550,19 @@ export class PlayerRegistrationService {
           {},
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
+    );
+  }
+
+  bulkAction(orgId: string, tournamentId: string, payload: BulkRegistrationActionRequest) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<BulkActionResultDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/bulk-action`,
+          payload,
+        ),
+      ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -580,6 +630,7 @@ export class PlayerRegistrationService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -591,6 +642,7 @@ export class PlayerRegistrationService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -602,6 +654,7 @@ export class PlayerRegistrationService {
           payload,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 
@@ -612,6 +665,7 @@ export class PlayerRegistrationService {
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/${fieldId}`,
         ),
       ),
+      tap(() => this.workflowState.notifyMutation(orgId)),
     );
   }
 

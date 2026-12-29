@@ -1,5 +1,6 @@
 package com.tournamentos.registrations;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
@@ -85,16 +86,38 @@ public class TournamentRegistrationRuleService {
             String reason
     ) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PerCategoryParticipationRuleConfig(
+            UUID sourceCategoryId,
+            List<UUID> allowedAdditionalCategoryIds,
+            List<UUID> restrictedCategoryIds,
+            Integer maxAdditionalCategories,
+            boolean allowUnlimited
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record CategoryLimitRuleConfig(
             boolean enabled,
             Integer maxCategoriesPerPlayer,
             String limitScope,
             Map<String, Integer> groupMaxLimits,
             List<UUID> eligibleCategoryIds,
-            List<RestrictedCombinationConfig> restrictedCombinations
+            List<RestrictedCombinationConfig> restrictedCombinations,
+            List<PerCategoryParticipationRuleConfig> perCategoryRules
     ) {
+        public CategoryLimitRuleConfig(
+                boolean enabled,
+                Integer maxCategoriesPerPlayer,
+                String limitScope,
+                Map<String, Integer> groupMaxLimits,
+                List<UUID> eligibleCategoryIds,
+                List<RestrictedCombinationConfig> restrictedCombinations
+        ) {
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, List.of());
+        }
+
         public static CategoryLimitRuleConfig unlimitedDefault() {
-            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of());
+            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of(), List.of());
         }
     }
 
@@ -546,6 +569,117 @@ public class TournamentRegistrationRuleService {
                 }
             }
         }
+
+        if (lRule.perCategoryRules() != null && !lRule.perCategoryRules().isEmpty()) {
+            enforcePerCategoryMatrix(lRule.perCategoryRules(), targetCategoryId, existingCatIds, subjectLabel);
+        }
+    }
+
+    /**
+     * Validates a candidate multi-category selection together against tournament category participation limits
+     * and per-category participation rules before persisting any entries.
+     */
+    @Transactional(readOnly = true)
+    public void validateBatchCategorySelection(
+            UUID orgId,
+            UUID tournamentId,
+            UUID playerId,
+            List<UUID> selectedCategoryIds,
+            String subjectLabel,
+            boolean maskPrivateInfo
+    ) {
+        if (selectedCategoryIds == null || selectedCategoryIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one category must be selected.");
+        }
+        Map<String, Object> t = requireTournament(orgId, tournamentId);
+        CategoryLimitRuleConfig lRule = parseLimitRule(asString(t.get("category_limit_rule_json")));
+        if (!lRule.enabled()) {
+            return;
+        }
+        List<Map<String, Object>> activeCats = playerId != null
+                ? loadPlayerActiveCategories(tournamentId, playerId, null)
+                : List.of();
+        Set<UUID> combinedIds = new LinkedHashSet<>();
+        for (Map<String, Object> row : activeCats) {
+            combinedIds.add((UUID) row.get("category_id"));
+        }
+        for (UUID cand : selectedCategoryIds) {
+            if (lRule.eligibleCategoryIds() != null && !lRule.eligibleCategoryIds().isEmpty()
+                    && !lRule.eligibleCategoryIds().contains(cand)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "One of the selected categories is not eligible under tournament participation rules.");
+            }
+            if (lRule.restrictedCombinations() != null) {
+                for (RestrictedCombinationConfig rc : lRule.restrictedCombinations()) {
+                    if (rc.categoryIdA() != null && rc.categoryIdB() != null
+                            && ((cand.equals(rc.categoryIdA()) && combinedIds.contains(rc.categoryIdB()))
+                            || (cand.equals(rc.categoryIdB()) && combinedIds.contains(rc.categoryIdA())))) {
+                        String why = (rc.reason() != null && !rc.reason().isBlank())
+                                ? rc.reason().trim()
+                                : "Selected categories cannot be combined under tournament rules.";
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, subjectLabel + ": " + why);
+                    }
+                }
+            }
+            if (lRule.perCategoryRules() != null && !lRule.perCategoryRules().isEmpty()) {
+                enforcePerCategoryMatrix(lRule.perCategoryRules(), cand, combinedIds, subjectLabel);
+            }
+            combinedIds.add(cand);
+        }
+        if (lRule.maxCategoriesPerPlayer() != null && combinedIds.size() > lRule.maxCategoriesPerPlayer()) {
+            String msg = subjectLabel + " can register in at most " + lRule.maxCategoriesPerPlayer()
+                    + " categories (" + combinedIds.size() + " selected"
+                    + (maskPrivateInfo ? ")." : " including existing entries).");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
+        }
+    }
+
+    private void enforcePerCategoryMatrix(
+            List<PerCategoryParticipationRuleConfig> rules,
+            UUID targetCategoryId,
+            Set<UUID> existingCatIds,
+            String subjectLabel
+    ) {
+        for (PerCategoryParticipationRuleConfig rule : rules) {
+            if (rule.sourceCategoryId() == null) continue;
+            if (existingCatIds.contains(rule.sourceCategoryId()) && !targetCategoryId.equals(rule.sourceCategoryId())) {
+                if (rule.restrictedCategoryIds() != null && rule.restrictedCategoryIds().contains(targetCategoryId)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            subjectLabel + ": Selected category combination is restricted by per-category participation rules.");
+                }
+                if (!rule.allowUnlimited()) {
+                    if (rule.allowedAdditionalCategoryIds() != null && !rule.allowedAdditionalCategoryIds().isEmpty()
+                            && !rule.allowedAdditionalCategoryIds().contains(targetCategoryId)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                subjectLabel + ": Target category is not permitted alongside an already-selected category.");
+                    }
+                    if (rule.maxAdditionalCategories() != null && existingCatIds.size() > rule.maxAdditionalCategories()) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                subjectLabel + ": Exceeds allowed additional categories (" + rule.maxAdditionalCategories() + ") for this event.");
+                    }
+                }
+            }
+            if (targetCategoryId.equals(rule.sourceCategoryId()) && !existingCatIds.isEmpty()) {
+                for (UUID existingCid : existingCatIds) {
+                    if (existingCid.equals(targetCategoryId)) continue;
+                    if (rule.restrictedCategoryIds() != null && rule.restrictedCategoryIds().contains(existingCid)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                subjectLabel + ": Selected category combination is restricted by per-category participation rules.");
+                    }
+                    if (!rule.allowUnlimited()
+                            && rule.allowedAdditionalCategoryIds() != null && !rule.allowedAdditionalCategoryIds().isEmpty()
+                            && !rule.allowedAdditionalCategoryIds().contains(existingCid)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                subjectLabel + ": Existing category entry cannot be combined with this category.");
+                    }
+                }
+                if (!rule.allowUnlimited() && rule.maxAdditionalCategories() != null
+                        && existingCatIds.size() > rule.maxAdditionalCategories()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            subjectLabel + ": Exceeds allowed additional categories (" + rule.maxAdditionalCategories() + ") for this event.");
+                }
+            }
+        }
     }
 
     /**
@@ -646,6 +780,22 @@ public class TournamentRegistrationRuleService {
                 for (var rc : lRule.restrictedCombinations()) {
                     if (rc.categoryIdA() != null && rc.categoryIdA().equals(rc.categoryIdB())) {
                         errors.add("Restricted combination cannot pair a category with itself.");
+                    }
+                }
+            }
+            if (lRule.perCategoryRules() != null) {
+                for (var pr : lRule.perCategoryRules()) {
+                    if (pr.sourceCategoryId() != null && pr.restrictedCategoryIds() != null
+                            && pr.restrictedCategoryIds().contains(pr.sourceCategoryId())) {
+                        errors.add("Per-category participation rule cannot restrict a category against itself.");
+                    }
+                    if (pr.allowedAdditionalCategoryIds() != null && pr.restrictedCategoryIds() != null) {
+                        for (UUID cid : pr.allowedAdditionalCategoryIds()) {
+                            if (pr.restrictedCategoryIds().contains(cid)) {
+                                errors.add("A category cannot be both allowed and restricted in the same per-category rule.");
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -791,6 +941,23 @@ public class TournamentRegistrationRuleService {
                                 lRule.maxCategoriesPerPlayer() != null ? lRule.maxCategoriesPerPlayer() : entry.getValue().size(),
                                 catNames,
                                 name + " has entries in a restricted category combination."
+                        ));
+                        break;
+                    }
+                }
+            }
+            if (lRule.perCategoryRules() != null && !lRule.perCategoryRules().isEmpty()) {
+                for (UUID cid : entry.getValue().keySet()) {
+                    Set<UUID> others = new LinkedHashSet<>(entry.getValue().keySet());
+                    others.remove(cid);
+                    try {
+                        enforcePerCategoryMatrix(lRule.perCategoryRules(), cid, others, name);
+                    } catch (ResponseStatusException rse) {
+                        conflicts.add(new CategoryLimitConflictDto(
+                                pid, name, entry.getValue().size(),
+                                lRule.maxCategoriesPerPlayer() != null ? lRule.maxCategoriesPerPlayer() : entry.getValue().size(),
+                                catNames,
+                                rse.getReason() != null ? rse.getReason() : (name + " conflicts with per-category rules.")
                         ));
                         break;
                     }
@@ -1132,13 +1299,15 @@ public class TournamentRegistrationRuleService {
     private CategoryLimitRuleConfig normalizeLimitRule(CategoryLimitRuleConfig raw) {
         if (raw == null) return CategoryLimitRuleConfig.unlimitedDefault();
         String scope = raw.limitScope() == null || raw.limitScope().isBlank() ? "TOURNAMENT" : raw.limitScope().trim().toUpperCase(Locale.ROOT);
+        List<PerCategoryParticipationRuleConfig> perCat = raw.perCategoryRules() != null ? raw.perCategoryRules() : List.of();
         return new CategoryLimitRuleConfig(
                 raw.enabled(),
                 raw.maxCategoriesPerPlayer(),
                 scope,
                 raw.groupMaxLimits() != null ? raw.groupMaxLimits() : Map.of(),
                 raw.eligibleCategoryIds() != null ? raw.eligibleCategoryIds() : List.of(),
-                raw.restrictedCombinations() != null ? raw.restrictedCombinations() : List.of()
+                raw.restrictedCombinations() != null ? raw.restrictedCombinations() : List.of(),
+                perCat
         );
     }
 
