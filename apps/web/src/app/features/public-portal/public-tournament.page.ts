@@ -92,7 +92,14 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
           <!-- SELF-REGISTRATION SECTION -->
           @if (section() === 'register') {
             <section class="tos-card p-6 max-w-2xl space-y-4">
-              <h2 class="text-lg font-bold text-[#0F172A]">Player Self-Registration</h2>
+              <div>
+                <h2 class="text-lg font-bold text-[#0F172A]">Player Self-Registration</h2>
+                @if (t.ruleSummaryText; as rs) {
+                  <p class="mt-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 text-[11px] font-medium text-[#1E40AF]">
+                    {{ rs }}
+                  </p>
+                }
+              </div>
               <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-3 text-sm">
                 <div>
                   <label for="pub-reg-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category</label>
@@ -353,7 +360,7 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected isMixedCategory(): boolean {
     const cid = this.regForm.controls.categoryId.value;
     const cat = this.detail()?.categories.find((c) => c.id === cid);
-    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.name.toLowerCase().includes('mixed'));
+    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.name.toLowerCase().includes('mixed'));
   }
 
   protected mixedWarning(): string | null {

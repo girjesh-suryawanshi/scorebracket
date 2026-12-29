@@ -169,6 +169,19 @@ export interface DeleteTournamentResponse {
   message: string;
 }
 
+export interface CategoryImpactDto {
+  categoryId: string;
+  categoryName: string;
+  activeRegistrations: number;
+  totalRegistrations: number;
+  drawsCount: number;
+  matchesCount: number;
+  schedulesCount: number;
+  standingsCount: number;
+  canHardDelete: boolean;
+  recommendation: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class TournamentApiService {
   private readonly http = inject(HttpClient);
@@ -288,6 +301,23 @@ export class TournamentApiService {
     return this.auth.refreshCsrf().pipe(
       switchMap(() =>
         this.http.delete<void>(`/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}`),
+      ),
+    );
+  }
+
+  getCategoryImpact(orgId: string, tournamentId: string, categoryId: string) {
+    return this.http.get<CategoryImpactDto>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/impact`,
+    );
+  }
+
+  deactivateCategory(orgId: string, tournamentId: string, categoryId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CategoryDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/categories/${categoryId}/deactivate`,
+          {},
+        ),
       ),
     );
   }

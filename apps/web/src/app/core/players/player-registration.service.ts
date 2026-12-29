@@ -25,6 +25,98 @@ export interface PlayerDto extends Record<string, unknown> {
   rankingPoints: number;
   photoAssetId?: string | null;
   photoUrl?: string | null;
+  customAttributesJson?: string | null;
+}
+
+export interface UniqueIdentityRuleConfig {
+  enabled: boolean;
+  mode: 'LEGACY' | 'SIMPLE' | 'COMPOSITE' | string;
+  scope: 'TOURNAMENT' | 'CATEGORY' | 'ORGANIZATION' | string;
+  attributeKeys: string[];
+  mandatoryOnRegistration: boolean;
+  legacyDuplicateRule: string;
+}
+
+export interface RestrictedCombinationConfig {
+  categoryIdA: string;
+  categoryIdB: string;
+  reason?: string | null;
+}
+
+export interface CategoryLimitRuleConfig {
+  enabled: boolean;
+  maxCategoriesPerPlayer: number | null;
+  limitScope: 'TOURNAMENT' | 'CATEGORY_GROUP' | string;
+  groupMaxLimits: Record<string, number>;
+  eligibleCategoryIds: string[];
+  restrictedCombinations: RestrictedCombinationConfig[];
+}
+
+export interface IdentifiableAttributeOptionDto {
+  key: string;
+  label: string;
+  source: string;
+  customField: boolean;
+  requiredInForm: boolean;
+}
+
+export interface IdentityConflictDto {
+  identityLabel: string;
+  affectedRegistrations: string[];
+  conflictType: string;
+  message: string;
+}
+
+export interface CategoryLimitConflictDto {
+  playerId: string;
+  playerName: string;
+  currentCategoryCount: number;
+  allowedMax: number;
+  registeredCategories: string[];
+  message: string;
+}
+
+export interface RuleImpactPreviewDto {
+  validConfiguration: boolean;
+  configErrors: string[];
+  hasConflicts: boolean;
+  tournamentStatus: string;
+  warnings: string[];
+  identityConflicts: IdentityConflictDto[];
+  categoryLimitConflicts: CategoryLimitConflictDto[];
+  previewSummary: string;
+}
+
+export interface RuleAuditLogDto {
+  id: string;
+  ruleDomain: string;
+  action: string;
+  previousValueJson: string | null;
+  newValueJson: string | null;
+  conflictCount: number;
+  resolutionPolicy: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface TournamentRulesOverviewDto {
+  tournamentId: string;
+  tournamentName: string;
+  tournamentStatus: string;
+  uniqueIdentityRule: UniqueIdentityRuleConfig;
+  categoryLimitRule: CategoryLimitRuleConfig;
+  ruleSummaryText: string;
+  availableAttributes: IdentifiableAttributeOptionDto[];
+  availableCategories: { id: string; name: string; discipline: string; matchFormat: string; status: string }[];
+  auditLogs: RuleAuditLogDto[];
+}
+
+export interface UpdateTournamentRulesRequest {
+  uniqueIdentityRule: UniqueIdentityRuleConfig;
+  categoryLimitRule: CategoryLimitRuleConfig;
+  confirmApply: boolean;
+  resolutionPolicy: 'FUTURE_ONLY' | 'STRICT_VALIDATED' | string;
+  reason?: string | null;
 }
 
 export interface ImportRowResultDto {
@@ -603,5 +695,63 @@ export class PlayerRegistrationService {
 
   getPlayerStats(orgId: string, playerId: string) {
     return this.http.get<PlayerStatsDto>(`/api/v1/organizations/${orgId}/players/${playerId}/stats`);
+  }
+
+  createManualWithPlayer(orgId: string, tournamentId: string, payload: Record<string, unknown>) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<RegistrationDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/manual-with-player`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  getTournamentRulesOverview(orgId: string, tournamentId: string) {
+    return this.http.get<TournamentRulesOverviewDto>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registration-rules`,
+    );
+  }
+
+  previewTournamentRulesImpact(orgId: string, tournamentId: string, payload: UpdateTournamentRulesRequest) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<RuleImpactPreviewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registration-rules/preview-impact`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  updateTournamentRules(orgId: string, tournamentId: string, payload: UpdateTournamentRulesRequest) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.put<TournamentRulesOverviewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registration-rules`,
+          payload,
+        ),
+      ),
+    );
+  }
+
+  resetTournamentRules(
+    orgId: string,
+    tournamentId: string,
+    domain: 'UNIQUE_IDENTITY' | 'CATEGORY_LIMIT' | 'ALL',
+    confirmApply: boolean,
+    reason?: string,
+  ) {
+    let params = new HttpParams().set('domain', domain).set('confirmApply', String(confirmApply));
+    if (reason) params = params.set('reason', reason);
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.delete<TournamentRulesOverviewDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registration-rules`,
+          { params },
+        ),
+      ),
+    );
   }
 }

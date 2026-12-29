@@ -309,9 +309,11 @@ export class MaCsvImportModalComponent {
   }
 
   protected effectiveFormatLabel(): string {
-    if (this.selectedGameFormat === 'MIXED_DOUBLES') return "Mixed Doubles (1 Male + 1 Female)";
-    if (this.selectedGameFormat === 'DOUBLES') return "Doubles Team Pair";
-    return "Singles Individual Player";
+    if (this.selectedGameFormat === 'WRXD') return 'Weight-Run Mixed Doubles (45+ Mixed Pair)';
+    if (this.selectedGameFormat === 'WRD') return 'Weight-Run Doubles (45+ Pair)';
+    if (this.selectedGameFormat === 'MIXED_DOUBLES') return 'Mixed Doubles (1 Male + 1 Female)';
+    if (this.selectedGameFormat === 'DOUBLES') return 'Doubles Team Pair';
+    return 'Singles Individual Player';
   }
 
   private loadTournaments(): void {
@@ -342,9 +344,15 @@ export class MaCsvImportModalComponent {
   protected onCategoryChanged(cid: string): void {
     const cat = this.categories().find((c) => c.id === cid);
     if (!cat) return;
-    const isDoubles = cat.matchFormat === 'DOUBLES';
-    const isMixed = isDoubles && (cat.discipline === 'XD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
-    this.selectedGameFormat = isMixed ? 'MIXED_DOUBLES' : (isDoubles ? 'DOUBLES' : 'SINGLES');
+    if (cat.discipline === 'WRXD') {
+      this.selectedGameFormat = 'WRXD';
+    } else if (cat.discipline === 'WRD') {
+      this.selectedGameFormat = 'WRD';
+    } else {
+      const isDoubles = cat.matchFormat === 'DOUBLES';
+      const isMixed = isDoubles && (cat.discipline === 'XD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
+      this.selectedGameFormat = isMixed ? 'MIXED_DOUBLES' : (isDoubles ? 'DOUBLES' : 'SINGLES');
+    }
     this.catSummary.set(null);
     if (this.selectedFile && this.scope() === 'TOURNAMENT_CATEGORY') {
       this.runCategoryPreview();

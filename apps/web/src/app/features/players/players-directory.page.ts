@@ -4,11 +4,18 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ViewportService } from '../../core/layout/viewport.service';
 import {
+  CustomValueInput,
+  DynamicFormFieldDto,
   PlayerDto,
   PlayerRegistrationService,
+  TournamentRulesOverviewDto,
 } from '../../core/players/player-registration.service';
 import { CategoryDto, TournamentApiService, TournamentSummaryDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
+import {
+  DynamicFileSelection,
+  DynamicFormFieldsRendererComponent,
+} from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { MaCsvImportModalComponent } from '../../shared/ui/ma-csv-import-modal.component';
 import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosKpiCardComponent } from '../../shared/ui/tos-kpi-card.component';
@@ -29,6 +36,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosModalShellComponent,
     MaCsvImportModalComponent,
     MaPlayerAvatarGroupComponent,
+    DynamicFormFieldsRendererComponent,
   ],
   template: `
     <app-admin-layout
@@ -47,7 +55,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           <div class="flex flex-wrap gap-2.5">
             <button type="button" class="tos-btn-secondary cursor-pointer" (click)="importOpen.set(true)">Import CSV</button>
             <button type="button" class="tos-btn-secondary cursor-pointer" (click)="openDoublesModal()">+ Add Doubles Team</button>
-            <button type="button" class="tos-btn-primary cursor-pointer" (click)="addModalOpen.set(true)">+ Add Player</button>
+            <button type="button" class="tos-btn-primary cursor-pointer" (click)="openAddPlayerModal()">+ Add Player</button>
           </div>
         </div>
 
@@ -212,31 +220,78 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
       </div>
     </app-admin-layout>
 
-    <!-- Add Player Modal -->
+    <!-- Add Player Modal (Directory + Synced Public Tournament Registration) -->
     <app-tos-modal-shell
       [open]="addModalOpen()"
-      title="Add Athlete to Directory"
-      subtitle="Create a verified player record scoped to your active organization"
+      title="Add Athlete (Synced Registration Form)"
+      subtitle="Add to organization directory or enroll directly in a tournament with its exact dynamic form"
       (closed)="addModalOpen.set(false)"
     >
-      <form [formGroup]="addForm" (ngSubmit)="submitPlayer()" class="space-y-3">
+      <form [formGroup]="addForm" (ngSubmit)="submitPlayer()" class="space-y-3 text-xs">
+        <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="p-enroll-tid" class="block font-semibold text-[#334155] mb-1">Enroll in Tournament (Optional)</label>
+              <select
+                id="p-enroll-tid"
+                class="tos-input"
+                [(ngModel)]="enrollTournamentId"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="onEnrollTournamentChanged($event)"
+              >
+                <option value="">-- Directory Only (No Tournament Yet) --</option>
+                @for (t of tournaments(); track t.id) {
+                  <option [value]="t.id">{{ t.name }}</option>
+                }
+              </select>
+            </div>
+            @if (enrollTournamentId) {
+              <div>
+                <label for="p-enroll-cid" class="block font-semibold text-[#334155] mb-1">Category *</label>
+                <select
+                  id="p-enroll-cid"
+                  class="tos-input"
+                  [(ngModel)]="enrollCategoryId"
+                  [ngModelOptions]="{ standalone: true }"
+                >
+                  @for (c of enrollCategories(); track c.id) {
+                    <option [value]="c.id">{{ c.name }} ({{ c.discipline }} · {{ c.matchFormat }})</option>
+                  }
+                </select>
+              </div>
+            }
+          </div>
+          @if (enrollRulesOverview(); as rov) {
+            <div class="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-1.5 text-[11px] text-[#1E40AF]">
+              @if (rov.uniqueIdentityRule.enabled && rov.uniqueIdentityRule.attributeKeys.length > 0) {
+                <span><strong>Unique ID:</strong> {{ rov.uniqueIdentityRule.attributeKeys.join(' + ') }} ({{ rov.uniqueIdentityRule.scope }}) · </span>
+              }
+              @if (rov.categoryLimitRule.enabled && rov.categoryLimitRule.maxCategoriesPerPlayer) {
+                <span><strong>Limit:</strong> Max {{ rov.categoryLimitRule.maxCategoriesPerPlayer }} categories/player</span>
+              } @else {
+                <span>Standard duplicate policy active</span>
+              }
+            </div>
+          }
+        </div>
+
         <div>
-          <label for="p-name" class="block text-xs font-semibold text-[#334155] mb-1">Full Name *</label>
+          <label for="p-name" class="block font-semibold text-[#334155] mb-1">Full Name *</label>
           <input id="p-name" type="text" class="tos-input" formControlName="fullName" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label for="p-email" class="block text-xs font-semibold text-[#334155] mb-1">Email</label>
+            <label for="p-email" class="block font-semibold text-[#334155] mb-1">Email</label>
             <input id="p-email" type="email" class="tos-input" formControlName="email" />
           </div>
           <div>
-            <label for="p-phone" class="block text-xs font-semibold text-[#334155] mb-1">Phone</label>
+            <label for="p-phone" class="block font-semibold text-[#334155] mb-1">Phone</label>
             <input id="p-phone" type="text" class="tos-input" formControlName="phone" />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label for="p-gender" class="block text-xs font-semibold text-[#334155] mb-1">Gender *</label>
+            <label for="p-gender" class="block font-semibold text-[#334155] mb-1">Gender *</label>
             <select id="p-gender" class="tos-input" formControlName="gender">
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
@@ -244,23 +299,109 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             </select>
           </div>
           <div>
-            <label for="p-dob" class="block text-xs font-semibold text-[#334155] mb-1">Date of Birth</label>
+            <label for="p-dob" class="block font-semibold text-[#334155] mb-1">Date of Birth</label>
             <input id="p-dob" type="date" class="tos-input" formControlName="dateOfBirth" />
           </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="p-club" class="block text-xs font-semibold text-[#334155] mb-1">Club / Academy</label>
+            <label for="p-city" class="block font-semibold text-[#334155] mb-1">City</label>
+            <input id="p-city" type="text" class="tos-input" formControlName="city" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="p-club" class="block font-semibold text-[#334155] mb-1">Club / Academy</label>
             <input id="p-club" type="text" class="tos-input" formControlName="clubName" />
           </div>
           <div>
-            <label for="p-guardian" class="block text-xs font-semibold text-[#334155] mb-1">Guardian Name (if under 18)</label>
+            <label for="p-guardian" class="block font-semibold text-[#334155] mb-1">Guardian Name (if under 18)</label>
             <input id="p-guardian" type="text" class="tos-input" formControlName="guardianName" />
           </div>
         </div>
+        @if (addForm.controls.guardianName.value.trim()) {
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="p-gphone" class="block font-semibold text-[#334155] mb-1">Guardian Mobile</label>
+              <input id="p-gphone" type="tel" class="tos-input" formControlName="guardianPhone" />
+            </div>
+            <div>
+              <label for="p-gemail" class="block font-semibold text-[#334155] mb-1">Guardian Email</label>
+              <input id="p-gemail" type="email" class="tos-input" formControlName="guardianEmail" />
+            </div>
+          </div>
+        }
+
+        @if (enrollSelectedCategoryIsDoubles()) {
+          <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-[#14243A]">
+                {{ enrollSelectedCategoryIsMixed() ? 'Mixed Doubles Partner (1 Male + 1 Female)' : 'Doubles Partner Details' }}
+              </span>
+              <label class="inline-flex items-center gap-1.5 font-semibold text-[#0755FF] cursor-pointer">
+                <input type="checkbox" [(ngModel)]="enrollPartnerWanted" [ngModelOptions]="{ standalone: true }" />
+                <span>Need a partner (Open Pool)</span>
+              </label>
+            </div>
+            @if (!enrollPartnerWanted) {
+              <div>
+                <label for="p-team-name" class="block font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
+                <input id="p-team-name" type="text" class="tos-input" [(ngModel)]="enrollTeamName" [ngModelOptions]="{ standalone: true }" />
+              </div>
+              <div>
+                <label for="p-partner-id" class="block font-semibold text-[#334155] mb-1">Select Existing Partner (or enter new below)</label>
+                <select id="p-partner-id" class="tos-input" [(ngModel)]="enrollPartnerPlayerId" [ngModelOptions]="{ standalone: true }">
+                  <option value="">+ Create New Partner Below</option>
+                  @for (p of players(); track p.id) {
+                    <option [value]="p.id">{{ p.fullName }} ({{ p.gender }} · {{ p.playerCode }})</option>
+                  }
+                </select>
+              </div>
+              @if (!enrollPartnerPlayerId) {
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label for="p-pname" class="block font-semibold text-[#334155] mb-1">Partner Full Name *</label>
+                    <input id="p-pname" type="text" class="tos-input" [(ngModel)]="enrollPartnerName" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="p-pgender" class="block font-semibold text-[#334155] mb-1">Partner Gender *</label>
+                    <select id="p-pgender" class="tos-input" [(ngModel)]="enrollPartnerGender" [ngModelOptions]="{ standalone: true }">
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="p-pemail" class="block font-semibold text-[#334155] mb-1">Partner Email</label>
+                    <input id="p-pemail" type="email" class="tos-input" [(ngModel)]="enrollPartnerEmail" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="p-pphone" class="block font-semibold text-[#334155] mb-1">Partner Phone</label>
+                    <input id="p-pphone" type="tel" class="tos-input" [(ngModel)]="enrollPartnerPhone" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        }
+
+        @if (enrollTournamentId && enrollDynamicFields().length > 0) {
+          <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+            <p class="font-bold text-[#0755FF]">Synchronized Tournament Registration Fields</p>
+            <app-dynamic-form-fields-renderer
+              [fields]="enrollDynamicFields()"
+              [values]="enrollCustomValues"
+              (valuesChange)="enrollCustomValues = $event"
+              [uploadingFieldKey]="enrollUploadingKey()"
+              (fileSelected)="uploadEnrollCustomFile($event)"
+              idPrefix="dir_sync_"
+            />
+          </div>
+        }
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="tos-btn-secondary" (click)="addModalOpen.set(false)">Cancel</button>
-          <button type="submit" class="tos-btn-primary" [disabled]="addForm.invalid">Add Player</button>
+          <button type="submit" class="tos-btn-primary" [disabled]="addForm.invalid || enrollBusy()">
+            {{ enrollBusy() ? 'Saving…' : (enrollTournamentId ? 'Add Athlete & Register' : 'Add Player') }}
+          </button>
         </div>
       </form>
     </app-tos-modal-shell>
@@ -362,11 +503,27 @@ export class PlayersDirectoryPage implements OnInit {
   protected readonly players = signal<PlayerDto[]>([]);
   protected readonly tournaments = signal<TournamentSummaryDto[]>([]);
   protected readonly dblCategories = signal<CategoryDto[]>([]);
+  protected readonly enrollCategories = signal<CategoryDto[]>([]);
+  protected readonly enrollFormFields = signal<DynamicFormFieldDto[]>([]);
+  protected readonly enrollRulesOverview = signal<TournamentRulesOverviewDto | null>(null);
+  protected readonly enrollUploadingKey = signal<string | null>(null);
+  protected readonly enrollBusy = signal(false);
   protected readonly statusFilter = signal('ALL');
   protected readonly addModalOpen = signal(false);
   protected readonly doublesModalOpen = signal(false);
   protected readonly importOpen = signal(false);
   protected searchText = '';
+
+  protected enrollTournamentId = '';
+  protected enrollCategoryId = '';
+  protected enrollPartnerWanted = false;
+  protected enrollTeamName = '';
+  protected enrollPartnerPlayerId = '';
+  protected enrollPartnerName = '';
+  protected enrollPartnerEmail = '';
+  protected enrollPartnerPhone = '';
+  protected enrollPartnerGender = 'FEMALE';
+  protected enrollCustomValues: Record<string, CustomValueInput> = {};
 
   protected dblTournamentId = '';
   protected dblCategoryId = '';
@@ -384,8 +541,11 @@ export class PlayersDirectoryPage implements OnInit {
     phone: [''],
     gender: ['MALE', Validators.required],
     dateOfBirth: [''],
+    city: [''],
     clubName: [''],
     guardianName: [''],
+    guardianPhone: [''],
+    guardianEmail: [''],
   });
 
   ngOnInit(): void {
@@ -433,7 +593,7 @@ export class PlayersDirectoryPage implements OnInit {
     const p1 = this.players().find((p) => p.id === this.dblPlayer1Id);
     const p2 = this.players().find((p) => p.id === this.dblPlayer2Id);
     if (!cat || !p1 || !p2) return null;
-    const isMixed = cat.discipline === 'XD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed');
+    const isMixed = cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed');
     if (isMixed) {
       const ok = (p1.gender === 'MALE' && p2.gender === 'FEMALE') || (p1.gender === 'FEMALE' && p2.gender === 'MALE');
       if (!ok) return `Mixed Doubles requires 1 Male and 1 Female player (selected: ${p1.gender} + ${p2.gender}).`;
@@ -466,10 +626,122 @@ export class PlayersDirectoryPage implements OnInit {
       });
   }
 
+  protected openAddPlayerModal(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    this.addModalOpen.set(true);
+    if (orgId && this.tournaments().length === 0) {
+      this.tourneyApi.listTournaments(orgId).subscribe((list) => this.tournaments.set(list));
+    }
+  }
+
+  protected onEnrollTournamentChanged(tid: string): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    this.enrollCategories.set([]);
+    this.enrollFormFields.set([]);
+    this.enrollRulesOverview.set(null);
+    this.enrollCategoryId = '';
+    this.enrollCustomValues = {};
+    if (!orgId || !tid) return;
+    this.tourneyApi.getTournament(orgId, tid).subscribe((detail) => {
+      const activeCats = (detail.categories ?? []).filter((c) => c.status !== 'ARCHIVED');
+      this.enrollCategories.set(activeCats);
+      this.enrollCategoryId = activeCats[0]?.id ?? '';
+    });
+    this.api.listFormFields(orgId, tid, '', true).subscribe((f) => this.enrollFormFields.set(f));
+    this.api.getTournamentRulesOverview(orgId, tid).subscribe({ next: (r) => this.enrollRulesOverview.set(r), error: () => {} });
+  }
+
+  protected enrollDynamicFields(): DynamicFormFieldDto[] {
+    const cid = this.enrollCategoryId;
+    const byKey = new Map<string, DynamicFormFieldDto>();
+    for (const f of this.enrollFormFields()) {
+      if (!f.categoryId) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    for (const f of this.enrollFormFields()) {
+      if (cid && f.categoryId === cid) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    return [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  protected enrollSelectedCategoryIsDoubles(): boolean {
+    return this.enrollCategories().find((c) => c.id === this.enrollCategoryId)?.matchFormat === 'DOUBLES';
+  }
+
+  protected enrollSelectedCategoryIsMixed(): boolean {
+    const cat = this.enrollCategories().find((c) => c.id === this.enrollCategoryId);
+    return !!cat && (cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
+  }
+
+  protected uploadEnrollCustomFile(sel: DynamicFileSelection): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId || !this.enrollTournamentId) return;
+    this.enrollUploadingKey.set(sel.fieldKey);
+    this.api.uploadRegistrationFile(orgId, this.enrollTournamentId, sel.file, sel.maxFileMb).subscribe({
+      next: (up) => {
+        this.enrollCustomValues = {
+          ...this.enrollCustomValues,
+          [sel.fieldKey]: { fieldKey: sel.fieldKey, valueText: up.filename, fileAssetId: up.assetId },
+        };
+        this.enrollUploadingKey.set(null);
+      },
+      error: (err) => {
+        this.enrollUploadingKey.set(null);
+        this.toast.show({ title: err?.error?.detail ?? 'File upload failed.', tone: 'error' });
+      },
+    });
+  }
+
   protected submitPlayer(): void {
     const orgId = this.auth.activeOrganization()?.id;
     if (!orgId || this.addForm.invalid) return;
     const v = this.addForm.getRawValue();
+    if (this.enrollTournamentId) {
+      if (!this.enrollCategoryId) {
+        this.toast.show({ title: 'Select a category to register in this tournament.', tone: 'warning' });
+        return;
+      }
+      this.enrollBusy.set(true);
+      this.api
+        .createManualWithPlayer(orgId, this.enrollTournamentId, {
+          categoryId: this.enrollCategoryId,
+          fullName: v.fullName,
+          email: v.email || null,
+          phone: v.phone || null,
+          gender: v.gender,
+          dateOfBirth: v.dateOfBirth || null,
+          city: v.city || null,
+          clubName: v.clubName || null,
+          guardianName: v.guardianName || null,
+          guardianPhone: v.guardianPhone || null,
+          guardianEmail: v.guardianEmail || null,
+          existingPartnerPlayerId: this.enrollPartnerWanted ? null : (this.enrollPartnerPlayerId || null),
+          partnerFullName: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerName || null) : null,
+          partnerEmail: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerEmail || null) : null,
+          partnerPhone: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerPhone || null) : null,
+          partnerGender: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? this.enrollPartnerGender : null,
+          teamName: this.enrollTeamName.trim() || null,
+          partnerWanted: this.enrollPartnerWanted,
+          customValues: Object.values(this.enrollCustomValues),
+        })
+        .subscribe({
+          next: (reg) => {
+            this.enrollBusy.set(false);
+            this.addModalOpen.set(false);
+            this.addForm.reset({ gender: 'MALE' });
+            this.enrollCustomValues = {};
+            this.enrollPartnerName = '';
+            this.enrollPartnerEmail = '';
+            this.enrollPartnerPhone = '';
+            this.toast.show({ title: `Player added & enrolled (${reg.registrationCode}).`, tone: 'success' });
+            this.loadPlayers();
+          },
+          error: (err) => {
+            this.enrollBusy.set(false);
+            this.toast.show({ title: err?.error?.detail ?? 'Registration blocked.', tone: 'error' });
+          },
+        });
+      return;
+    }
     this.api
       .createPlayer(orgId, {
         ...v,

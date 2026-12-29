@@ -4,6 +4,7 @@ import com.tournamentos.payments.PaymentService;
 import com.tournamentos.players.PlayerService;
 import com.tournamentos.registrations.DynamicRegistrationFormService;
 import com.tournamentos.registrations.RegistrationService;
+import com.tournamentos.registrations.TournamentRegistrationRuleService;
 import com.tournamentos.scoring.ScoringService;
 import com.tournamentos.scoring.ScoringStreamService;
 import com.tournamentos.shared.PublicFileAssetHelper;
@@ -32,6 +33,7 @@ public class PublicTournamentService {
     private final PlayerService playerService;
     private final RegistrationService registrationService;
     private final DynamicRegistrationFormService dynamicFormService;
+    private final TournamentRegistrationRuleService ruleService;
     private final PaymentService paymentService;
     private final PublicLinkSupport publicLinkSupport;
     private final PublicFileAssetHelper fileAssetHelper;
@@ -42,6 +44,7 @@ public class PublicTournamentService {
             PlayerService playerService,
             RegistrationService registrationService,
             DynamicRegistrationFormService dynamicFormService,
+            TournamentRegistrationRuleService ruleService,
             PaymentService paymentService,
             PublicLinkSupport publicLinkSupport,
             PublicFileAssetHelper fileAssetHelper,
@@ -51,6 +54,7 @@ public class PublicTournamentService {
         this.playerService = playerService;
         this.registrationService = registrationService;
         this.dynamicFormService = dynamicFormService;
+        this.ruleService = ruleService;
         this.paymentService = paymentService;
         this.publicLinkSupport = publicLinkSupport;
         this.fileAssetHelper = fileAssetHelper;
@@ -130,7 +134,10 @@ public class PublicTournamentService {
             Instant registrationOpensAt,
             Instant registrationClosesAt,
             List<PublicCategoryDto> categories,
-            List<DynamicRegistrationFormService.FormFieldDto> formFields
+            List<DynamicRegistrationFormService.FormFieldDto> formFields,
+            TournamentRegistrationRuleService.UniqueIdentityRuleConfig uniqueIdentityRule,
+            TournamentRegistrationRuleService.CategoryLimitRuleConfig categoryLimitRule,
+            String ruleSummaryText
     ) {}
 
     public record PublicMatchDto(
@@ -762,6 +769,7 @@ public class PublicTournamentService {
         ), tid);
 
         List<DynamicRegistrationFormService.FormFieldDto> formFields = dynamicFormService.listFields(orgId, tid, null, false);
+        var rulesOverview = ruleService.getOverview(orgId, tid);
 
         return new PublicTournamentDetailDto(
                 (String) t.get("slug"),
@@ -781,7 +789,10 @@ public class PublicTournamentService {
                 toInstant(t.get("registration_opens_at")),
                 toInstant(t.get("registration_closes_at")),
                 cats,
-                formFields
+                formFields,
+                rulesOverview.uniqueIdentityRule(),
+                rulesOverview.categoryLimitRule(),
+                rulesOverview.ruleSummaryText()
         );
     }
 

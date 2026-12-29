@@ -81,6 +81,30 @@ public class CategoryController {
         return categoryService.updateRules(orgId, tournamentId, categoryId, principal.userId(), request);
     }
 
+    @GetMapping("/{categoryId}/impact")
+    @Operation(summary = "Check whether a category has linked registrations, draws, matches, or results")
+    public CategoryService.CategoryImpactDto categoryImpact(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return categoryService.getImpact(orgId, tournamentId, categoryId);
+    }
+
+    @PostMapping("/{categoryId}/deactivate")
+    @Operation(summary = "Archive / deactivate a category safely without losing historical records")
+    public CategoryService.CategoryDto deactivateCategory(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID categoryId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "tournament.manage");
+        return categoryService.deactivate(orgId, tournamentId, categoryId, principal.userId());
+    }
+
     @DeleteMapping("/{categoryId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete a competition category")

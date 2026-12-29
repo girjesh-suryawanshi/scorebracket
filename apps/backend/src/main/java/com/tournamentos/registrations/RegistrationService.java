@@ -1,5 +1,6 @@
 package com.tournamentos.registrations;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.players.PlayerService;
 import com.tournamentos.shared.MarketingCouponHelper;
@@ -12,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +35,8 @@ public class RegistrationService {
     private final JdbcTemplate jdbcTemplate;
     private final MarketingCouponHelper couponHelper;
     private final DynamicRegistrationFormService dynamicFormService;
+    private final TournamentRegistrationRuleService ruleService;
+    private final ObjectMapper objectMapper;
 
     RegistrationService(
             RegistrationRepository regRepo,
@@ -44,7 +49,9 @@ public class RegistrationService {
             AuditService auditService,
             JdbcTemplate jdbcTemplate,
             MarketingCouponHelper couponHelper,
-            DynamicRegistrationFormService dynamicFormService
+            DynamicRegistrationFormService dynamicFormService,
+            TournamentRegistrationRuleService ruleService,
+            ObjectMapper objectMapper
     ) {
         this.regRepo = regRepo;
         this.participantRepo = participantRepo;
@@ -57,6 +64,8 @@ public class RegistrationService {
         this.jdbcTemplate = jdbcTemplate;
         this.couponHelper = couponHelper;
         this.dynamicFormService = dynamicFormService;
+        this.ruleService = ruleService;
+        this.objectMapper = objectMapper;
     }
 
     public record RegistrationDto(
@@ -135,6 +144,36 @@ public class RegistrationService {
         }
     }
 
+    public record ManualPlayerEnrollmentRequest(
+            @NotNull UUID categoryId,
+            UUID existingPlayerId,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            String city,
+            String country,
+            String guardianName,
+            String guardianPhone,
+            String guardianEmail,
+            String playingHand,
+            String baiId,
+            UUID photoAssetId,
+            UUID existingPartnerPlayerId,
+            String partnerFullName,
+            String partnerEmail,
+            String partnerPhone,
+            String partnerGender,
+            LocalDate partnerDateOfBirth,
+            String teamName,
+            Boolean partnerWanted,
+            String partnerNotes,
+            String couponCode,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
+    ) {}
+
     public record UpdateDoublesTeamRequest(
             @NotNull UUID playerId,
             @NotNull UUID partnerPlayerId,
@@ -190,7 +229,7 @@ public class RegistrationService {
             catRow = jdbcTemplate.queryForMap(
                     """
                     SELECT c.id, c.name, c.discipline, c.gender, c.age_group, c.match_format, c.max_entries, c.entry_fee_minor, c.currency, c.status,
-                           c.eligibility_rules_json, t.allow_waitlist, t.duplicate_rule
+                           c.eligibility_rules_json, t.allow_waitlist, t.duplicate_rule, t.unique_identity_rule_json
                     FROM tournament_categories c
                     JOIN tournaments t ON t.id = c.tournament_id
                     WHERE c.id = ? AND c.tournament_id = ? AND t.organization_id = ?
@@ -219,11 +258,17 @@ public class RegistrationService {
         long feeMinor = ((Number) catRow.get("entry_fee_minor")).longValue();
         boolean allowWaitlist = Boolean.TRUE.equals(catRow.get("allow_waitlist"));
         String duplicateRule = catRow.get("duplicate_rule") != null ? String.valueOf(catRow.get("duplicate_rule")) : "PLAYER_CATEGORY";
+        String uniqueIdentityRuleJson = catRow.get("unique_identity_rule_json") != null ? String.valueOf(catRow.get("unique_identity_rule_json")) : "";
+        if (uniqueIdentityRuleJson.contains("\"enabled\":true") && "EMAIL_TOURNAMENT".equalsIgnoreCase(duplicateRule)) {
+            duplicateRule = "PLAYER_CATEGORY";
+        }
 
+        boolean maskPii = actorUserId == null;
         playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline);
         var p1Dto = playerService.getPlayer(orgId, req.playerId());
         dynamicFormService.verifyCustomEligibilityRules(p1Dto.gender(), p1Dto.dateOfBirth(), eligibilityRulesJson);
         enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.playerId(), duplicateRule, "Player");
+        ruleService.validateCategoryParticipationLimits(orgId, tournamentId, req.categoryId(), req.playerId(), null, "Player", maskPii);
 
         UUID teamId = null;
         boolean seekingPartner = false;
@@ -240,6 +285,7 @@ public class RegistrationService {
                 var p2Dto = playerService.getPlayer(orgId, req.partnerPlayerId());
                 dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson);
                 enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), duplicateRule, "Partner player");
+                ruleService.validateCategoryParticipationLimits(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), null, "Partner player", maskPii);
                 validateDoublesGenderPairing(catName, discipline, catGender, p1Dto.gender(), p2Dto.gender());
                 var team = teamService.createDoublesPair(
                         orgId, tournamentId, req.categoryId(),
@@ -342,13 +388,108 @@ public class RegistrationService {
 
         dynamicFormService.validateAndSaveSubmission(orgId, tournamentId, req.categoryId(), saved.getId(), req.playerId(), req.customValues());
 
+        // Sync custom values & uploaded photo onto the organization's player record, then enforce & lock Unique Identity
+        syncPlayerCustomMetadata(orgId, req.playerId(), req.customValues());
+        ruleService.validateAndLockUniqueIdentity(
+                orgId, tournamentId, req.categoryId(), saved.getId(), req.playerId(), req.customValues(), "Player", maskPii
+        );
+        if (req.partnerPlayerId() != null) {
+            ruleService.validateAndLockUniqueIdentity(
+                    orgId, tournamentId, req.categoryId(), saved.getId(), req.partnerPlayerId(), req.customValues(), "Partner player", maskPii
+            );
+        }
+
         auditService.record(orgId, actorUserId, "REGISTRATION_" + initialStatus, "REGISTRATION", saved.getId().toString(), null);
         return toDto(saved);
+    }
+
+    /**
+     * Synchronized manual Add Player + Tournament Enrollment endpoint sharing full validation with Public Registration.
+     */
+    @Transactional
+    public RegistrationDto registerManualWithPlayer(UUID orgId, UUID tournamentId, UUID actorUserId, ManualPlayerEnrollmentRequest req) {
+        if (req == null || req.categoryId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId is required.");
+        }
+        UUID p1Id = req.existingPlayerId();
+        if (p1Id == null) {
+            if (req.fullName() == null || req.fullName().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player full name is required.");
+            }
+            String gender = (req.gender() == null || req.gender().isBlank()) ? "MALE" : req.gender().trim().toUpperCase(Locale.ROOT);
+            String customJson = serializeCustomValuesMap(req.customValues());
+            var created = playerService.create(orgId, actorUserId, new PlayerService.CreatePlayerRequest(
+                    req.fullName().trim(),
+                    req.email(),
+                    req.phone(),
+                    gender,
+                    req.dateOfBirth(),
+                    req.clubName(),
+                    req.city(),
+                    req.country() != null && !req.country().isBlank() ? req.country().trim() : "India",
+                    req.guardianName(),
+                    req.guardianPhone(),
+                    req.guardianEmail(),
+                    req.playingHand(),
+                    req.baiId(),
+                    0,
+                    true,
+                    customJson,
+                    req.photoAssetId()
+            ));
+            p1Id = created.id();
+        } else if (req.photoAssetId() != null || (req.customValues() != null && !req.customValues().isEmpty())) {
+            playerService.syncCustomAttributesAndPhoto(orgId, p1Id, serializeCustomValuesMap(req.customValues()), req.photoAssetId());
+        }
+
+        UUID p2Id = req.existingPartnerPlayerId();
+        if (p2Id == null && req.partnerFullName() != null && !req.partnerFullName().isBlank()) {
+            String p2Gender = (req.partnerGender() == null || req.partnerGender().isBlank())
+                    ? (req.gender() != null ? req.gender() : "MALE")
+                    : req.partnerGender().trim().toUpperCase(Locale.ROOT);
+            var createdPartner = playerService.create(orgId, actorUserId, new PlayerService.CreatePlayerRequest(
+                    req.partnerFullName().trim(),
+                    req.partnerEmail(),
+                    req.partnerPhone(),
+                    p2Gender,
+                    req.partnerDateOfBirth(),
+                    req.clubName(),
+                    req.city(),
+                    req.country() != null && !req.country().isBlank() ? req.country().trim() : "India",
+                    null,
+                    null,
+                    null,
+                    "RIGHT",
+                    null,
+                    0,
+                    true
+            ));
+            p2Id = createdPartner.id();
+        }
+
+        return register(orgId, tournamentId, actorUserId, new CreateRegistrationRequest(
+                req.categoryId(),
+                p1Id,
+                p2Id,
+                true,
+                req.couponCode(),
+                req.customValues(),
+                req.partnerWanted(),
+                req.partnerNotes(),
+                req.teamName()
+        ));
     }
 
     @Transactional
     public RegistrationDto approve(UUID orgId, UUID tournamentId, UUID registrationId, UUID actorUserId) {
         RegistrationEntity reg = findOwned(orgId, tournamentId, registrationId);
+        for (var part : participantRepo.findByRegistrationId(registrationId)) {
+            if (part.isActiveFlag()) {
+                ruleService.validateCategoryParticipationLimits(
+                        orgId, tournamentId, reg.getCategoryId(), part.getPlayerId(), registrationId, "Participant", false
+                );
+            }
+        }
         Instant now = Instant.now();
         reg.approve(actorUserId, now);
         regRepo.saveAndFlush(reg);
@@ -537,6 +678,11 @@ public class RegistrationService {
 
         enforceDuplicateExcludingRegistration(reg.getCategoryId(), registrationId, req.playerId(), "Player 1");
         enforceDuplicateExcludingRegistration(reg.getCategoryId(), registrationId, req.partnerPlayerId(), "Partner");
+        ruleService.validateCategoryParticipationLimits(orgId, tournamentId, reg.getCategoryId(), req.playerId(), registrationId, "Player 1", false);
+        ruleService.validateCategoryParticipationLimits(orgId, tournamentId, reg.getCategoryId(), req.partnerPlayerId(), registrationId, "Partner", false);
+        ruleService.deactivateIdentityKeysForRegistration(registrationId);
+        ruleService.validateAndLockUniqueIdentity(orgId, tournamentId, reg.getCategoryId(), registrationId, req.playerId(), null, "Player 1", false);
+        ruleService.validateAndLockUniqueIdentity(orgId, tournamentId, reg.getCategoryId(), registrationId, req.partnerPlayerId(), null, "Partner", false);
 
         Instant now = Instant.now();
         if (reg.getTeamId() == null) {
@@ -661,7 +807,40 @@ public class RegistrationService {
                 });
     }
 
+    private void syncPlayerCustomMetadata(UUID orgId, UUID playerId, List<DynamicRegistrationFormService.CustomValueInput> customValues) {
+        if (customValues == null || customValues.isEmpty()) {
+            return;
+        }
+        UUID photoAssetId = null;
+        for (var cv : customValues) {
+            if (cv.fileAssetId() != null && cv.fieldKey() != null && cv.fieldKey().toLowerCase(Locale.ROOT).contains("photo")) {
+                photoAssetId = cv.fileAssetId();
+                break;
+            }
+        }
+        playerService.syncCustomAttributesAndPhoto(orgId, playerId, serializeCustomValuesMap(customValues), photoAssetId);
+    }
+
+    private String serializeCustomValuesMap(List<DynamicRegistrationFormService.CustomValueInput> customValues) {
+        if (customValues == null || customValues.isEmpty()) {
+            return null;
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        for (var cv : customValues) {
+            if (cv.fieldKey() != null && cv.valueText() != null && !cv.valueText().isBlank()) {
+                map.put(cv.fieldKey().trim().toLowerCase(Locale.ROOT), cv.valueText().trim());
+            }
+        }
+        if (map.isEmpty()) return null;
+        try {
+            return objectMapper.writeValueAsString(map);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private void deactivateParticipants(UUID registrationId) {
+        ruleService.deactivateIdentityKeysForRegistration(registrationId);
         for (RegistrationParticipantEntity p : participantRepo.findByRegistrationId(registrationId)) {
             p.deactivate();
             participantRepo.saveAndFlush(p);
@@ -802,7 +981,7 @@ public class RegistrationService {
         String g1 = gender1 != null ? gender1.trim().toUpperCase(Locale.ROOT) : "";
         String g2 = gender2 != null ? gender2.trim().toUpperCase(Locale.ROOT) : "";
 
-        boolean isMixed = "XD".equals(disc) || "MIXED_DOUBLES".equals(disc)
+        boolean isMixed = "XD".equals(disc) || "WRXD".equals(disc) || "WR_XD".equals(disc) || "MIXED_DOUBLES".equals(disc)
                 || ("MIXED".equals(cg) && (nameLow.contains("mixed") || disc.contains("MIX") || disc.contains("XD")))
                 || nameLow.contains("mixed doubles");
         if (isMixed) {

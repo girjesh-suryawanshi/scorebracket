@@ -32,6 +32,7 @@ public class RegistrationCsvImportService {
     private final JdbcTemplate jdbcTemplate;
     private final PlayerService playerService;
     private final RegistrationService registrationService;
+    private final TournamentRegistrationRuleService ruleService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
@@ -39,12 +40,14 @@ public class RegistrationCsvImportService {
             JdbcTemplate jdbcTemplate,
             PlayerService playerService,
             RegistrationService registrationService,
+            TournamentRegistrationRuleService ruleService,
             AuditService auditService,
             ObjectMapper objectMapper
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.playerService = playerService;
         this.registrationService = registrationService;
+        this.ruleService = ruleService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
     }
@@ -82,11 +85,11 @@ public class RegistrationCsvImportService {
     public byte[] generateTemplateCsv(String requestedFormat) {
         String fmt = requestedFormat == null ? "SINGLES" : requestedFormat.trim().toUpperCase(Locale.ROOT);
         StringBuilder sb = new StringBuilder();
-        if ("MIXED_DOUBLES".equals(fmt) || "XD".equals(fmt)) {
+        if ("MIXED_DOUBLES".equals(fmt) || "XD".equals(fmt) || "WRXD".equals(fmt) || "WR_XD".equals(fmt)) {
             sb.append("team_name,player1_name,player1_email,player1_phone,player1_gender,player1_dob,player2_name,player2_email,player2_phone,player2_gender,player2_dob,club_name\n");
             sb.append("Indore Smashers,Rohan Verma,rohan.xd@club.test,+919826000001,MALE,1997-04-12,Ananya Joshi,ananya.xd@club.test,+919826000002,FEMALE,1999-09-25,City Club\n");
             sb.append("Deccan Aces,Kabir Shah,kabir.xd@club.test,+919826000003,MALE,1996-11-03,Meera Nair,meera.xd@club.test,+919826000004,FEMALE,1998-02-18,Metro Academy\n");
-        } else if ("DOUBLES".equals(fmt) || "MD".equals(fmt) || "WD".equals(fmt)) {
+        } else if ("DOUBLES".equals(fmt) || "MD".equals(fmt) || "WD".equals(fmt) || "WRD".equals(fmt) || "WR_DOUBLES".equals(fmt)) {
             sb.append("team_name,player1_name,player1_email,player1_phone,player1_gender,player1_dob,player2_name,player2_email,player2_phone,player2_gender,player2_dob,club_name\n");
             sb.append("Malwa Pair,Aarav Patel,aarav.dbl@club.test,+919826000011,MALE,1998-06-10,Vikram Rathore,vikram.dbl@club.test,+919826000012,MALE,1997-08-21,Malwa Shuttlers\n");
             sb.append("Net Ninjas,Dev Tiwari,dev.dbl@club.test,+919826000013,MALE,2000-01-15,Arjun Deshmukh,arjun.dbl@club.test,+919826000014,MALE,1999-05-30,Net Ninjas Club\n");
@@ -212,7 +215,10 @@ public class RegistrationCsvImportService {
         String catGender = String.valueOf(row.get("gender"));
         String ageGroup = String.valueOf(row.get("age_group"));
         boolean isDoubles = "DOUBLES".equalsIgnoreCase(matchFormat);
-        boolean isMixed = isDoubles && ("XD".equalsIgnoreCase(discipline) || "MIXED".equalsIgnoreCase(catGender)
+        boolean isMixed = isDoubles && ("XD".equalsIgnoreCase(discipline)
+                || "WRXD".equalsIgnoreCase(discipline)
+                || "WR_XD".equalsIgnoreCase(discipline)
+                || "MIXED".equalsIgnoreCase(catGender)
                 || catName.toLowerCase(Locale.ROOT).contains("mixed")
                 || "MIXED_DOUBLES".equalsIgnoreCase(requestedFormat));
         String effectiveFormat = isMixed ? "MIXED_DOUBLES" : (isDoubles ? "DOUBLES" : "SINGLES");
@@ -282,16 +288,51 @@ public class RegistrationCsvImportService {
     }
 
     private List<EvaluatedRow> evaluateRows(UUID orgId, UUID tournamentId, CategoryCtx cat, ParsedSheet parsed) {
+        var uniqueRule = ruleService.getEffectiveUniqueRule(orgId, tournamentId);
+        boolean tournamentEmailScope = "EMAIL_TOURNAMENT".equalsIgnoreCase(uniqueRule.legacyDuplicateRule());
+
         Set<String> existingEmails = new HashSet<>();
-        jdbcTemplate.query("""
-                SELECT LOWER(TRIM(p.email))
-                FROM registration_participants rp
-                JOIN players p ON p.id = rp.player_id
-                WHERE rp.category_id = ? AND rp.active_flag = TRUE AND p.email IS NOT NULL AND TRIM(p.email) <> ''
-                """, rs -> { existingEmails.add(rs.getString(1)); }, cat.categoryId);
+        if (tournamentEmailScope) {
+            jdbcTemplate.query("""
+                    SELECT LOWER(TRIM(p.email))
+                    FROM registration_participants rp
+                    JOIN registrations r ON r.id = rp.registration_id
+                    JOIN players p ON p.id = rp.player_id
+                    WHERE r.tournament_id = ? AND rp.active_flag = TRUE
+                      AND r.status NOT IN ('REJECTED', 'WITHDRAWN', 'CANCELLED')
+                      AND p.email IS NOT NULL AND TRIM(p.email) <> ''
+                    """, rs -> { existingEmails.add(rs.getString(1)); }, tournamentId);
+        } else {
+            jdbcTemplate.query("""
+                    SELECT LOWER(TRIM(p.email))
+                    FROM registration_participants rp
+                    JOIN registrations r ON r.id = rp.registration_id
+                    JOIN players p ON p.id = rp.player_id
+                    WHERE rp.category_id = ? AND rp.active_flag = TRUE
+                      AND r.status NOT IN ('REJECTED', 'WITHDRAWN', 'CANCELLED')
+                      AND p.email IS NOT NULL AND TRIM(p.email) <> ''
+                    """, rs -> { existingEmails.add(rs.getString(1)); }, cat.categoryId);
+        }
+
+        Set<String> existingIdentityHashes = new HashSet<>();
+        if (uniqueRule.enabled() && !"LEGACY".equals(uniqueRule.mode())) {
+            String keySql = "ORGANIZATION".equals(uniqueRule.scope())
+                    ? "SELECT identity_key_hash FROM registration_identity_keys WHERE organization_id = ? AND scope_type = 'ORGANIZATION' AND active_flag = TRUE"
+                    : ("CATEGORY".equals(uniqueRule.scope())
+                    ? "SELECT identity_key_hash FROM registration_identity_keys WHERE tournament_id = ? AND category_id = ? AND scope_type = 'CATEGORY' AND active_flag = TRUE"
+                    : "SELECT identity_key_hash FROM registration_identity_keys WHERE tournament_id = ? AND scope_type = 'TOURNAMENT' AND active_flag = TRUE");
+            if ("ORGANIZATION".equals(uniqueRule.scope())) {
+                jdbcTemplate.query(keySql, rs -> { existingIdentityHashes.add(rs.getString(1)); }, orgId);
+            } else if ("CATEGORY".equals(uniqueRule.scope())) {
+                jdbcTemplate.query(keySql, rs -> { existingIdentityHashes.add(rs.getString(1)); }, tournamentId, cat.categoryId);
+            } else {
+                jdbcTemplate.query(keySql, rs -> { existingIdentityHashes.add(rs.getString(1)); }, tournamentId);
+            }
+        }
 
         Set<String> seenBatchEmails = new HashSet<>();
         Set<String> seenBatchPairs = new HashSet<>();
+        Set<String> seenBatchIdentityHashes = new HashSet<>();
         List<EvaluatedRow> evaluated = new ArrayList<>();
 
         for (int idx = 0; idx < parsed.rows.size(); idx++) {
@@ -355,6 +396,12 @@ public class RegistrationCsvImportService {
                         "Duplicate Player 1 email (" + p1Email + ") in category or CSV batch."));
                 continue;
             }
+            String p1IdHash = ruleService.computeBatchIdentityHash(uniqueRule, csvRowAttributes(orgId, cols, parsed, p1Name, p1Email, p1Phone, p1Gender, p1DobStr, club));
+            if (p1IdHash != null && (existingIdentityHashes.contains(p1IdHash) || !seenBatchIdentityHashes.add(p1IdHash))) {
+                evaluated.add(dupRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob, p2Name, p2Email, p2Phone, p2Gender, null, club,
+                        "Duplicate Player 1 detected under Unique Identification Rule (" + String.join(" + ", uniqueRule.attributeKeys()) + ")."));
+                continue;
+            }
 
             LocalDate p2Dob = null;
             if (cat.isDoubles()) {
@@ -412,6 +459,12 @@ public class RegistrationCsvImportService {
                 if (existingEmails.contains(p2Email) || !seenBatchEmails.add(p2Email)) {
                     evaluated.add(dupRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob, p2Name, p2Email, p2Phone, p2Gender, p2Dob, club,
                             "Duplicate Player 2 email (" + p2Email + ") in category or CSV batch."));
+                    continue;
+                }
+                String p2IdHash = ruleService.computeBatchIdentityHash(uniqueRule, csvRowAttributes(orgId, cols, parsed, p2Name, p2Email, p2Phone, p2Gender, p2DobStr, club));
+                if (p2IdHash != null && (existingIdentityHashes.contains(p2IdHash) || !seenBatchIdentityHashes.add(p2IdHash))) {
+                    evaluated.add(dupRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob, p2Name, p2Email, p2Phone, p2Gender, p2Dob, club,
+                            "Duplicate Player 2 detected under Unique Identification Rule (" + String.join(" + ", uniqueRule.attributeKeys()) + ")."));
                     continue;
                 }
                 String pairKey = p1Email.compareTo(p2Email) < 0 ? p1Email + "|" + p2Email : p2Email + "|" + p1Email;
@@ -551,7 +604,9 @@ public class RegistrationCsvImportService {
     private boolean isWeightRunner(CategoryCtx cat) {
         String ag = cat.ageGroup != null ? cat.ageGroup.toUpperCase(Locale.ROOT) : "";
         String disc = cat.discipline != null ? cat.discipline.toUpperCase(Locale.ROOT) : "";
-        return ag.contains("WEIGHT") || ag.contains("45") || "WR".equals(disc) || disc.contains("WEIGHT");
+        return ag.contains("WEIGHT") || ag.contains("45")
+                || "WR".equals(disc) || "WRD".equals(disc) || "WRXD".equals(disc)
+                || "WR_DOUBLES".equals(disc) || "WR_XD".equals(disc) || disc.contains("WEIGHT");
     }
 
     private boolean isDangerousPhone(String val) {
@@ -591,6 +646,38 @@ public class RegistrationCsvImportService {
                                 String p2Name, String p2Email, String p2Phone, String p2Gender, LocalDate p2Dob, String club, String msg) {
         return new EvaluatedRow(rowNum, teamName, p1Name, p1Email, p1Phone, p1Gender, p1Dob,
                 p2Name, p2Email, p2Phone, p2Gender, p2Dob, club, "DUPLICATE", msg);
+    }
+
+    private Map<String, String> csvRowAttributes(
+            UUID orgId,
+            List<String> cols,
+            ParsedSheet parsed,
+            String name,
+            String email,
+            String phone,
+            String gender,
+            String dobStr,
+            String club
+    ) {
+        Map<String, String> m = new HashMap<>();
+        for (var e : parsed.headerIndex.entrySet()) {
+            int idx = e.getValue();
+            if (idx >= 0 && idx < cols.size()) {
+                m.put(e.getKey(), cols.get(idx));
+            }
+        }
+        String clean = name == null ? "" : name.trim().replaceAll("\\s+", " ");
+        m.put("full_name", clean);
+        int sp = clean.indexOf(' ');
+        m.put("first_name", sp > 0 ? clean.substring(0, sp) : clean);
+        m.put("last_name", sp > 0 ? clean.substring(sp + 1) : "");
+        m.put("email", email);
+        m.put("phone", phone);
+        m.put("gender", gender);
+        m.put("date_of_birth", dobStr);
+        m.put("club_name", club);
+        m.put("organization_id", orgId.toString());
+        return m;
     }
 
     private record CategoryCtx(UUID categoryId, String categoryName, String discipline, String matchFormat, String catGender, String ageGroup, String effectiveFormat) {

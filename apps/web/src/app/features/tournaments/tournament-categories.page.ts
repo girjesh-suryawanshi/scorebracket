@@ -109,6 +109,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#0755FF] cursor-pointer" (click)="editCategory(cat)">
                           Edit
                         </button>
+                        @if (cat.status !== 'ARCHIVED') {
+                          <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-amber-700 cursor-pointer" (click)="deactivateCategory(cat)">
+                            Archive
+                          </button>
+                        }
                         <button type="button" class="tos-btn-secondary !min-h-[44px] px-3 text-xs text-[#DC2626] cursor-pointer" (click)="deleteCategory(cat.id)">
                           Delete
                         </button>
@@ -167,6 +172,11 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <button type="button" class="text-xs font-semibold text-[#0755FF] hover:underline cursor-pointer" (click)="editCategory(cat)">
                             Edit
                           </button>
+                          @if (cat.status !== 'ARCHIVED') {
+                            <button type="button" class="text-xs font-semibold text-amber-700 hover:underline cursor-pointer" (click)="deactivateCategory(cat)">
+                              Archive
+                            </button>
+                          }
                           <button type="button" class="text-xs font-semibold text-[#DC2626] hover:underline cursor-pointer" (click)="deleteCategory(cat.id)">
                             Delete
                           </button>
@@ -203,7 +213,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <option value="XD">XD</option>
                       <option value="BS">BS (Boys Singles)</option>
                       <option value="GS">GS (Girls Singles)</option>
-                      <option value="WR">WR (Weight Runner 45+)</option>
+                      <option value="WR">WR (Weight Runner 45+ Singles)</option>
+                      <option value="WRD">WRD (Weight-Run Doubles 45+)</option>
+                      <option value="WRXD">WRXD (Weight-Run Mixed Doubles 45+)</option>
                       <option value="CUSTOM">Custom / Org-Specific…</option>
                     </select>
                     @if (editorForm.controls.discipline.value === 'CUSTOM') {
@@ -385,6 +397,22 @@ export class TournamentCategoriesPage implements OnInit {
       });
       return;
     }
+    if (disc === 'WRD') {
+      this.editorForm.patchValue({
+        matchFormat: 'DOUBLES',
+        gender: 'OPEN',
+        ageGroup: 'WEIGHT_RUNNER',
+      });
+      return;
+    }
+    if (disc === 'WRXD') {
+      this.editorForm.patchValue({
+        matchFormat: 'DOUBLES',
+        gender: 'MIXED',
+        ageGroup: 'WEIGHT_RUNNER',
+      });
+      return;
+    }
     this.editorForm.patchValue({
       matchFormat: disc === 'MD' || disc === 'WD' || disc === 'XD' ? 'DOUBLES' : 'SINGLES',
       gender: disc.startsWith('W') || disc.startsWith('G') ? 'FEMALE' : disc === 'XD' ? 'MIXED' : 'MALE',
@@ -398,7 +426,7 @@ export class TournamentCategoriesPage implements OnInit {
 
   protected editCategory(cat: CategoryDto): void {
     this.editingId.set(cat.id);
-    const knownDiscs = ['MS', 'WS', 'MD', 'WD', 'XD', 'BS', 'GS', 'WR'];
+    const knownDiscs = ['MS', 'WS', 'MD', 'WD', 'XD', 'BS', 'GS', 'WR', 'WRD', 'WRXD'];
     const isCustomDisc = !knownDiscs.includes(cat.discipline);
     this.customDisciplineCode = isCustomDisc ? cat.discipline : '';
     const knownAges = ['OPEN', 'WEIGHT_RUNNER', 'U19', 'U17', 'U15', 'U13'];
@@ -511,6 +539,19 @@ export class TournamentCategoriesPage implements OnInit {
       });
   }
 
+  protected deactivateCategory(cat: CategoryDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tournamentId = this.tournament()?.id;
+    if (!orgId || !tournamentId) return;
+    this.api.deactivateCategory(orgId, tournamentId, cat.id).subscribe({
+      next: () => {
+        this.toast.show({ title: `${cat.name} archived safely (existing records preserved).`, tone: 'info' });
+        this.reload();
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Failed to archive category.', tone: 'error' }),
+    });
+  }
+
   protected deleteCategory(categoryId: string): void {
     const orgId = this.auth.activeOrganization()?.id;
     const tournamentId = this.tournament()?.id;
@@ -520,6 +561,11 @@ export class TournamentCategoriesPage implements OnInit {
         this.toast.show({ title: 'Category deleted.', tone: 'success' });
         this.reload();
       },
+      error: (err) =>
+        this.toast.show({
+          title: err?.error?.detail ?? 'Category has operational data and cannot be deleted. Use Archive instead.',
+          tone: 'warning',
+        }),
     });
   }
 

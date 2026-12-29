@@ -4,9 +4,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
+  CategoryLimitRuleConfig,
   DynamicFormFieldDto,
   PlayerRegistrationService,
   TemplateSuggestionDto,
+  UniqueIdentityRuleConfig,
 } from '../../core/players/player-registration.service';
 import {
   CategoryDto,
@@ -293,7 +295,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           <option value="MD">MD · Men's Doubles</option>
                           <option value="WD">WD · Women's Doubles</option>
                           <option value="XD">XD · Mixed Doubles</option>
-                          <option value="WR">WR · Weight Runner (Age &gt; 45)</option>
+                          <option value="WR">WR · Weight Runner Singles (Age &gt; 45)</option>
+                          <option value="WRD">WRD · Weight-Run Doubles (Age &gt; 45)</option>
+                          <option value="WRXD">WRXD · Weight-Run Mixed Doubles (Age &gt; 45)</option>
                           <option value="CUSTOM">Custom Organization Category…</option>
                         </select>
                       </div>
@@ -471,6 +475,90 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <input type="checkbox" [(ngModel)]="form.publicTournament" (ngModelChange)="onDraftFieldChange()" />
                         <span>List on public MatchArena directory when published</span>
                       </label>
+                    </div>
+                  </div>
+
+                  <!-- Configurable Unique Player Identity & Max Categories Per Player -->
+                  <div class="rounded-xl border border-[#CBD5E1] bg-white p-4 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">Unique Player Identification &amp; Category Participation Rules</p>
+                        <p class="text-[11px] text-[#64748B]">
+                          Prevent duplicate athletes using Simple or Composite IDs and cap how many categories each player can enter.
+                        </p>
+                      </div>
+                      <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0755FF] cursor-pointer">
+                        <input type="checkbox" [(ngModel)]="ruleDraft.uniqueEnabled" />
+                        <span>Enable Custom Identity Rule</span>
+                      </label>
+                    </div>
+
+                    @if (ruleDraft.uniqueEnabled) {
+                      <div class="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-3 text-xs">
+                        <div class="grid gap-3 sm:grid-cols-3">
+                          <div>
+                            <label for="wz-id-mode" class="block font-semibold text-[#334155] mb-1">Identification Method</label>
+                            <select id="wz-id-mode" class="tos-input" [(ngModel)]="ruleDraft.uniqueMode" (ngModelChange)="onRuleModeChanged($event)">
+                              <option value="SIMPLE">Simple (Single Field)</option>
+                              <option value="COMPOSITE">Composite (2+ Combined Fields)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label for="wz-id-scope" class="block font-semibold text-[#334155] mb-1">Uniqueness Scope</label>
+                            <select id="wz-id-scope" class="tos-input" [(ngModel)]="ruleDraft.uniqueScope">
+                              <option value="TOURNAMENT">Per Tournament (Default)</option>
+                              <option value="CATEGORY">Per Category</option>
+                              <option value="ORGANIZATION">Across Organization</option>
+                            </select>
+                          </div>
+                          <div class="flex items-end pb-1.5">
+                            <label class="inline-flex items-center gap-2 font-medium text-[#334155] cursor-pointer">
+                              <input type="checkbox" [(ngModel)]="ruleDraft.mandatoryEnforcement" />
+                              <span>Require non-empty fields</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div>
+                          <p class="font-semibold text-[#334155] mb-1.5">
+                            {{ ruleDraft.uniqueMode === 'SIMPLE' ? 'Select Unique Attribute *' : 'Select 2 or More Composite Attributes *' }}
+                          </p>
+                          <div class="flex flex-wrap gap-1.5">
+                            @for (attr of availableIdentityAttributes(); track attr.key) {
+                              <button
+                                type="button"
+                                class="rounded-full px-2.5 py-1 text-[11px] font-semibold border cursor-pointer"
+                                [class]="isRuleAttrSelected(attr.key) ? 'bg-[#0755FF] text-white border-[#0755FF]' : 'bg-white text-[#334155] border-[#CBD5E1]'"
+                                (click)="toggleRuleAttr(attr.key)"
+                              >
+                                {{ isRuleAttrSelected(attr.key) ? '✓ ' : '' }}{{ attr.label }}
+                              </button>
+                            }
+                          </div>
+                        </div>
+
+                        <p class="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 text-[11px] text-[#1E40AF]">
+                          <strong>Rule Preview:</strong> {{ wizardUniqueRulePreview() }}
+                        </p>
+                      </div>
+                    }
+
+                    <div class="grid gap-3 sm:grid-cols-2 pt-1 text-xs border-t border-[#F1F5F9]">
+                      <div>
+                        <label for="wz-max-cats" class="block font-semibold text-[#334155] mb-1">Max Categories Per Player (0 = Unlimited)</label>
+                        <select id="wz-max-cats" class="tos-input" [(ngModel)]="ruleDraft.maxCategoriesPerPlayer">
+                          <option [ngValue]="null">Unlimited (All eligible categories)</option>
+                          <option [ngValue]="1">Maximum 1 Category per player</option>
+                          <option [ngValue]="2">Maximum 2 Categories per player</option>
+                          <option [ngValue]="3">Maximum 3 Categories per player</option>
+                          <option [ngValue]="4">Maximum 4 Categories per player</option>
+                        </select>
+                      </div>
+                      <div class="flex items-end pb-1">
+                        <p class="text-[11px] text-[#64748B]">
+                          Evaluates both primary players and Doubles/Mixed Doubles partners. Advanced group caps &amp; restricted pairs can be configured under <strong>Tournament Rules</strong>.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -769,6 +857,15 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     defaultSeparationMode: 'FIRST_ROUND',
   };
 
+  protected ruleDraft = {
+    uniqueEnabled: false,
+    uniqueMode: 'SIMPLE' as 'SIMPLE' | 'COMPOSITE',
+    uniqueAttributes: ['email'] as string[],
+    uniqueScope: 'TOURNAMENT' as 'TOURNAMENT' | 'CATEGORY' | 'ORGANIZATION',
+    mandatoryEnforcement: true,
+    maxCategoriesPerPlayer: null as number | null,
+  };
+
   protected quickCustomDiscipline = '';
   protected quickCategory = {
     name: "Men's Singles (Open)",
@@ -1023,6 +1120,20 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       this.quickCategory.name = 'Weight Runner (Age 45+)';
       return;
     }
+    if (disc === 'WRD') {
+      this.quickCategory.matchFormat = 'DOUBLES';
+      this.quickCategory.gender = 'MIXED';
+      this.quickCategory.ageGroup = 'WEIGHT_RUNNER';
+      this.quickCategory.name = 'Weight-Run Doubles (Age 45+)';
+      return;
+    }
+    if (disc === 'WRXD') {
+      this.quickCategory.matchFormat = 'DOUBLES';
+      this.quickCategory.gender = 'MIXED';
+      this.quickCategory.ageGroup = 'WEIGHT_RUNNER';
+      this.quickCategory.name = 'Weight-Run Mixed Doubles (Age 45+)';
+      return;
+    }
     this.quickCategory.matchFormat = disc === 'MD' || disc === 'WD' || disc === 'XD' ? 'DOUBLES' : 'SINGLES';
     this.quickCategory.gender = disc.startsWith('W') ? 'FEMALE' : disc === 'XD' ? 'MIXED' : 'MALE';
     this.quickCategory.ageGroup = 'OPEN';
@@ -1034,6 +1145,61 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       XD: 'Mixed Doubles (Open)',
     };
     this.quickCategory.name = labels[disc] ?? disc;
+  }
+
+  protected availableIdentityAttributes(): { key: string; label: string }[] {
+    const base: { key: string; label: string }[] = [
+      { key: 'email', label: 'Email Address' },
+      { key: 'phone', label: 'Mobile Number' },
+      { key: 'full_name', label: 'Player Name' },
+      { key: 'date_of_birth', label: 'Date of Birth' },
+      { key: 'organization_id', label: 'Organization ID' },
+      { key: 'employee_number', label: 'Employee Number' },
+      { key: 'student_id', label: 'Student ID' },
+      { key: 'admission_number', label: 'Admission Number' },
+      { key: 'enrollment_number', label: 'Enrollment Number' },
+    ];
+    const seen = new Set(base.map((b) => b.key));
+    for (const f of this.existingFormFields()) {
+      const k = f.fieldKey.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        base.push({ key: f.fieldKey, label: f.label });
+      }
+    }
+    return base;
+  }
+
+  protected onRuleModeChanged(mode: 'SIMPLE' | 'COMPOSITE'): void {
+    if (mode === 'SIMPLE' && this.ruleDraft.uniqueAttributes.length > 1) {
+      this.ruleDraft.uniqueAttributes = [this.ruleDraft.uniqueAttributes[0]];
+    } else if (mode === 'COMPOSITE' && this.ruleDraft.uniqueAttributes.length < 2) {
+      const extra = this.ruleDraft.uniqueAttributes.includes('full_name') ? 'date_of_birth' : 'full_name';
+      this.ruleDraft.uniqueAttributes = [...new Set([...this.ruleDraft.uniqueAttributes, extra, 'date_of_birth'])].slice(0, 2);
+    }
+  }
+
+  protected isRuleAttrSelected(key: string): boolean {
+    return this.ruleDraft.uniqueAttributes.some((a) => a.toLowerCase() === key.toLowerCase());
+  }
+
+  protected toggleRuleAttr(key: string): void {
+    if (this.ruleDraft.uniqueMode === 'SIMPLE') {
+      this.ruleDraft.uniqueAttributes = [key];
+      return;
+    }
+    const exists = this.isRuleAttrSelected(key);
+    this.ruleDraft.uniqueAttributes = exists
+      ? this.ruleDraft.uniqueAttributes.filter((a) => a.toLowerCase() !== key.toLowerCase())
+      : [...this.ruleDraft.uniqueAttributes, key];
+  }
+
+  protected wizardUniqueRulePreview(): string {
+    if (!this.ruleDraft.uniqueEnabled || this.ruleDraft.uniqueAttributes.length === 0) {
+      return `Standard policy (${this.form.duplicateRule})`;
+    }
+    const attrs = this.ruleDraft.uniqueAttributes.join(' + ');
+    return `${this.ruleDraft.uniqueMode === 'COMPOSITE' ? 'Composite' : 'Simple'} uniqueness by [${attrs}] scoped per ${this.ruleDraft.uniqueScope}.`;
   }
 
   protected quickFeeInr(): number {
@@ -1080,6 +1246,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       next: (saved) => {
         const prevStep = this.stepIndex();
         this.applyDetail(saved, nextIdx);
+        this.persistWizardRegistrationRules(orgId, saved.id, prevStep === 4);
         this.saving.set(false);
         this.autoSaveStatus.set('Draft saved');
         this.clearLocalDraftCache();
@@ -1237,6 +1404,54 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     this.regApi.suggestFormTemplate(orgId, tid, this.form.level, this.form.tournamentType).subscribe((s) => {
       this.suggestedTemplate.set(s);
     });
+    this.regApi.getTournamentRulesOverview(orgId, tid).subscribe({
+      next: (ov) => {
+        const sc = ov.uniqueIdentityRule.scope;
+        this.ruleDraft = {
+          uniqueEnabled: ov.uniqueIdentityRule.enabled,
+          uniqueMode: ov.uniqueIdentityRule.mode === 'COMPOSITE' ? 'COMPOSITE' : 'SIMPLE',
+          uniqueAttributes: ov.uniqueIdentityRule.attributeKeys.length ? [...ov.uniqueIdentityRule.attributeKeys] : ['email'],
+          uniqueScope: sc === 'CATEGORY' || sc === 'ORGANIZATION' ? sc : 'TOURNAMENT',
+          mandatoryEnforcement: ov.uniqueIdentityRule.mandatoryOnRegistration,
+          maxCategoriesPerPlayer: ov.categoryLimitRule.maxCategoriesPerPlayer ?? null,
+        };
+      },
+      error: () => {},
+    });
+  }
+
+  private persistWizardRegistrationRules(orgId: string, tid: string, forceApply: boolean): void {
+    const hasRuleSettings =
+      this.ruleDraft.uniqueEnabled || (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0);
+    if (!forceApply && !hasRuleSettings) return;
+    if (this.ruleDraft.uniqueEnabled && this.ruleDraft.uniqueMode === 'COMPOSITE' && this.ruleDraft.uniqueAttributes.length < 2) {
+      return;
+    }
+    const uniqueConfig: UniqueIdentityRuleConfig = {
+      enabled: this.ruleDraft.uniqueEnabled,
+      mode: this.ruleDraft.uniqueEnabled ? this.ruleDraft.uniqueMode : 'LEGACY',
+      attributeKeys: this.ruleDraft.uniqueAttributes,
+      scope: this.ruleDraft.uniqueScope,
+      mandatoryOnRegistration: this.ruleDraft.mandatoryEnforcement,
+      legacyDuplicateRule: this.form.duplicateRule || 'PLAYER_CATEGORY',
+    };
+    const limitConfig: CategoryLimitRuleConfig = {
+      enabled: this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0,
+      maxCategoriesPerPlayer: this.ruleDraft.maxCategoriesPerPlayer,
+      limitScope: 'TOURNAMENT',
+      groupMaxLimits: {},
+      eligibleCategoryIds: [],
+      restrictedCombinations: [],
+    };
+    this.regApi
+      .updateTournamentRules(orgId, tid, {
+        uniqueIdentityRule: uniqueConfig,
+        categoryLimitRule: limitConfig,
+        resolutionPolicy: 'FUTURE_ONLY',
+        confirmApply: true,
+        reason: 'Configured via Tournament Creation Wizard Step 5',
+      })
+      .subscribe({ error: () => {} });
   }
 
   private ensureSuggestedFormInitialized(orgId: string, tid: string): void {

@@ -67,6 +67,9 @@ class PlayerEntity {
     @Column(name = "photo_asset_id")
     private UUID photoAssetId;
 
+    @Column(name = "custom_attributes_json", columnDefinition = "TEXT")
+    private String customAttributesJson;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -133,8 +136,13 @@ class PlayerEntity {
     String getGuardianEmail() { return guardianEmail; }
     String getStatus() { return status; }
     UUID getPhotoAssetId() { return photoAssetId; }
+    String getCustomAttributesJson() { return customAttributesJson; }
     void setPhotoAssetId(UUID photoAssetId, Instant now) {
         this.photoAssetId = photoAssetId;
+        this.updatedAt = now;
+    }
+    void setCustomAttributesJson(String customAttributesJson, Instant now) {
+        this.customAttributesJson = customAttributesJson;
         this.updatedAt = now;
     }
 

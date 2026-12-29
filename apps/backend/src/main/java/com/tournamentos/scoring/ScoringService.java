@@ -765,9 +765,11 @@ public class ScoringService {
         Object ed = row.get("end_date");
         String dates = sd != null ? (ed != null ? sd + " - " + ed : String.valueOf(sd)) : "Match Day";
 
-        String discipline = String.valueOf(row.get("discipline"));
+        String discipline = String.valueOf(row.get("discipline")).trim().toUpperCase(java.util.Locale.ROOT);
         String matchFormat = String.valueOf(row.get("match_format"));
-        String fmtLabel = "XD".equalsIgnoreCase(discipline) ? "MIXED_DOUBLES" : matchFormat;
+        String fmtLabel = ("XD".equals(discipline) || "WRXD".equals(discipline) || "WR_XD".equals(discipline))
+                ? "MIXED_DOUBLES"
+                : matchFormat;
 
         return ScoreSheetPdfGenerator.generatePdf(new ScoreSheetPdfGenerator.ScoreSheetSpec(
                 blankMode,

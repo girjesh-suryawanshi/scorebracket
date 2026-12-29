@@ -1,6 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { CustomValueInput, DynamicFormFieldDto, UploadedAssetDto } from '../players/player-registration.service';
+import {
+  CategoryLimitRuleConfig,
+  CustomValueInput,
+  DynamicFormFieldDto,
+  UniqueIdentityRuleConfig,
+  UploadedAssetDto,
+} from '../players/player-registration.service';
 import { GameScoreDto, PlayerAvatarDto } from '../scoring/scoring.service';
 
 export interface PublicCategoryDto {
@@ -39,6 +45,9 @@ export interface PublicTournamentDetailDto {
   registrationClosesAt: string | null;
   categories: PublicCategoryDto[];
   formFields: DynamicFormFieldDto[];
+  uniqueIdentityRule?: UniqueIdentityRuleConfig;
+  categoryLimitRule?: CategoryLimitRuleConfig;
+  ruleSummaryText?: string;
 }
 
 export interface PublicTournamentSummaryDto {

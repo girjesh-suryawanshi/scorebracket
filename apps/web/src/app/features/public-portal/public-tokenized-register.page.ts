@@ -118,6 +118,11 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 <div>
                   <h2 class="text-lg font-bold text-[#0F172A]">Player Registration Form</h2>
                   <p class="text-xs text-[#64748B]">Select a competition category and complete all required fields.</p>
+                  @if (p.tournament.ruleSummaryText; as rs) {
+                    <p class="mt-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 text-[11px] font-medium text-[#1E40AF]">
+                      {{ rs }}
+                    </p>
+                  }
                 </div>
 
                 <form [formGroup]="regForm" (ngSubmit)="submit()" class="space-y-4 text-sm">
@@ -348,8 +353,11 @@ export class PublicTokenizedRegisterPage implements OnInit {
     if (has((c) => c.matchFormat === 'SINGLES' && c.discipline === 'WS')) options.push({ key: 'WS', label: "Women's Singles" });
     if (has((c) => c.matchFormat === 'DOUBLES' && c.discipline === 'MD')) options.push({ key: 'MD', label: "Men's Doubles" });
     if (has((c) => c.matchFormat === 'DOUBLES' && c.discipline === 'WD')) options.push({ key: 'WD', label: "Women's Doubles" });
-    if (has((c) => c.matchFormat === 'DOUBLES' && (c.discipline === 'XD' || c.name.toLowerCase().includes('mixed')))) {
+    if (has((c) => c.matchFormat === 'DOUBLES' && (c.discipline === 'XD' || c.name.toLowerCase().includes('mixed')) && c.discipline !== 'WRXD')) {
       options.push({ key: 'XD', label: 'Mixed Doubles' });
+    }
+    if (has((c) => c.discipline === 'WR' || c.discipline === 'WRD' || c.discipline === 'WRXD' || c.ageGroup === 'WEIGHT_RUNNER')) {
+      options.push({ key: 'WR_GROUP', label: 'Weight-Run (45+)' });
     }
     return options;
   });
@@ -359,7 +367,8 @@ export class PublicTokenizedRegisterPage implements OnInit {
     const ff = this.selectedFormatFilter();
     if (ff === 'ALL') return cats;
     return cats.filter((c) => {
-      if (ff === 'XD') return c.discipline === 'XD' || c.name.toLowerCase().includes('mixed');
+      if (ff === 'WR_GROUP') return c.discipline === 'WR' || c.discipline === 'WRD' || c.discipline === 'WRXD' || c.ageGroup === 'WEIGHT_RUNNER';
+      if (ff === 'XD') return (c.discipline === 'XD' || c.name.toLowerCase().includes('mixed')) && c.discipline !== 'WRXD';
       return c.discipline === ff;
     });
   });
@@ -389,6 +398,9 @@ export class PublicTokenizedRegisterPage implements OnInit {
   }
 
   protected gameFormatBadge(cat: PublicCategoryDto): string {
+    if (cat.discipline === 'WRXD') return 'Weight-Run Mixed Doubles (45+ Pair)';
+    if (cat.discipline === 'WRD') return 'Weight-Run Doubles (45+ Pair)';
+    if (cat.discipline === 'WR') return 'Weight Runner Singles (45+)';
     if (cat.discipline === 'XD' || (cat.matchFormat === 'DOUBLES' && cat.name.toLowerCase().includes('mixed'))) {
       return 'Mixed Doubles (Pair)';
     }
@@ -401,7 +413,7 @@ export class PublicTokenizedRegisterPage implements OnInit {
   protected isMixedDoublesCategory(): boolean {
     const cat = this.selectedCategory();
     if (!cat || cat.matchFormat !== 'DOUBLES') return false;
-    return cat.discipline === 'XD' || cat.name.toLowerCase().includes('mixed');
+    return cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.name.toLowerCase().includes('mixed');
   }
 
   protected mixedGenderWarning(): string | null {

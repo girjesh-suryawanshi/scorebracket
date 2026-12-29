@@ -85,7 +85,8 @@ public class PlayerService {
             String baiId,
             int rankingPoints,
             UUID photoAssetId,
-            String photoUrl
+            String photoUrl,
+            String customAttributesJson
     ) {}
 
     public record CreatePlayerRequest(
@@ -103,8 +104,19 @@ public class PlayerService {
             String playingHand,
             String baiId,
             Integer rankingPoints,
-            Boolean allowDuplicate
-    ) {}
+            Boolean allowDuplicate,
+            String customAttributesJson,
+            UUID photoAssetId
+    ) {
+        public CreatePlayerRequest(
+                String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
+                String clubName, String city, String country, String guardianName, String guardianPhone,
+                String guardianEmail, String playingHand, String baiId, Integer rankingPoints, Boolean allowDuplicate
+        ) {
+            this(fullName, email, phone, gender, dateOfBirth, clubName, city, country, guardianName, guardianPhone,
+                    guardianEmail, playingHand, baiId, rankingPoints, allowDuplicate, null, null);
+        }
+    }
 
     public record ConsentRequest(
             @NotBlank @Size(max = 140) String guardianName,
@@ -166,8 +178,13 @@ public class PlayerService {
         boolean weightRunner45 = "WEIGHT_RUNNER".equals(ag)
                 || "45+".equals(ag)
                 || "AGE_45_PLUS".equals(ag)
+                || ag.contains("WEIGHT")
                 || "WEIGHT_RUNNER".equals(disc)
-                || "WR".equals(disc);
+                || "WR".equals(disc)
+                || "WRD".equals(disc)
+                || "WRXD".equals(disc)
+                || "WR_DOUBLES".equals(disc)
+                || "WR_XD".equals(disc);
         if (weightRunner45) {
             if (p.getDateOfBirth() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -197,7 +214,7 @@ public class PlayerService {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
         String code = String.format("PID-%04d-%s", seq, suffix);
 
-        PlayerEntity saved = playerRepo.save(new PlayerEntity(
+        PlayerEntity entity = new PlayerEntity(
                 UUID.randomUUID(),
                 orgId,
                 code,
@@ -214,7 +231,14 @@ public class PlayerService {
                 req.guardianPhone() != null ? req.guardianPhone().trim() : null,
                 req.guardianEmail() != null ? req.guardianEmail().trim().toLowerCase(Locale.ROOT) : null,
                 now
-        ));
+        );
+        if (req.customAttributesJson() != null && !req.customAttributesJson().isBlank()) {
+            entity.setCustomAttributesJson(req.customAttributesJson(), now);
+        }
+        if (req.photoAssetId() != null) {
+            entity.setPhotoAssetId(req.photoAssetId(), now);
+        }
+        PlayerEntity saved = playerRepo.save(entity);
 
         profileRepo.save(new PlayerProfileEntity(
                 UUID.randomUUID(),
@@ -258,6 +282,12 @@ public class PlayerService {
                 verificationStatus,
                 now
         );
+        if (req.customAttributesJson() != null) {
+            p.setCustomAttributesJson(req.customAttributesJson(), now);
+        }
+        if (req.photoAssetId() != null) {
+            p.setPhotoAssetId(req.photoAssetId(), now);
+        }
         PlayerEntity saved = playerRepo.save(p);
         profileRepo.findByPlayerId(playerId).ifPresent(prof -> {
             prof.update(
@@ -274,6 +304,24 @@ public class PlayerService {
         });
         auditService.record(orgId, actorUserId, "PLAYER_UPDATED", "PLAYER", playerId.toString(), null);
         return toDto(saved);
+    }
+
+    @Transactional
+    public void syncCustomAttributesAndPhoto(UUID orgId, UUID playerId, String customAttributesJson, UUID photoAssetId) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        Instant now = Instant.now();
+        boolean changed = false;
+        if (customAttributesJson != null && !customAttributesJson.isBlank()) {
+            p.setCustomAttributesJson(customAttributesJson, now);
+            changed = true;
+        }
+        if (photoAssetId != null && p.getPhotoAssetId() == null) {
+            p.setPhotoAssetId(photoAssetId, now);
+            changed = true;
+        }
+        if (changed) {
+            playerRepo.save(p);
+        }
     }
 
     @Transactional
@@ -527,7 +575,8 @@ public class PlayerService {
                 prof != null ? prof.getBaiId() : null,
                 prof != null ? prof.getRankingPoints() : 0,
                 effectiveAssetId,
-                photoUrl
+                photoUrl,
+                p.getCustomAttributesJson()
         );
     }
 

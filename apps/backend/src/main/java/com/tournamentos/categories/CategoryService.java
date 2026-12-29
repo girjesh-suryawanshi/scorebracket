@@ -239,13 +239,73 @@ public class CategoryService {
         return toDto(entity);
     }
 
+    public record CategoryImpactDto(
+            UUID categoryId,
+            String categoryName,
+            long activeRegistrations,
+            long totalRegistrations,
+            long drawsCount,
+            long matchesCount,
+            long schedulesCount,
+            long standingsCount,
+            boolean canHardDelete,
+            String recommendation
+    ) {
+    }
+
+    @Transactional(readOnly = true)
+    public CategoryImpactDto getImpact(UUID orgId, UUID tournamentId, UUID categoryId) {
+        assertTournamentOwned(orgId, tournamentId);
+        TournamentCategoryEntity entity = categoryRepo.findByIdAndTournamentId(categoryId, tournamentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found."));
+        long activeRegs = safeCount("SELECT COUNT(*) FROM registrations WHERE category_id = ? AND status NOT IN ('CANCELLED', 'REJECTED', 'WITHDRAWN')", categoryId);
+        long totalRegs = safeCount("SELECT COUNT(*) FROM registrations WHERE category_id = ?", categoryId);
+        long draws = safeCount("SELECT COUNT(*) FROM draws WHERE category_id = ?", categoryId);
+        long matches = safeCount("SELECT COUNT(*) FROM matches WHERE category_id = ?", categoryId);
+        long schedules = safeCount("SELECT COUNT(*) FROM match_schedules ms JOIN matches m ON m.id = ms.match_id WHERE m.category_id = ?", categoryId);
+        long standings = safeCount("SELECT COUNT(*) FROM standings WHERE category_id = ?", categoryId);
+        boolean canDelete = totalRegs == 0 && draws == 0 && matches == 0 && schedules == 0 && standings == 0;
+        String recommendation = canDelete
+                ? "No operational data exists. Safe to delete permanently."
+                : "Operational records exist (" + totalRegs + " registrations, " + draws + " draws, " + matches + " matches, " + standings + " standings). Deactivate/archive instead of deleting.";
+        return new CategoryImpactDto(categoryId, entity.getName(), activeRegs, totalRegs, draws, matches, schedules, standings, canDelete, recommendation);
+    }
+
+    @Transactional
+    public CategoryDto deactivate(UUID orgId, UUID tournamentId, UUID categoryId, UUID actorUserId) {
+        assertTournamentOwned(orgId, tournamentId);
+        TournamentCategoryEntity entity = categoryRepo.findByIdAndTournamentId(categoryId, tournamentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found."));
+        entity.update(
+                entity.getName(), entity.getDiscipline(), entity.getMatchFormat(), entity.getGender(),
+                entity.getAgeGroup(), entity.getDrawFormat(), entity.getMaxEntries(), entity.getEntryFeeMinor(),
+                entity.getCurrency(), "ARCHIVED", Instant.now()
+        );
+        TournamentCategoryEntity saved = categoryRepo.save(entity);
+        auditService.record(orgId, actorUserId, "TOURNAMENT_CATEGORY_DEACTIVATED", "TOURNAMENT_CATEGORY", categoryId.toString(), null);
+        return toDto(saved);
+    }
+
     @Transactional
     public void delete(UUID orgId, UUID tournamentId, UUID categoryId, UUID actorUserId) {
         assertTournamentOwned(orgId, tournamentId);
         TournamentCategoryEntity entity = categoryRepo.findByIdAndTournamentId(categoryId, tournamentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found."));
+        CategoryImpactDto impact = getImpact(orgId, tournamentId, categoryId);
+        if (!impact.canHardDelete()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, impact.recommendation());
+        }
         categoryRepo.delete(entity);
         auditService.record(orgId, actorUserId, "TOURNAMENT_CATEGORY_DELETED", "TOURNAMENT_CATEGORY", categoryId.toString(), null);
+    }
+
+    private long safeCount(String sql, UUID id) {
+        try {
+            Long cnt = jdbcTemplate.queryForObject(sql, Long.class, id);
+            return cnt != null ? cnt : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        }
     }
 
     /**

@@ -10,6 +10,7 @@ import {
   PlayerDto,
   PlayerRegistrationService,
   RegistrationDto,
+  TournamentRulesOverviewDto,
   WithdrawalRequestDto,
 } from '../../core/players/player-registration.service';
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
@@ -419,10 +420,42 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     <app-tos-modal-shell
       [open]="addOpen()"
       title="Register Athlete / Doubles Pair"
-      subtitle="Transactional row-locked capacity check with automatic waitlist overflow"
+      subtitle="Synchronized with tournament registration rules, duplicate detection & category limits"
       (closed)="addOpen.set(false)"
     >
       <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-3">
+        @if (rulesOverview(); as rov) {
+          <div class="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 text-[11px] text-[#1E40AF]">
+            @if (rov.uniqueIdentityRule.enabled && rov.uniqueIdentityRule.attributeKeys.length > 0) {
+              <span><strong>Unique Identity Rule:</strong> {{ rov.uniqueIdentityRule.attributeKeys.join(' + ') }} ({{ rov.uniqueIdentityRule.scope }}) · </span>
+            }
+            @if (rov.categoryLimitRule.enabled && rov.categoryLimitRule.maxCategoriesPerPlayer) {
+              <span><strong>Max Categories/Player:</strong> {{ rov.categoryLimitRule.maxCategoriesPerPlayer }}</span>
+            } @else {
+              <span>Standard tournament eligibility rules enforced.</span>
+            }
+          </div>
+        }
+
+        <div class="flex flex-wrap gap-1.5 rounded-lg bg-[#F1F5F9] p-1 text-xs">
+          <button
+            type="button"
+            class="flex-1 rounded-md px-3 py-1.5 font-semibold cursor-pointer"
+            [class]="regEntryMode() === 'EXISTING' ? 'bg-white text-[#0755FF] shadow-sm' : 'text-[#475569]'"
+            (click)="setRegEntryMode('EXISTING')"
+          >
+            Select Existing Athlete
+          </button>
+          <button
+            type="button"
+            class="flex-1 rounded-md px-3 py-1.5 font-semibold cursor-pointer"
+            [class]="regEntryMode() === 'NEW_SYNCED' ? 'bg-white text-[#0755FF] shadow-sm' : 'text-[#475569]'"
+            (click)="setRegEntryMode('NEW_SYNCED')"
+          >
+            + Create New Athlete (Synced Form)
+          </button>
+        </div>
+
         <div>
           <label for="reg-cat" class="block text-xs font-semibold text-[#334155] mb-1">Category *</label>
           <select id="reg-cat" class="tos-input" formControlName="categoryId">
@@ -431,14 +464,56 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             }
           </select>
         </div>
-        <div>
-          <label for="reg-player" class="block text-xs font-semibold text-[#334155] mb-1">Primary Player *</label>
-          <select id="reg-player" class="tos-input" formControlName="playerId">
-            @for (p of players(); track p.id) {
-              <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
-            }
-          </select>
-        </div>
+
+        @if (regEntryMode() === 'EXISTING') {
+          <div>
+            <label for="reg-player" class="block text-xs font-semibold text-[#334155] mb-1">Primary Player *</label>
+            <select id="reg-player" class="tos-input" formControlName="playerId">
+              @for (p of players(); track p.id) {
+                <option [value]="p.id">{{ p.fullName }} ({{ p.playerCode }})</option>
+              }
+            </select>
+          </div>
+        } @else {
+          <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5 text-xs">
+            <p class="font-bold text-[#0F172A]">Primary Athlete Details (Same as Public Registration)</p>
+            <div>
+              <label for="reg-new-name" class="block font-semibold text-[#334155] mb-1">Full Name *</label>
+              <input id="reg-new-name" type="text" class="tos-input" [(ngModel)]="newAthlete.fullName" [ngModelOptions]="{ standalone: true }" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label for="reg-new-email" class="block font-semibold text-[#334155] mb-1">Email</label>
+                <input id="reg-new-email" type="email" class="tos-input" [(ngModel)]="newAthlete.email" [ngModelOptions]="{ standalone: true }" />
+              </div>
+              <div>
+                <label for="reg-new-phone" class="block font-semibold text-[#334155] mb-1">Mobile Number</label>
+                <input id="reg-new-phone" type="tel" class="tos-input" [(ngModel)]="newAthlete.phone" [ngModelOptions]="{ standalone: true }" />
+              </div>
+              <div>
+                <label for="reg-new-gender" class="block font-semibold text-[#334155] mb-1">Gender *</label>
+                <select id="reg-new-gender" class="tos-input" [(ngModel)]="newAthlete.gender" [ngModelOptions]="{ standalone: true }">
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div>
+                <label for="reg-new-dob" class="block font-semibold text-[#334155] mb-1">Date of Birth</label>
+                <input id="reg-new-dob" type="date" class="tos-input" [(ngModel)]="newAthlete.dateOfBirth" [ngModelOptions]="{ standalone: true }" />
+              </div>
+              <div>
+                <label for="reg-new-club" class="block font-semibold text-[#334155] mb-1">Club / Academy</label>
+                <input id="reg-new-club" type="text" class="tos-input" [(ngModel)]="newAthlete.clubName" [ngModelOptions]="{ standalone: true }" />
+              </div>
+              <div>
+                <label for="reg-new-city" class="block font-semibold text-[#334155] mb-1">City</label>
+                <input id="reg-new-city" type="text" class="tos-input" [(ngModel)]="newAthlete.city" [ngModelOptions]="{ standalone: true }" />
+              </div>
+            </div>
+          </div>
+        }
+
         @if (selectedCategoryIsDoubles()) {
           <div class="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -455,15 +530,39 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 <label for="reg-team-name" class="block text-xs font-semibold text-[#334155] mb-1">Team Name (Optional)</label>
                 <input id="reg-team-name" type="text" class="tos-input" formControlName="teamName" placeholder="e.g. City Smashers" />
               </div>
-              <div>
-                <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
-                <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
-                  <option value="">-- Select Partner --</option>
-                  @for (p of players(); track p.id) {
-                    <option [value]="p.id">{{ p.fullName }} ({{ p.gender }} · {{ p.playerCode }})</option>
-                  }
-                </select>
-              </div>
+              @if (regEntryMode() === 'EXISTING') {
+                <div>
+                  <label for="reg-partner" class="block text-xs font-semibold text-[#334155] mb-1">Doubles Partner *</label>
+                  <select id="reg-partner" class="tos-input" formControlName="partnerPlayerId">
+                    <option value="">-- Select Partner --</option>
+                    @for (p of players(); track p.id) {
+                      <option [value]="p.id">{{ p.fullName }} ({{ p.gender }} · {{ p.playerCode }})</option>
+                    }
+                  </select>
+                </div>
+              } @else {
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div>
+                    <label for="reg-new-pname" class="block font-semibold text-[#334155] mb-1">Partner Full Name *</label>
+                    <input id="reg-new-pname" type="text" class="tos-input" [(ngModel)]="newAthlete.partnerFullName" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="reg-new-pgender" class="block font-semibold text-[#334155] mb-1">Partner Gender *</label>
+                    <select id="reg-new-pgender" class="tos-input" [(ngModel)]="newAthlete.partnerGender" [ngModelOptions]="{ standalone: true }">
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="reg-new-pemail" class="block font-semibold text-[#334155] mb-1">Partner Email</label>
+                    <input id="reg-new-pemail" type="email" class="tos-input" [(ngModel)]="newAthlete.partnerEmail" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="reg-new-pphone" class="block font-semibold text-[#334155] mb-1">Partner Phone</label>
+                    <input id="reg-new-pphone" type="tel" class="tos-input" [(ngModel)]="newAthlete.partnerPhone" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                </div>
+              }
               @if (modalGenderWarning(); as gw) {
                 <p class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-[#DC2626]">
                   {{ gw }}
@@ -491,7 +590,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
         }
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="tos-btn-secondary" (click)="addOpen.set(false)">Cancel</button>
-          <button type="submit" class="tos-btn-primary" [disabled]="regForm.invalid || !!modalGenderWarning()">Submit Registration</button>
+          <button type="submit" class="tos-btn-primary" [disabled]="(regEntryMode() === 'EXISTING' ? regForm.invalid : !newAthlete.fullName.trim()) || !!modalGenderWarning()">
+            Submit Registration
+          </button>
         </div>
       </form>
     </app-tos-modal-shell>
@@ -565,7 +666,23 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly editTeamOpen = signal(false);
   protected readonly formFields = signal<DynamicFormFieldDto[]>([]);
   protected readonly withdrawalRequests = signal<WithdrawalRequestDto[]>([]);
+  protected readonly rulesOverview = signal<TournamentRulesOverviewDto | null>(null);
   protected readonly modalUploadingKey = signal<string | null>(null);
+  protected readonly regEntryMode = signal<'EXISTING' | 'NEW_SYNCED'>('EXISTING');
+
+  protected newAthlete = {
+    fullName: '',
+    email: '',
+    phone: '',
+    gender: 'MALE',
+    dateOfBirth: '',
+    clubName: '',
+    city: '',
+    partnerFullName: '',
+    partnerEmail: '',
+    partnerPhone: '',
+    partnerGender: 'FEMALE',
+  };
 
   protected categoryFilter = '';
   protected searchQuery = '';
@@ -603,14 +720,36 @@ export class TournamentRegistrationsPage implements OnInit {
   protected selectedCategoryIsMixed(): boolean {
     const cid = this.regForm.controls.categoryId.value;
     const cat = this.categories().find((c) => c.id === cid);
-    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
+    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.gender === 'MIXED' || cat.name.toLowerCase().includes('mixed'));
+  }
+
+  protected setRegEntryMode(mode: 'EXISTING' | 'NEW_SYNCED'): void {
+    this.regEntryMode.set(mode);
   }
 
   protected modalGenderWarning(): string | null {
     const cid = this.regForm.controls.categoryId.value;
     const cat = this.categories().find((c) => c.id === cid);
+    if (!cat) return null;
+
+    if (this.regEntryMode() === 'NEW_SYNCED') {
+      const g1 = this.newAthlete.gender;
+      if (cat.matchFormat !== 'DOUBLES') {
+        if (cat.gender === 'MALE' && g1 !== 'MALE') return `${cat.name} requires a Male player.`;
+        if (cat.gender === 'FEMALE' && g1 !== 'FEMALE') return `${cat.name} requires a Female player.`;
+        return null;
+      }
+      if (this.regForm.controls.partnerWanted.value) return null;
+      const g2 = this.newAthlete.partnerGender;
+      if (this.selectedCategoryIsMixed()) {
+        const valid = (g1 === 'MALE' && g2 === 'FEMALE') || (g1 === 'FEMALE' && g2 === 'MALE');
+        if (!valid) return `Mixed Doubles requires 1 Male and 1 Female player (${g1} + ${g2} is invalid).`;
+      }
+      return null;
+    }
+
     const p1 = this.players().find((p) => p.id === this.regForm.controls.playerId.value);
-    if (!cat || !p1) return null;
+    if (!p1) return null;
 
     if (cat.matchFormat !== 'DOUBLES') {
       if (cat.gender === 'MALE' && p1.gender !== 'MALE') return `${cat.name} requires a Male player.`;
@@ -655,6 +794,7 @@ export class TournamentRegistrationsPage implements OnInit {
       this.loadRegistrations();
       this.regApi.listFormFields(orgId, id, '', false).subscribe((f) => this.formFields.set(f));
       this.regApi.listWithdrawalRequests(orgId, id).subscribe({ next: (w) => this.withdrawalRequests.set(w), error: () => {} });
+      this.regApi.getTournamentRulesOverview(orgId, id).subscribe({ next: (r) => this.rulesOverview.set(r), error: () => {} });
     }
   }
 
@@ -833,8 +973,59 @@ export class TournamentRegistrationsPage implements OnInit {
   protected submitRegistration(): void {
     const orgId = this.auth.activeOrganization()?.id;
     const tid = this.tournament()?.id;
-    if (!orgId || !tid || this.regForm.invalid) return;
+    if (!orgId || !tid) return;
     const v = this.regForm.getRawValue();
+    if (this.regEntryMode() === 'NEW_SYNCED') {
+      if (!v.categoryId || !this.newAthlete.fullName.trim()) {
+        this.toast.show({ title: 'Category and athlete full name are required.', tone: 'warning' });
+        return;
+      }
+      this.regApi
+        .createManualWithPlayer(orgId, tid, {
+          categoryId: v.categoryId,
+          fullName: this.newAthlete.fullName.trim(),
+          email: this.newAthlete.email || null,
+          phone: this.newAthlete.phone || null,
+          gender: this.newAthlete.gender,
+          dateOfBirth: this.newAthlete.dateOfBirth || null,
+          city: this.newAthlete.city || null,
+          clubName: this.newAthlete.clubName || null,
+          partnerFullName: !v.partnerWanted ? (this.newAthlete.partnerFullName || null) : null,
+          partnerEmail: !v.partnerWanted ? (this.newAthlete.partnerEmail || null) : null,
+          partnerPhone: !v.partnerWanted ? (this.newAthlete.partnerPhone || null) : null,
+          partnerGender: !v.partnerWanted ? this.newAthlete.partnerGender : null,
+          teamName: v.teamName?.trim() || null,
+          partnerWanted: v.partnerWanted,
+          couponCode: v.couponCode?.trim() || null,
+          customValues: Object.values(this.modalCustomValues),
+        })
+        .subscribe({
+          next: (created) => {
+            this.addOpen.set(false);
+            this.modalCustomValues = {};
+            this.newAthlete = {
+              fullName: '',
+              email: '',
+              phone: '',
+              gender: 'MALE',
+              dateOfBirth: '',
+              clubName: '',
+              city: '',
+              partnerFullName: '',
+              partnerEmail: '',
+              partnerPhone: '',
+              partnerGender: 'FEMALE',
+            };
+            this.selected.set(created);
+            this.toast.show({ title: `Athlete created & registered (${created.registrationCode}).`, tone: 'success' });
+            this.loadRegistrations();
+            this.regApi.listPlayers(orgId).subscribe((p) => this.players.set(p));
+          },
+          error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Registration blocked.', tone: 'error' }),
+        });
+      return;
+    }
+    if (this.regForm.invalid) return;
     this.regApi
       .createRegistration(orgId, tid, {
         categoryId: v.categoryId,

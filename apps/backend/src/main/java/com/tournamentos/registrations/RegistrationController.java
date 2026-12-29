@@ -239,6 +239,19 @@ public class RegistrationController {
         return registrationService.register(orgId, tournamentId, principal.userId(), request);
     }
 
+    @PostMapping("/manual-with-player")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Synchronized manual player creation & tournament enrollment matching public registration form")
+    public RegistrationService.RegistrationDto createManualWithPlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @RequestBody RegistrationService.ManualPlayerEnrollmentRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return registrationService.registerManualWithPlayer(orgId, tournamentId, principal.userId(), request);
+    }
+
     @PostMapping("/{registrationId}/approve")
     @Operation(summary = "Approve registration and eligibility verification")
     public RegistrationService.RegistrationDto approveRegistration(
