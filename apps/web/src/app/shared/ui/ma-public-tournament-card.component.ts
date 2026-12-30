@@ -99,7 +99,7 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
           <!-- Dual Action Buttons -->
           <div class="grid grid-cols-2 gap-2.5">
             <a
-              [routerLink]="['/tournaments', t.slug]"
+              [routerLink]="['/t', t.slug]"
               class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-[#172033] transition-colors hover:bg-slate-50 hover:border-slate-300"
             >
               View Details
@@ -107,7 +107,7 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
 
             @if (effectiveStatus() === 'LIVE') {
               <a
-                [routerLink]="['/tournaments', t.slug]"
+                [routerLink]="['/t', t.slug, 'live']"
                 class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#EF4444] px-3 py-2.5 text-xs font-bold text-white shadow-sm shadow-red-500/25 transition-all hover:bg-[#DC2626]"
               >
                 <span>Live Scoring</span>
@@ -118,7 +118,7 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
               </a>
             } @else if (effectiveStatus() === 'REGISTRATION_OPEN') {
               <a
-                [routerLink]="['/tournaments', t.slug]"
+                [routerLink]="['/t', t.slug, 'register']"
                 class="inline-flex items-center justify-center gap-1 rounded-xl bg-[#16A34A] px-3 py-2.5 text-xs font-bold text-white shadow-sm shadow-emerald-600/25 transition-all hover:bg-[#15803D]"
               >
                 <span>Register Now</span>
@@ -126,7 +126,7 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
               </a>
             } @else if (effectiveStatus() === 'COMPLETED') {
               <a
-                [routerLink]="['/tournaments', t.slug]"
+                [routerLink]="['/t', t.slug, 'results']"
                 class="inline-flex items-center justify-center gap-1 rounded-xl bg-[#14243A] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#0D1A2B]"
               >
                 <span>View Results</span>
@@ -134,7 +134,7 @@ import { PublicTournamentSummaryDto } from '../../core/public/public-portal.serv
               </a>
             } @else {
               <a
-                [routerLink]="['/tournaments', t.slug]"
+                [routerLink]="['/t', t.slug, 'schedule']"
                 class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/25 transition-all hover:bg-[#1D4ED8]"
               >
                 <span>View Schedule</span>

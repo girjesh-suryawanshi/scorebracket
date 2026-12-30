@@ -70,6 +70,9 @@ class PlayerEntity {
     @Column(name = "custom_attributes_json", columnDefinition = "TEXT")
     private String customAttributesJson;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -137,6 +140,17 @@ class PlayerEntity {
     String getStatus() { return status; }
     UUID getPhotoAssetId() { return photoAssetId; }
     String getCustomAttributesJson() { return customAttributesJson; }
+    String getPhotoAssetIdString() { return photoAssetId != null ? photoAssetId.toString() : null; }
+    Instant getDeletedAt() { return deletedAt; }
+    void setVerificationStatus(String verificationStatus, Instant now) {
+        this.verificationStatus = verificationStatus;
+        this.updatedAt = now;
+    }
+    void markDeleted(Instant now) {
+        this.status = "DELETED";
+        this.deletedAt = now;
+        this.updatedAt = now;
+    }
     void setPhotoAssetId(UUID photoAssetId, Instant now) {
         this.photoAssetId = photoAssetId;
         this.updatedAt = now;

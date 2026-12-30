@@ -1,11 +1,13 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   CertificateDto,
+  CertificateLayoutConfig,
   CertificatePresetDto,
   CertificatesWorkspaceDto,
+  CertificateTemplateDto,
   EligibleRecipientDto,
   ResultsCertificatesApiService,
 } from '../../core/results/results-certificates.service';
@@ -16,11 +18,47 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
 type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
+type StudioTab = 'CONTENT' | 'MEDIA' | 'TYPOGRAPHY' | 'LAYOUT' | 'LIBRARY';
+
+function defaultLayout(): CertificateLayoutConfig {
+  return {
+    titleFontSize: 28,
+    subtitleFontSize: 12,
+    recipientFontSize: 30,
+    fontWeight: 'BOLD',
+    titleColor: '#172033',
+    subtitleColor: '#64748B',
+    recipientColor: '#14243A',
+    letterSpacing: 0,
+    lineHeight: 1.35,
+    backgroundColor: '#FCFDFE',
+    backgroundFit: 'COVER',
+    borderThickness: 4,
+    borderColor: '#D97706',
+    headerYPct: 12,
+    titleYPct: 27,
+    subtitleYPct: 34,
+    recipientYPct: 47,
+    sig1XPct: 21,
+    sig1YPct: 82,
+    sig1Width: 110,
+    sig1Height: 42,
+    sig2XPct: 79,
+    sig2YPct: 82,
+    sig2Width: 110,
+    sig2Height: 42,
+    qrXPct: 50,
+    qrYPct: 82,
+    logoSize: 54,
+    photoWidth: 80,
+  };
+}
 
 @Component({
   selector: 'app-certificates-page',
   standalone: true,
   imports: [
+    FormsModule,
     ReactiveFormsModule,
     RouterLink,
     AdminLayoutComponent,
@@ -166,123 +204,372 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
             </div>
           </section>
 
-          <!-- Step 3 & 4: Customization Editor (5 cols) + Real-Time Match-PDF Preview (7 cols) -->
+          <!-- Step 3 & 4: Full Certificate Studio Editor (5 cols) + Proportional Match-PDF WYSIWYG Preview (7 cols) -->
           <div class="grid gap-5 lg:grid-cols-12 items-start">
             <section class="min-w-0 lg:col-span-5 tos-card p-5 space-y-4">
-              <h2 class="text-base font-bold text-[#14243A]">2. Customize Template &amp; Assets</h2>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-[#14243A]">2. Customize Template &amp; Assets</h2>
+                <button type="button" class="text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer" (click)="resetLayoutDefaults()">
+                  Reset Layout
+                </button>
+              </div>
+
+              <!-- Studio Tabs -->
+              <div class="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-2.5 text-[11px] font-bold">
+                @for (st of studioTabs; track st.id) {
+                  <button
+                    type="button"
+                    class="rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors"
+                    [class]="studioTab() === st.id ? 'bg-[#14243A] text-white' : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'"
+                    (click)="studioTab.set(st.id)"
+                  >
+                    {{ st.label }}
+                  </button>
+                }
+              </div>
+
               <form [formGroup]="tplForm" (ngSubmit)="saveTemplate()" class="space-y-3 text-xs">
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label for="cert-tpl-name" class="block font-semibold text-[#334155] mb-1">Template Name</label>
-                    <input id="cert-tpl-name" type="text" formControlName="name" class="tos-input !h-9 text-xs" />
-                  </div>
-                  <div>
-                    <label for="cert-orient" class="block font-semibold text-[#334155] mb-1">Paper Orientation</label>
-                    <select id="cert-orient" formControlName="orientation" class="tos-input !h-9 text-xs">
-                      <option value="LANDSCAPE">A4 Landscape</option>
-                      <option value="PORTRAIT">A4 Portrait</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label for="cert-tpl-title" class="block font-semibold text-[#334155] mb-1">Certificate Title</label>
-                  <input id="cert-tpl-title" type="text" formControlName="titleText" class="tos-input !h-9 text-xs" />
-                </div>
-
-                <div>
-                  <label for="cert-tpl-sub" class="block font-semibold text-[#334155] mb-1">Subtitle / Citation Text</label>
-                  <textarea id="cert-tpl-sub" rows="2" formControlName="subtitleText" class="w-full rounded-[10px] border border-[#E2E8F0] px-3 py-2 text-xs"></textarea>
-                  <div class="flex flex-wrap gap-1 pt-1.5">
-                    @for (ph of placeholders; track ph) {
-                      <button
-                        type="button"
-                        class="rounded bg-[#F1F5F9] hover:bg-[#E2E8F0] px-1.5 py-0.5 text-[10px] font-mono text-[#14243A] cursor-pointer"
-                        (click)="insertPlaceholder(ph)"
-                      >
-                        + {{ ph }}
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-3 gap-2">
-                  <div>
-                    <label for="cert-font" class="block font-semibold text-[#334155] mb-1">Font</label>
-                    <select id="cert-font" formControlName="fontFamily" class="tos-input !h-9 text-xs">
-                      <option value="HELVETICA">Sans (Helvetica)</option>
-                      <option value="TIMES">Serif (Times)</option>
-                      <option value="COURIER">Mono (Courier)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="cert-scale" class="block font-semibold text-[#334155] mb-1">Text Size</label>
-                    <select id="cert-scale" formControlName="fontSizeScale" class="tos-input !h-9 text-xs">
-                      <option value="SMALL">Compact</option>
-                      <option value="MEDIUM">Balanced</option>
-                      <option value="LARGE">Large</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="cert-align" class="block font-semibold text-[#334155] mb-1">Alignment</label>
-                    <select id="cert-align" formControlName="textAlignment" class="tos-input !h-9 text-xs">
-                      <option value="CENTER">Center</option>
-                      <option value="LEFT">Left</option>
-                      <option value="RIGHT">Right</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label for="cert-pri-col" class="block font-semibold text-[#334155] mb-1">Primary Color</label>
-                    <div class="flex gap-1.5">
-                      <input type="color" [value]="tplForm.getRawValue().primaryColor" (input)="setColor('primaryColor', $event)" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Primary color picker" />
-                      <input id="cert-pri-col" type="text" formControlName="primaryColor" class="tos-input !h-9 text-xs font-mono" />
+                @if (studioTab() === 'CONTENT') {
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="cert-tpl-name" class="block font-semibold text-[#334155] mb-1">Template Name</label>
+                      <input id="cert-tpl-name" type="text" formControlName="name" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-orient" class="block font-semibold text-[#334155] mb-1">Paper Orientation</label>
+                      <select id="cert-orient" formControlName="orientation" class="tos-input !h-9 text-xs">
+                        <option value="LANDSCAPE">A4 Landscape</option>
+                        <option value="PORTRAIT">A4 Portrait</option>
+                      </select>
                     </div>
                   </div>
+
                   <div>
-                    <label for="cert-acc-col" class="block font-semibold text-[#334155] mb-1">Accent Color</label>
-                    <div class="flex gap-1.5">
-                      <input type="color" [value]="tplForm.getRawValue().accentColor" (input)="setColor('accentColor', $event)" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Accent color picker" />
-                      <input id="cert-acc-col" type="text" formControlName="accentColor" class="tos-input !h-9 text-xs font-mono" />
+                    <label for="cert-tpl-title" class="block font-semibold text-[#334155] mb-1">Certificate Title</label>
+                    <input id="cert-tpl-title" type="text" formControlName="titleText" class="tos-input !h-9 text-xs" />
+                  </div>
+
+                  <div>
+                    <label for="cert-tpl-sub" class="block font-semibold text-[#334155] mb-1">Subtitle / Citation Text</label>
+                    <textarea id="cert-tpl-sub" rows="2" formControlName="subtitleText" class="w-full rounded-[10px] border border-[#E2E8F0] px-3 py-2 text-xs"></textarea>
+                    <div class="flex flex-wrap gap-1 pt-1.5">
+                      @for (ph of placeholders; track ph) {
+                        <button
+                          type="button"
+                          class="rounded bg-[#F1F5F9] hover:bg-[#E2E8F0] px-1.5 py-0.5 text-[10px] font-mono text-[#14243A] cursor-pointer"
+                          (click)="insertPlaceholder(ph)"
+                        >
+                          + {{ ph }}
+                        </button>
+                      }
                     </div>
                   </div>
-                </div>
 
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label for="cert-dir" class="block font-semibold text-[#334155] mb-1">Signatory 1 Name</label>
-                    <input id="cert-dir" type="text" formControlName="directorLabel" class="tos-input !h-9 text-xs" />
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="cert-dir" class="block font-semibold text-[#334155] mb-1">Signatory 1 Name</label>
+                      <input id="cert-dir" type="text" formControlName="directorLabel" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-dir-desig" class="block font-semibold text-[#334155] mb-1">Signatory 1 Title</label>
+                      <input id="cert-dir-desig" type="text" formControlName="directorDesignation" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-ref" class="block font-semibold text-[#334155] mb-1">Signatory 2 Name</label>
+                      <input id="cert-ref" type="text" formControlName="refereeLabel" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-ref-desig" class="block font-semibold text-[#334155] mb-1">Signatory 2 Title</label>
+                      <input id="cert-ref-desig" type="text" formControlName="refereeDesignation" class="tos-input !h-9 text-xs" />
+                    </div>
                   </div>
-                  <div>
-                    <label for="cert-ref" class="block font-semibold text-[#334155] mb-1">Signatory 2 Name</label>
-                    <input id="cert-ref" type="text" formControlName="refereeLabel" class="tos-input !h-9 text-xs" />
+
+                  <div class="flex flex-wrap gap-4 pt-1">
+                    <label class="flex items-center gap-2 font-semibold text-[#334155] cursor-pointer">
+                      <input type="checkbox" formControlName="showQr" class="h-4 w-4 accent-[#2563EB]" /> Embed QR Verification
+                    </label>
+                    <label class="flex items-center gap-2 font-semibold text-[#334155] cursor-pointer">
+                      <input type="checkbox" formControlName="includePlayerPhoto" class="h-4 w-4 accent-[#2563EB]" /> Include Player Photo
+                    </label>
+                    <label class="flex items-center gap-2 font-semibold text-[#0F766E] cursor-pointer">
+                      <input type="checkbox" formControlName="orgReusable" class="h-4 w-4 accent-[#14B8A6]" /> Save to Org Template Library
+                    </label>
                   </div>
-                </div>
+                }
 
-                <!-- Logo Uploads -->
-                <div class="grid grid-cols-2 gap-3 pt-1">
-                  <label class="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5 text-center cursor-pointer hover:border-[#2563EB]">
-                    <span class="block font-semibold text-[#14243A]">Upload Org Logo</span>
-                    <span class="block text-[10px] text-[#64748B] truncate">{{ orgLogoName() || 'PNG / JPG' }}</span>
-                    <input type="file" accept="image/png,image/jpeg" class="hidden" (change)="onUploadBrandAsset('ORG_LOGO', $event)" />
-                  </label>
-                  <label class="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5 text-center cursor-pointer hover:border-[#2563EB]">
-                    <span class="block font-semibold text-[#14243A]">Upload Event Logo</span>
-                    <span class="block text-[10px] text-[#64748B] truncate">{{ tourneyLogoName() || 'PNG / JPG' }}</span>
-                    <input type="file" accept="image/png,image/jpeg" class="hidden" (change)="onUploadBrandAsset('TOURNAMENT_LOGO', $event)" />
-                  </label>
-                </div>
+                @if (studioTab() === 'MEDIA') {
+                  <!-- Logos -->
+                  <div class="grid grid-cols-2 gap-3">
+                    <div class="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5 space-y-1.5 text-center">
+                      <label class="block cursor-pointer hover:text-[#2563EB]">
+                        <span class="block font-semibold text-[#14243A]">Upload Org Logo</span>
+                        <span class="block text-[10px] text-[#64748B] truncate">{{ orgLogoName() || (orgLogoPreviewUrl() ? '✓ Logo Active' : 'PNG / JPG') }}</span>
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" (change)="onUploadBrandAsset('ORG_LOGO', $event)" />
+                      </label>
+                      @if (tplForm.getRawValue().orgLogoAssetId) {
+                        <button type="button" class="text-[10px] font-semibold text-red-600 hover:underline cursor-pointer" (click)="clearAsset('ORG_LOGO')">Remove</button>
+                      }
+                    </div>
+                    <div class="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5 space-y-1.5 text-center">
+                      <label class="block cursor-pointer hover:text-[#2563EB]">
+                        <span class="block font-semibold text-[#14243A]">Upload Event Logo</span>
+                        <span class="block text-[10px] text-[#64748B] truncate">{{ tourneyLogoName() || (tourneyLogoPreviewUrl() ? '✓ Logo Active' : 'PNG / JPG') }}</span>
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" (change)="onUploadBrandAsset('TOURNAMENT_LOGO', $event)" />
+                      </label>
+                      @if (tplForm.getRawValue().tournamentLogoAssetId) {
+                        <button type="button" class="text-[10px] font-semibold text-red-600 hover:underline cursor-pointer" (click)="clearAsset('TOURNAMENT_LOGO')">Remove</button>
+                      }
+                    </div>
+                  </div>
 
-                <div class="flex flex-wrap gap-4 pt-1">
-                  <label class="flex items-center gap-2 font-semibold text-[#334155] cursor-pointer">
-                    <input type="checkbox" formControlName="showQr" class="h-4 w-4 accent-[#2563EB]" /> Embed QR Verification
-                  </label>
-                  <label class="flex items-center gap-2 font-semibold text-[#334155] cursor-pointer">
-                    <input type="checkbox" formControlName="includePlayerPhoto" class="h-4 w-4 accent-[#2563EB]" /> Include Player Photo
-                  </label>
-                </div>
+                  <!-- Signatory 1 & 2 Digital Signatures -->
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-3">
+                    <p class="font-bold text-[#14243A]">Digital Signatory Signatures (Transparent PNG / JPG)</p>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div class="rounded-lg border border-[#CBD5E1] bg-white p-2.5 space-y-2 text-center">
+                        <p class="font-semibold text-[#334155]">Signatory 1 Signature</p>
+                        @if (sig1PreviewUrl()) {
+                          <img [src]="sig1PreviewUrl()" alt="Signatory 1 signature preview" class="mx-auto h-10 object-contain border border-slate-100 rounded bg-slate-50/70 px-1" />
+                        }
+                        <div class="flex items-center justify-center gap-2">
+                          <label class="rounded bg-[#EFF6FF] text-[#2563EB] px-2 py-1 text-[11px] font-semibold cursor-pointer hover:bg-blue-100">
+                            <span>{{ sig1PreviewUrl() ? 'Replace' : 'Upload PNG/JPG' }}</span>
+                            <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" (change)="onUploadBrandAsset('SIGNATURE_1', $event)" />
+                          </label>
+                          @if (sig1PreviewUrl()) {
+                            <button type="button" class="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer" (click)="clearAsset('SIGNATURE_1')">Remove</button>
+                          }
+                        </div>
+                      </div>
+
+                      <div class="rounded-lg border border-[#CBD5E1] bg-white p-2.5 space-y-2 text-center">
+                        <p class="font-semibold text-[#334155]">Signatory 2 Signature</p>
+                        @if (sig2PreviewUrl()) {
+                          <img [src]="sig2PreviewUrl()" alt="Signatory 2 signature preview" class="mx-auto h-10 object-contain border border-slate-100 rounded bg-slate-50/70 px-1" />
+                        }
+                        <div class="flex items-center justify-center gap-2">
+                          <label class="rounded bg-[#EFF6FF] text-[#2563EB] px-2 py-1 text-[11px] font-semibold cursor-pointer hover:bg-blue-100">
+                            <span>{{ sig2PreviewUrl() ? 'Replace' : 'Upload PNG/JPG' }}</span>
+                            <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" (change)="onUploadBrandAsset('SIGNATURE_2', $event)" />
+                          </label>
+                          @if (sig2PreviewUrl()) {
+                            <button type="button" class="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer" (click)="clearAsset('SIGNATURE_2')">Remove</button>
+                          }
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                      <div>
+                        <label for="cert-sig1-w" class="block text-[10px] font-semibold text-[#475569]">Sig 1 Width ({{ layout.sig1Width }}px)</label>
+                        <input id="cert-sig1-w" type="range" min="60" max="180" [(ngModel)]="layout.sig1Width" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-sig2-w" class="block text-[10px] font-semibold text-[#475569]">Sig 2 Width ({{ layout.sig2Width }}px)</label>
+                        <input id="cert-sig2-w" type="range" min="60" max="180" [(ngModel)]="layout.sig2Width" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Background Image & Opacity -->
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="font-bold text-[#14243A]">Custom Background Artwork</p>
+                      @if (bgImagePreviewUrl()) {
+                        <button type="button" class="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer" (click)="clearAsset('BACKGROUND_IMAGE')">Remove Background</button>
+                      }
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <label class="rounded-lg border border-dashed border-[#CBD5E1] bg-white px-3 py-2 text-[11px] font-semibold text-[#2563EB] cursor-pointer hover:border-[#2563EB]">
+                        <span>{{ bgImagePreviewUrl() ? 'Replace Background Image' : 'Upload Background Image' }}</span>
+                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" (change)="onUploadBrandAsset('BACKGROUND_IMAGE', $event)" />
+                      </label>
+                      <select [(ngModel)]="layout.backgroundFit" [ngModelOptions]="{ standalone: true }" class="tos-input !h-8 !w-auto text-[11px]" aria-label="Background fit mode">
+                        <option value="COVER">Fill (Cover)</option>
+                        <option value="CONTAIN">Fit (Contain)</option>
+                        <option value="CENTER">Watermark Center</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="cert-bg-opacity" class="block text-[10px] font-semibold text-[#475569]">
+                        Background Opacity ({{ Math.round(tplForm.getRawValue().backgroundOpacity * 100) }}%)
+                      </label>
+                      <input id="cert-bg-opacity" type="range" min="0.05" max="0.95" step="0.03" formControlName="backgroundOpacity" class="w-full accent-[#2563EB]" />
+                    </div>
+                  </div>
+                }
+
+                @if (studioTab() === 'TYPOGRAPHY') {
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <label for="cert-font" class="block font-semibold text-[#334155] mb-1">Font</label>
+                      <select id="cert-font" formControlName="fontFamily" class="tos-input !h-9 text-xs">
+                        <option value="HELVETICA">Sans (Helvetica)</option>
+                        <option value="TIMES">Serif (Times)</option>
+                        <option value="COURIER">Mono (Courier)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="cert-scale" class="block font-semibold text-[#334155] mb-1">Scale</label>
+                      <select id="cert-scale" formControlName="fontSizeScale" class="tos-input !h-9 text-xs">
+                        <option value="SMALL">Compact</option>
+                        <option value="MEDIUM">Balanced</option>
+                        <option value="LARGE">Large</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="cert-align" class="block font-semibold text-[#334155] mb-1">Alignment</label>
+                      <select id="cert-align" formControlName="textAlignment" class="tos-input !h-9 text-xs">
+                        <option value="CENTER">Center</option>
+                        <option value="LEFT">Left</option>
+                        <option value="RIGHT">Right</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <label for="cert-title-sz" class="block font-semibold text-[#334155] mb-1">Title Size ({{ layout.titleFontSize }}pt)</label>
+                      <input id="cert-title-sz" type="number" min="16" max="44" [(ngModel)]="layout.titleFontSize" [ngModelOptions]="{ standalone: true }" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-rec-sz" class="block font-semibold text-[#334155] mb-1">Recipient ({{ layout.recipientFontSize }}pt)</label>
+                      <input id="cert-rec-sz" type="number" min="18" max="44" [(ngModel)]="layout.recipientFontSize" [ngModelOptions]="{ standalone: true }" class="tos-input !h-9 text-xs" />
+                    </div>
+                    <div>
+                      <label for="cert-font-wt" class="block font-semibold text-[#334155] mb-1">Weight</label>
+                      <select id="cert-font-wt" [(ngModel)]="layout.fontWeight" [ngModelOptions]="{ standalone: true }" class="tos-input !h-9 text-xs">
+                        <option value="BOLD">Bold</option>
+                        <option value="NORMAL">Regular</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="cert-ls" class="block font-semibold text-[#334155] mb-1">Letter Spacing ({{ layout.letterSpacing }}pt)</label>
+                      <input id="cert-ls" type="range" min="0" max="4" step="0.5" [(ngModel)]="layout.letterSpacing" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                    </div>
+                    <div>
+                      <label for="cert-lh" class="block font-semibold text-[#334155] mb-1">Line Height ({{ layout.lineHeight }})</label>
+                      <input id="cert-lh" type="range" min="1.1" max="1.9" step="0.05" [(ngModel)]="layout.lineHeight" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="cert-pri-col" class="block font-semibold text-[#334155] mb-1">Primary Color</label>
+                      <div class="flex gap-1.5">
+                        <input type="color" [value]="tplForm.getRawValue().primaryColor" (input)="setColor('primaryColor', $event)" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Primary color picker" />
+                        <input id="cert-pri-col" type="text" formControlName="primaryColor" class="tos-input !h-9 text-xs font-mono" />
+                      </div>
+                    </div>
+                    <div>
+                      <label for="cert-acc-col" class="block font-semibold text-[#334155] mb-1">Accent Color</label>
+                      <div class="flex gap-1.5">
+                        <input type="color" [value]="tplForm.getRawValue().accentColor" (input)="setColor('accentColor', $event)" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Accent color picker" />
+                        <input id="cert-acc-col" type="text" formControlName="accentColor" class="tos-input !h-9 text-xs font-mono" />
+                      </div>
+                    </div>
+                    <div>
+                      <label for="cert-title-col" class="block font-semibold text-[#334155] mb-1">Title Text Color</label>
+                      <div class="flex gap-1.5">
+                        <input type="color" [(ngModel)]="layout.titleColor" [ngModelOptions]="{ standalone: true }" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Title text color picker" />
+                        <input id="cert-title-col" type="text" [(ngModel)]="layout.titleColor" [ngModelOptions]="{ standalone: true }" class="tos-input !h-9 text-xs font-mono" />
+                      </div>
+                    </div>
+                    <div>
+                      <label for="cert-paper-col" class="block font-semibold text-[#334155] mb-1">Paper Background Color</label>
+                      <div class="flex gap-1.5">
+                        <input type="color" [(ngModel)]="layout.backgroundColor" [ngModelOptions]="{ standalone: true }" class="h-9 w-10 rounded border border-[#E2E8F0] cursor-pointer" aria-label="Paper background color picker" />
+                        <input id="cert-paper-col" type="text" [(ngModel)]="layout.backgroundColor" [ngModelOptions]="{ standalone: true }" class="tos-input !h-9 text-xs font-mono" />
+                      </div>
+                    </div>
+                  </div>
+                }
+
+                @if (studioTab() === 'LAYOUT') {
+                  <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2.5">
+                    <p class="font-bold text-[#14243A]">Element Positioning &amp; Frame Controls</p>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label for="cert-pos-ty" class="block text-[10px] font-semibold text-[#475569]">Title Vertical Y ({{ layout.titleYPct }}%)</label>
+                        <input id="cert-pos-ty" type="range" min="18" max="46" [(ngModel)]="layout.titleYPct" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-pos-ry" class="block text-[10px] font-semibold text-[#475569]">Recipient Vertical Y ({{ layout.recipientYPct }}%)</label>
+                        <input id="cert-pos-ry" type="range" min="36" max="66" [(ngModel)]="layout.recipientYPct" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-pos-s1x" class="block text-[10px] font-semibold text-[#475569]">Signatory 1 X ({{ layout.sig1XPct }}%)</label>
+                        <input id="cert-pos-s1x" type="range" min="12" max="42" [(ngModel)]="layout.sig1XPct" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-pos-s2x" class="block text-[10px] font-semibold text-[#475569]">Signatory 2 X ({{ layout.sig2XPct }}%)</label>
+                        <input id="cert-pos-s2x" type="range" min="58" max="88" [(ngModel)]="layout.sig2XPct" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-pos-sy" class="block text-[10px] font-semibold text-[#475569]">Signatures Row Y ({{ layout.sig1YPct }}%)</label>
+                        <input id="cert-pos-sy" type="range" min="68" max="90" [(ngModel)]="layout.sig1YPct" (ngModelChange)="layout.sig2YPct = $event" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-pos-qrx" class="block text-[10px] font-semibold text-[#475569]">QR Code X ({{ layout.qrXPct }}%)</label>
+                        <input id="cert-pos-qrx" type="range" min="15" max="85" [(ngModel)]="layout.qrXPct" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-border-t" class="block text-[10px] font-semibold text-[#475569]">Border Thickness ({{ layout.borderThickness }}px)</label>
+                        <input id="cert-border-t" type="range" min="0" max="10" [(ngModel)]="layout.borderThickness" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                      <div>
+                        <label for="cert-logo-sz" class="block text-[10px] font-semibold text-[#475569]">Logo Size ({{ layout.logoSize }}px)</label>
+                        <input id="cert-logo-sz" type="range" min="32" max="88" [(ngModel)]="layout.logoSize" [ngModelOptions]="{ standalone: true }" class="w-full accent-[#2563EB]" />
+                      </div>
+                    </div>
+                  </div>
+                }
+
+                @if (studioTab() === 'LIBRARY') {
+                  <div class="space-y-3">
+                    <div class="space-y-1.5">
+                      <p class="font-bold text-[#14243A]">Saved Tournament Templates ({{ w.templates.length }})</p>
+                      @if (w.templates.length === 0) {
+                        <p class="text-[11px] text-[#64748B]">No custom templates saved for this tournament yet.</p>
+                      } @else {
+                        @for (t of w.templates; track t.id) {
+                          <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                              <p class="font-bold text-[#14243A] truncate">{{ t.name }}</p>
+                              <p class="text-[10px] text-[#64748B]">{{ t.templateType }} · {{ t.orientation }}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                              <button type="button" class="rounded bg-[#2563EB] text-white px-2 py-1 text-[10px] font-semibold cursor-pointer" (click)="loadSavedTemplate(t)">Load</button>
+                              <button type="button" class="rounded border border-red-200 bg-white text-red-600 px-2 py-1 text-[10px] font-semibold cursor-pointer" (click)="deleteSavedTemplate(t)">Delete</button>
+                            </div>
+                          </div>
+                        }
+                      }
+                    </div>
+
+                    <div class="space-y-1.5 pt-2 border-t border-[#E2E8F0]">
+                      <p class="font-bold text-[#0F766E]">Organization Reusable Templates ({{ (w.reusableTemplates?.length ?? 0) }})</p>
+                      @if ((w.reusableTemplates?.length ?? 0) === 0) {
+                        <p class="text-[11px] text-[#64748B]">Tick "Save to Org Template Library" in Content tab to reuse designs across tournaments.</p>
+                      } @else {
+                        @for (rt of w.reusableTemplates ?? []; track rt.id) {
+                          <div class="rounded-lg border border-teal-200 bg-teal-50/50 px-3 py-2 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                              <p class="font-bold text-[#0F172A] truncate">{{ rt.name }}</p>
+                              <p class="text-[10px] text-[#0F766E]">{{ rt.templateType }} · {{ rt.orientation }}</p>
+                            </div>
+                            <button type="button" class="rounded bg-[#14B8A6] text-[#06182F] px-2.5 py-1 text-[10px] font-bold cursor-pointer shrink-0" (click)="applyOrgReusableTemplate(rt.id)">
+                              Use in Tournament
+                            </button>
+                          </div>
+                        }
+                      }
+                    </div>
+                  </div>
+                }
 
                 <button type="submit" [disabled]="tplForm.invalid" class="tos-btn-primary w-full justify-center">
                   Save Branded Template
@@ -290,7 +577,7 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
               </form>
             </section>
 
-            <!-- Real-Time WYSIWYG Preview matching PDF layout -->
+            <!-- Real-Time Proportional WYSIWYG Preview matching PDF layout -->
             <section class="min-w-0 lg:col-span-7 tos-card p-5 space-y-3">
               <div class="flex items-center justify-between gap-2">
                 <h2 class="text-base font-bold text-[#14243A]">3. Live Certificate Preview ({{ tplForm.getRawValue().orientation }})</h2>
@@ -299,30 +586,46 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
 
               <div class="flex justify-center bg-slate-100 rounded-xl p-2.5 sm:p-4 overflow-x-auto">
                 <div
-                  class="relative bg-[#FCFDFE] shadow-xl flex flex-col justify-between p-4 sm:p-6 transition-all"
-                  [class]="tplForm.getRawValue().orientation === 'PORTRAIT' ? 'w-full max-w-[440px] min-h-[440px] sm:min-h-[580px]' : 'w-full min-h-[300px] sm:min-h-[380px]'"
+                  class="relative shadow-xl overflow-hidden transition-all"
+                  [class]="tplForm.getRawValue().orientation === 'PORTRAIT' ? 'w-full max-w-[440px] aspect-[210/297]' : 'w-full aspect-[297/210] min-h-[340px]'"
+                  [style.backgroundColor]="layout.backgroundColor || '#FCFDFE'"
                   [style.fontFamily]="previewFontCss()"
                   [style.border]="
-                    activeType() === 'WINNER'
-                      ? '6px solid ' + tplForm.getRawValue().accentColor
-                      : activeType() === 'RUNNER_UP'
-                        ? '4px solid ' + tplForm.getRawValue().primaryColor
-                        : '1.5px solid #CBD5E1'
+                    layout.borderThickness > 0
+                      ? layout.borderThickness + 'px solid ' + (activeType() === 'WINNER' ? tplForm.getRawValue().accentColor : activeType() === 'RUNNER_UP' ? tplForm.getRawValue().primaryColor : '#CBD5E1')
+                      : '1px solid #E2E8F0'
                   "
                 >
+                  @if (bgImagePreviewUrl()) {
+                    <img
+                      [src]="bgImagePreviewUrl()"
+                      alt="Certificate background"
+                      class="pointer-events-none absolute inset-0 h-full w-full"
+                      [style.opacity]="tplForm.getRawValue().backgroundOpacity"
+                      [style.objectFit]="layout.backgroundFit === 'CONTAIN' ? 'contain' : layout.backgroundFit === 'CENTER' ? 'scale-down' : 'cover'"
+                    />
+                  }
+
                   <!-- Distinct Top / Side Decoration per Type -->
                   @if (activeType() === 'WINNER') {
-                    <div class="absolute top-0 left-0 right-0 h-3" [style.backgroundColor]="tplForm.getRawValue().primaryColor"></div>
+                    <div class="absolute top-0 left-0 right-0 h-3 z-10" [style.backgroundColor]="tplForm.getRawValue().primaryColor"></div>
                   } @else if (activeType() === 'RUNNER_UP') {
-                    <div class="absolute top-0 left-0 right-0 h-2.5 bg-slate-200"></div>
+                    <div class="absolute top-0 left-0 right-0 h-2.5 bg-slate-200 z-10"></div>
                   } @else {
-                    <div class="absolute top-0 bottom-0 left-0 w-3" [style.backgroundColor]="tplForm.getRawValue().primaryColor"></div>
-                    <div class="absolute top-0 bottom-0 left-3 w-1" [style.backgroundColor]="tplForm.getRawValue().accentColor"></div>
+                    <div class="absolute top-0 bottom-0 left-0 w-3 z-10" [style.backgroundColor]="tplForm.getRawValue().primaryColor"></div>
+                    <div class="absolute top-0 bottom-0 left-3 w-1 z-10" [style.backgroundColor]="tplForm.getRawValue().accentColor"></div>
                   }
 
                   <!-- Header Logos & Org Name -->
-                  <div class="flex items-start justify-between gap-3 pt-2">
-                    <div class="h-12 w-12 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  <div
+                    class="relative z-10 px-6 flex items-start justify-between gap-3"
+                    [style.paddingTop.%]="Math.max(4, layout.headerYPct * 0.45)"
+                  >
+                    <div
+                      class="rounded-lg border border-slate-200 bg-white/90 flex items-center justify-center overflow-hidden shrink-0"
+                      [style.width.px]="layout.logoSize"
+                      [style.height.px]="layout.logoSize"
+                    >
                       @if (orgLogoPreviewUrl()) {
                         <img [src]="orgLogoPreviewUrl()" alt="Organization logo" class="h-full w-full object-contain" />
                       } @else {
@@ -344,7 +647,11 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                       </p>
                       <p class="text-sm font-black text-[#2563EB]">{{ w.tournamentName }}</p>
                     </div>
-                    <div class="h-12 w-12 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    <div
+                      class="rounded-lg border border-slate-200 bg-white/90 flex items-center justify-center overflow-hidden shrink-0"
+                      [style.width.px]="layout.logoSize"
+                      [style.height.px]="layout.logoSize"
+                    >
                       @if (tourneyLogoPreviewUrl()) {
                         <img [src]="tourneyLogoPreviewUrl()" alt="Tournament logo" class="h-full w-full object-contain" />
                       } @else {
@@ -353,9 +660,10 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                     </div>
                   </div>
 
-                  <!-- Center Achievement & Recipient Block -->
+                  <!-- Center Title, Subtitle & Recipient Positioned Dynamically -->
                   <div
-                    class="py-4 flex flex-wrap items-center gap-4"
+                    class="relative z-10 px-6 flex flex-wrap items-center gap-4"
+                    [style.marginTop.px]="Math.max(4, (layout.titleYPct - 18) * 3)"
                     [class]="
                       tplForm.getRawValue().textAlignment === 'LEFT'
                         ? 'text-left justify-start'
@@ -364,7 +672,7 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                           : 'text-center justify-center'
                     "
                   >
-                    <div class="flex-1 min-w-[200px] space-y-2">
+                    <div class="flex-1 min-w-[200px] space-y-1.5">
                       <span
                         class="inline-block rounded-full px-3 py-0.5 text-[10px] font-black tracking-widest uppercase text-white"
                         [style.backgroundColor]="tplForm.getRawValue().accentColor"
@@ -377,9 +685,28 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                               : 'CHAMPIONSHIP AWARD'
                         }}
                       </span>
-                      <h3 class="text-2xl font-black text-[#172033]">{{ resolvedPreviewTitle() }}</h3>
-                      <p class="text-xs text-[#64748B] leading-relaxed">{{ resolvedPreviewSubtitle() }}</p>
-                      <p class="text-2xl font-extrabold pt-2" [style.color]="tplForm.getRawValue().primaryColor">
+                      <h3
+                        [style.fontSize.px]="layout.titleFontSize"
+                        [style.fontWeight]="layout.fontWeight === 'NORMAL' ? '400' : '800'"
+                        [style.color]="layout.titleColor || '#172033'"
+                        [style.letterSpacing.px]="layout.letterSpacing"
+                      >
+                        {{ resolvedPreviewTitle() }}
+                      </h3>
+                      <p
+                        [style.fontSize.px]="layout.subtitleFontSize"
+                        [style.color]="layout.subtitleColor || '#64748B'"
+                        [style.lineHeight]="layout.lineHeight"
+                      >
+                        {{ resolvedPreviewSubtitle() }}
+                      </p>
+                      <p
+                        class="pt-1.5"
+                        [style.fontSize.px]="layout.recipientFontSize"
+                        [style.fontWeight]="layout.fontWeight === 'NORMAL' ? '500' : '800'"
+                        [style.color]="layout.recipientColor || tplForm.getRawValue().primaryColor"
+                        [style.letterSpacing.px]="layout.letterSpacing"
+                      >
                         {{ previewRecipient() }}
                       </p>
                       <p class="text-sm font-bold" [style.color]="tplForm.getRawValue().accentColor">
@@ -391,8 +718,12 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                     </div>
 
                     @if (tplForm.getRawValue().includePlayerPhoto) {
-                      <div class="h-24 w-24 rounded-xl border-2 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0 mx-auto"
-                           [style.borderColor]="tplForm.getRawValue().accentColor">
+                      <div
+                        class="rounded-xl border-2 overflow-hidden bg-slate-100 flex items-center justify-center shrink-0 mx-auto"
+                        [style.width.px]="layout.photoWidth"
+                        [style.height.px]="layout.photoWidth"
+                        [style.borderColor]="tplForm.getRawValue().accentColor"
+                      >
                         @if (previewPlayerPhotoUrl()) {
                           <img [src]="previewPlayerPhotoUrl()" alt="Player photo" class="h-full w-full object-cover" />
                         } @else {
@@ -404,15 +735,35 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                     }
                   </div>
 
-                  <!-- Signatures & QR Strip -->
-                  <div class="pt-4 border-t border-slate-200 grid grid-cols-3 items-end gap-3 text-center">
-                    <div>
-                      <div class="border-b border-slate-400 pb-1 text-xs font-bold text-[#172033]">
+                  <!-- Positioned Signatures & QR Strip matching exact X%/Y% -->
+                  <div
+                    class="absolute inset-x-0 bottom-3 z-10 h-24 pointer-events-none"
+                  >
+                    <!-- Signatory 1 -->
+                    <div
+                      class="absolute bottom-2 -translate-x-1/2 text-center w-36"
+                      [style.left.%]="layout.sig1XPct"
+                    >
+                      @if (sig1PreviewUrl()) {
+                        <img
+                          [src]="sig1PreviewUrl()"
+                          alt="Signatory 1 signature"
+                          class="mx-auto mb-1 object-contain"
+                          [style.width.px]="layout.sig1Width"
+                          [style.height.px]="layout.sig1Height"
+                        />
+                      }
+                      <div class="border-t border-slate-400 pt-1 text-xs font-bold text-[#172033]">
                         {{ tplForm.getRawValue().directorLabel }}
                       </div>
-                      <p class="text-[10px] text-[#64748B] pt-0.5">{{ tplForm.getRawValue().directorDesignation }}</p>
+                      <p class="text-[10px] text-[#64748B]">{{ tplForm.getRawValue().directorDesignation }}</p>
                     </div>
-                    <div class="flex flex-col items-center justify-center">
+
+                    <!-- QR Code -->
+                    <div
+                      class="absolute bottom-1 -translate-x-1/2 flex flex-col items-center justify-center"
+                      [style.left.%]="layout.qrXPct"
+                    >
                       @if (tplForm.getRawValue().showQr) {
                         <div class="h-11 w-11 rounded border border-slate-300 bg-white flex items-center justify-center text-[9px] font-mono font-bold text-[#14243A]">
                           QR
@@ -420,11 +771,25 @@ type CertTypeTab = 'WINNER' | 'RUNNER_UP' | 'PARTICIPATION';
                       }
                       <span class="text-[9px] font-mono text-[#64748B] pt-0.5">{{ previewCertCode() }}</span>
                     </div>
-                    <div>
-                      <div class="border-b border-slate-400 pb-1 text-xs font-bold text-[#172033]">
+
+                    <!-- Signatory 2 -->
+                    <div
+                      class="absolute bottom-2 -translate-x-1/2 text-center w-36"
+                      [style.left.%]="layout.sig2XPct"
+                    >
+                      @if (sig2PreviewUrl()) {
+                        <img
+                          [src]="sig2PreviewUrl()"
+                          alt="Signatory 2 signature"
+                          class="mx-auto mb-1 object-contain"
+                          [style.width.px]="layout.sig2Width"
+                          [style.height.px]="layout.sig2Height"
+                        />
+                      }
+                      <div class="border-t border-slate-400 pt-1 text-xs font-bold text-[#172033]">
                         {{ tplForm.getRawValue().refereeLabel }}
                       </div>
-                      <p class="text-[10px] text-[#64748B] pt-0.5">{{ tplForm.getRawValue().refereeDesignation }}</p>
+                      <p class="text-[10px] text-[#64748B]">{{ tplForm.getRawValue().refereeDesignation }}</p>
                     </div>
                   </div>
                 </div>
@@ -566,6 +931,23 @@ export class CertificatesPage implements OnInit {
   protected readonly orgLogoName = signal<string>('');
   protected readonly tourneyLogoName = signal<string>('');
 
+  protected readonly studioTab = signal<StudioTab>('CONTENT');
+  protected readonly studioTabs: { id: StudioTab; label: string }[] = [
+    { id: 'CONTENT', label: 'Text & Signatories' },
+    { id: 'MEDIA', label: 'Signatures & BG' },
+    { id: 'TYPOGRAPHY', label: 'Typography & Colors' },
+    { id: 'LAYOUT', label: 'Positions' },
+    { id: 'LIBRARY', label: 'Saved Library' },
+  ];
+  protected readonly Math = Math;
+  protected layout: CertificateLayoutConfig = defaultLayout();
+  protected clearFlags = {
+    orgLogo: false,
+    tournamentLogo: false,
+    sig1: false,
+    sig2: false,
+    bgImage: false,
+  };
   protected readonly placeholders = [
     '{{PLAYER_NAME}}',
     '{{TOURNAMENT_NAME}}',
@@ -596,6 +978,11 @@ export class CertificatesPage implements OnInit {
     refereeDesignation: ['Technical Official'],
     orgLogoAssetId: [''],
     tournamentLogoAssetId: [''],
+    signature1AssetId: [''],
+    signature2AssetId: [''],
+    backgroundImageAssetId: [''],
+    backgroundOpacity: [0.18],
+    orgReusable: [false],
     showQr: [true],
     includePlayerPhoto: [true],
   });
@@ -617,17 +1004,44 @@ export class CertificatesPage implements OnInit {
 
   protected readonly previewCertCode = computed(() => this.ws()?.certificates[0]?.verificationCode ?? 'MA-SAMPLE01');
 
+  protected readonly orgLogoAssetIdSig = signal('');
+  protected readonly tourneyLogoAssetIdSig = signal('');
+  protected readonly sig1AssetIdSig = signal('');
+  protected readonly sig2AssetIdSig = signal('');
+  protected readonly bgImageAssetIdSig = signal('');
+
   protected readonly orgLogoPreviewUrl = computed(() => {
     const orgId = this.auth.activeOrganization()?.id;
     const tid = this.ws()?.tournamentId;
-    const aid = this.tplForm.getRawValue().orgLogoAssetId || this.ws()?.defaultOrgLogoAssetId;
+    const aid = this.orgLogoAssetIdSig() || (!this.clearFlags.orgLogo ? this.ws()?.defaultOrgLogoAssetId : '');
     return orgId && tid && aid ? `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/assets/${aid}` : null;
   });
 
   protected readonly tourneyLogoPreviewUrl = computed(() => {
     const orgId = this.auth.activeOrganization()?.id;
     const tid = this.ws()?.tournamentId;
-    const aid = this.tplForm.getRawValue().tournamentLogoAssetId;
+    const aid = this.tourneyLogoAssetIdSig();
+    return orgId && tid && aid ? `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/assets/${aid}` : null;
+  });
+
+  protected readonly sig1PreviewUrl = computed(() => {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    const aid = this.sig1AssetIdSig();
+    return orgId && tid && aid ? `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/assets/${aid}` : null;
+  });
+
+  protected readonly sig2PreviewUrl = computed(() => {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    const aid = this.sig2AssetIdSig();
+    return orgId && tid && aid ? `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/assets/${aid}` : null;
+  });
+
+  protected readonly bgImagePreviewUrl = computed(() => {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    const aid = this.bgImageAssetIdSig();
     return orgId && tid && aid ? `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/assets/${aid}` : null;
   });
 
@@ -653,51 +1067,57 @@ export class CertificatesPage implements OnInit {
     this.api.getCertificates(orgId, tid).subscribe((data) => {
       this.ws.set(data);
       if (data.templates.length > 0) {
-        const t = data.templates[0];
-        this.activeType.set((t.templateType as CertTypeTab) || 'WINNER');
-        this.tplForm.patchValue({
-          name: t.name,
-          templateType: t.templateType,
-          presetKey: t.presetKey ?? 'PREMIUM_GOLD',
-          orientation: t.orientation ?? 'LANDSCAPE',
-          backgroundStyle: t.backgroundStyle ?? 'ROYAL_BORDER',
-          fontFamily: t.fontFamily ?? 'HELVETICA',
-          fontSizeScale: t.fontSizeScale ?? 'MEDIUM',
-          textAlignment: t.textAlignment ?? 'CENTER',
-          titleText: t.titleText,
-          subtitleText: t.subtitleText,
-          primaryColor: t.primaryColor,
-          accentColor: t.accentColor,
-          directorLabel: t.directorLabel,
-          directorDesignation: t.directorDesignation ?? 'Organizer Signatory',
-          refereeLabel: t.refereeLabel,
-          refereeDesignation: t.refereeDesignation ?? 'Technical Official',
-          orgLogoAssetId: t.orgLogoAssetId ?? data.defaultOrgLogoAssetId ?? '',
-          tournamentLogoAssetId: t.tournamentLogoAssetId ?? '',
-          showQr: t.showQr,
-          includePlayerPhoto: t.includePlayerPhoto ?? true,
-        });
+        this.loadSavedTemplate(data.templates[0]);
       } else if (data.defaultOrgLogoAssetId) {
         this.tplForm.patchValue({ orgLogoAssetId: data.defaultOrgLogoAssetId });
+        this.orgLogoAssetIdSig.set(data.defaultOrgLogoAssetId);
       }
     });
+  }
+
+  protected loadSavedTemplate(t: CertificateTemplateDto): void {
+    this.activeType.set((t.templateType as CertTypeTab) || 'WINNER');
+    this.clearFlags = { orgLogo: false, tournamentLogo: false, sig1: false, sig2: false, bgImage: false };
+    this.orgLogoAssetIdSig.set(t.orgLogoAssetId ?? '');
+    this.tourneyLogoAssetIdSig.set(t.tournamentLogoAssetId ?? '');
+    this.sig1AssetIdSig.set(t.signature1AssetId ?? '');
+    this.sig2AssetIdSig.set(t.signature2AssetId ?? '');
+    this.bgImageAssetIdSig.set(t.backgroundImageAssetId ?? '');
+    this.tplForm.patchValue({
+      name: t.name,
+      templateType: t.templateType,
+      presetKey: t.presetKey ?? 'PREMIUM_GOLD',
+      orientation: t.orientation ?? 'LANDSCAPE',
+      backgroundStyle: t.backgroundStyle ?? 'ROYAL_BORDER',
+      fontFamily: t.fontFamily ?? 'HELVETICA',
+      fontSizeScale: t.fontSizeScale ?? 'MEDIUM',
+      textAlignment: t.textAlignment ?? 'CENTER',
+      titleText: t.titleText,
+      subtitleText: t.subtitleText,
+      primaryColor: t.primaryColor,
+      accentColor: t.accentColor,
+      directorLabel: t.directorLabel,
+      directorDesignation: t.directorDesignation ?? 'Organizer Signatory',
+      refereeLabel: t.refereeLabel,
+      refereeDesignation: t.refereeDesignation ?? 'Technical Official',
+      orgLogoAssetId: t.orgLogoAssetId ?? '',
+      tournamentLogoAssetId: t.tournamentLogoAssetId ?? '',
+      signature1AssetId: t.signature1AssetId ?? '',
+      signature2AssetId: t.signature2AssetId ?? '',
+      backgroundImageAssetId: t.backgroundImageAssetId ?? '',
+      backgroundOpacity: t.backgroundOpacity ?? 0.18,
+      orgReusable: t.orgReusable ?? false,
+      showQr: t.showQr,
+      includePlayerPhoto: t.includePlayerPhoto ?? true,
+    });
+    this.layout = this.parseLayout(t.layoutConfigJson, t.primaryColor, t.accentColor);
   }
 
   protected selectType(type: CertTypeTab): void {
     this.activeType.set(type);
     const saved = this.ws()?.templates.find((t) => t.templateType === type);
     if (saved) {
-      this.tplForm.patchValue({
-        name: saved.name,
-        templateType: saved.templateType,
-        presetKey: saved.presetKey ?? 'PREMIUM_GOLD',
-        titleText: saved.titleText,
-        subtitleText: saved.subtitleText,
-        primaryColor: saved.primaryColor,
-        accentColor: saved.accentColor,
-        fontFamily: saved.fontFamily ?? 'HELVETICA',
-        backgroundStyle: saved.backgroundStyle ?? 'ROYAL_BORDER',
-      });
+      this.loadSavedTemplate(saved);
       return;
     }
     const preset = this.filteredPresets()[0];
@@ -716,6 +1136,13 @@ export class CertificatesPage implements OnInit {
       backgroundStyle: p.backgroundStyle,
       fontFamily: p.fontFamily,
     });
+    this.layout.recipientColor = p.primaryColor;
+    this.layout.borderColor = p.accentColor;
+  }
+
+  protected resetLayoutDefaults(): void {
+    this.layout = defaultLayout();
+    this.toast.show({ title: 'Certificate layout coordinates reset to default.', tone: 'info' });
   }
 
   protected insertPlaceholder(ph: string): void {
@@ -726,9 +1153,14 @@ export class CertificatesPage implements OnInit {
   protected setColor(control: 'primaryColor' | 'accentColor', ev: Event): void {
     const val = (ev.target as HTMLInputElement).value;
     this.tplForm.patchValue({ [control]: val });
+    if (control === 'primaryColor') this.layout.recipientColor = val;
+    if (control === 'accentColor') this.layout.borderColor = val;
   }
 
-  protected onUploadBrandAsset(kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO', ev: Event): void {
+  protected onUploadBrandAsset(
+    kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO' | 'SIGNATURE_1' | 'SIGNATURE_2' | 'BACKGROUND_IMAGE',
+    ev: Event,
+  ): void {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     const orgId = this.auth.activeOrganization()?.id;
@@ -738,15 +1170,96 @@ export class CertificatesPage implements OnInit {
       next: (res) => {
         if (kind === 'ORG_LOGO') {
           this.tplForm.patchValue({ orgLogoAssetId: res.assetId });
+          this.orgLogoAssetIdSig.set(res.assetId);
+          this.clearFlags.orgLogo = false;
           this.orgLogoName.set(res.filename);
-        } else {
+        } else if (kind === 'TOURNAMENT_LOGO') {
           this.tplForm.patchValue({ tournamentLogoAssetId: res.assetId });
+          this.tourneyLogoAssetIdSig.set(res.assetId);
+          this.clearFlags.tournamentLogo = false;
           this.tourneyLogoName.set(res.filename);
+        } else if (kind === 'SIGNATURE_1') {
+          this.tplForm.patchValue({ signature1AssetId: res.assetId });
+          this.sig1AssetIdSig.set(res.assetId);
+          this.clearFlags.sig1 = false;
+        } else if (kind === 'SIGNATURE_2') {
+          this.tplForm.patchValue({ signature2AssetId: res.assetId });
+          this.sig2AssetIdSig.set(res.assetId);
+          this.clearFlags.sig2 = false;
+        } else {
+          this.tplForm.patchValue({ backgroundImageAssetId: res.assetId });
+          this.bgImageAssetIdSig.set(res.assetId);
+          this.clearFlags.bgImage = false;
         }
         this.toast.show({ title: `${res.filename} uploaded.`, tone: 'success' });
       },
       error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Upload failed.', tone: 'error' }),
     });
+  }
+
+  protected clearAsset(kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO' | 'SIGNATURE_1' | 'SIGNATURE_2' | 'BACKGROUND_IMAGE'): void {
+    if (kind === 'ORG_LOGO') {
+      this.tplForm.patchValue({ orgLogoAssetId: '' });
+      this.orgLogoAssetIdSig.set('');
+      this.clearFlags.orgLogo = true;
+      this.orgLogoName.set('');
+    } else if (kind === 'TOURNAMENT_LOGO') {
+      this.tplForm.patchValue({ tournamentLogoAssetId: '' });
+      this.tourneyLogoAssetIdSig.set('');
+      this.clearFlags.tournamentLogo = true;
+      this.tourneyLogoName.set('');
+    } else if (kind === 'SIGNATURE_1') {
+      this.tplForm.patchValue({ signature1AssetId: '' });
+      this.sig1AssetIdSig.set('');
+      this.clearFlags.sig1 = true;
+    } else if (kind === 'SIGNATURE_2') {
+      this.tplForm.patchValue({ signature2AssetId: '' });
+      this.sig2AssetIdSig.set('');
+      this.clearFlags.sig2 = true;
+    } else {
+      this.tplForm.patchValue({ backgroundImageAssetId: '' });
+      this.bgImageAssetIdSig.set('');
+      this.clearFlags.bgImage = true;
+    }
+  }
+
+  protected applyOrgReusableTemplate(sourceId: string): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    if (!orgId || !tid) return;
+    this.api.applyReusableTemplate(orgId, tid, sourceId).subscribe({
+      next: (applied) => {
+        this.toast.show({ title: `Template "${applied.name}" applied to tournament.`, tone: 'success' });
+        this.api.getCertificates(orgId, tid).subscribe((d) => {
+          this.ws.set(d);
+          this.loadSavedTemplate(applied);
+        });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not apply template.', tone: 'error' }),
+    });
+  }
+
+  protected deleteSavedTemplate(t: CertificateTemplateDto): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    if (!orgId || !tid) return;
+    this.api.deleteTemplate(orgId, tid, t.id).subscribe({
+      next: () => {
+        this.toast.show({ title: `Template "${t.name}" deleted.`, tone: 'info' });
+        this.api.getCertificates(orgId, tid).subscribe((d) => this.ws.set(d));
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Unable to delete template.', tone: 'error' }),
+    });
+  }
+
+  private parseLayout(json: string | null | undefined, pri: string, acc: string): CertificateLayoutConfig {
+    const base = { ...defaultLayout(), recipientColor: pri || '#14243A', borderColor: acc || '#D97706' };
+    if (!json) return base;
+    try {
+      return { ...base, ...(JSON.parse(json) as Partial<CertificateLayoutConfig>) };
+    } catch {
+      return base;
+    }
   }
 
   protected onUploadPlayerPhoto(registrationId: string, ev: Event): void {
@@ -788,6 +1301,15 @@ export class CertificatesPage implements OnInit {
         ...raw,
         orgLogoAssetId: raw.orgLogoAssetId || null,
         tournamentLogoAssetId: raw.tournamentLogoAssetId || null,
+        signature1AssetId: raw.signature1AssetId || null,
+        signature2AssetId: raw.signature2AssetId || null,
+        backgroundImageAssetId: raw.backgroundImageAssetId || null,
+        clearOrgLogo: this.clearFlags.orgLogo,
+        clearTournamentLogo: this.clearFlags.tournamentLogo,
+        clearSignature1: this.clearFlags.sig1,
+        clearSignature2: this.clearFlags.sig2,
+        clearBackgroundImage: this.clearFlags.bgImage,
+        layoutConfigJson: JSON.stringify(this.layout),
       })
       .subscribe({
         next: () => {

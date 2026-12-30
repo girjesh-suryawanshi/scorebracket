@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -73,6 +74,22 @@ public class ReportController {
     ) {
         requireTenant(principal, orgId);
         var payload = reportService.downloadJob(orgId, jobId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + payload.fileName() + "\"")
+                .contentType(MediaType.parseMediaType(payload.contentType()))
+                .body(payload.bytes());
+    }
+
+    @GetMapping("/player-tournament-summary/export")
+    @Operation(summary = "Directly download formatted Player Tournament Summary in PDF, XLSX, or CSV")
+    public ResponseEntity<byte[]> exportPlayerTournamentSummary(
+            @PathVariable UUID orgId,
+            @RequestParam(name = "tournamentId", required = false) UUID tournamentId,
+            @RequestParam(name = "format", defaultValue = "pdf") String format,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenant(principal, orgId);
+        var payload = reportService.exportImmediate(orgId, tournamentId, "PLAYER_TOURNAMENT_SUMMARY", format);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + payload.fileName() + "\"")
                 .contentType(MediaType.parseMediaType(payload.contentType()))

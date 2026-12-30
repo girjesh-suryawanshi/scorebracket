@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -99,6 +100,30 @@ public class CertificateController {
     ) {
         requireManage(principal, orgId);
         return certService.saveTemplate(orgId, tournamentId, principal.userId(), request);
+    }
+
+    @PostMapping("/api/v1/organizations/{orgId}/tournaments/{tournamentId}/certificates/templates/{sourceTemplateId}/apply")
+    @Operation(summary = "Apply/clone an organization reusable template to this tournament")
+    public CertificateService.TemplateDto applyReusableTemplate(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID sourceTemplateId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireManage(principal, orgId);
+        return certService.cloneTemplateToTournament(orgId, tournamentId, principal.userId(), sourceTemplateId);
+    }
+
+    @DeleteMapping("/api/v1/organizations/{orgId}/tournaments/{tournamentId}/certificates/templates/{templateId}")
+    @Operation(summary = "Delete a custom certificate template without affecting issued certificates")
+    public void deleteTemplate(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID templateId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireManage(principal, orgId);
+        certService.deleteTemplate(orgId, tournamentId, templateId, principal.userId());
     }
 
     @PostMapping("/api/v1/organizations/{orgId}/tournaments/{tournamentId}/certificates/issue")

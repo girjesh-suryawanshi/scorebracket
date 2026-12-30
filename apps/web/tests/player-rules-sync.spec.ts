@@ -54,16 +54,17 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText('Veterans Mixed Doubles (Age 45+)').first()).toBeVisible();
 
-    // Advance to Step 5 (Registration Config), set Default Max = 2 and add Female (Max 3) + Veterans > 45 (Unlimited) exceptions!
+    // Advance to Step 5 (Registration Config), set Default Max = 2 and add Female (Max 3) + Veterans > 45 (Max 3) exceptions!
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await expect(page.getByRole('heading', { name: /Step 4:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await expect(page.getByRole('heading', { name: /Step 5:/i })).toBeVisible();
     await page.locator('#wz-max-cats').selectOption({ index: 2 }); // Maximum 2 Categories per player default
     await page.getByRole('button', { name: /\+ Female Players \(Max 3\)/i }).click();
-    await page.getByRole('button', { name: /\+ Veterans > 45 \(Unlimited\)/i }).click();
+    await page.getByRole('button', { name: /\+ Veterans > 45 \(Max 3\)/i }).click();
     await expect(page.getByText('Female Players Bonus Slot')).toBeVisible();
     await expect(page.getByText('Veterans (Age > 45) Extended Entry')).toBeVisible();
+    await expect(page.getByText('Max 3 Categories').first()).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
     await expect(page.getByRole('heading', { name: /Step 6:/i })).toBeVisible();

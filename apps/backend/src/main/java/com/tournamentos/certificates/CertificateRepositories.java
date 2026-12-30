@@ -8,6 +8,7 @@ import java.util.UUID;
 
 interface CertificateTemplateRepository extends JpaRepository<CertificateTemplateEntity, UUID> {
     List<CertificateTemplateEntity> findByTournamentIdAndOrganizationIdOrderByNameAsc(UUID tournamentId, UUID organizationId);
+    List<CertificateTemplateEntity> findByOrganizationIdAndOrgReusableTrueOrderByUpdatedAtDesc(UUID organizationId);
     Optional<CertificateTemplateEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
 }
 

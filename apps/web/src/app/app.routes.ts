@@ -363,6 +363,42 @@ export const routes: Routes = [
       import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
   },
   {
+    path: 'tournaments/:slug',
+    data: { section: 'home' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'tournaments/:slug/register',
+    data: { section: 'register' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'tournaments/:slug/draws',
+    data: { section: 'draws' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'tournaments/:slug/schedule',
+    data: { section: 'schedule' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'tournaments/:slug/live',
+    data: { section: 'live' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
+    path: 'tournaments/:slug/results',
+    data: { section: 'results' },
+    loadComponent: () =>
+      import('./features/public-portal/public-tournament.page').then((m) => m.PublicTournamentPage),
+  },
+  {
     path: 'p/register/:token',
     loadComponent: () =>
       import('./features/public-portal/public-tokenized-register.page').then(

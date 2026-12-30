@@ -1,5 +1,6 @@
 package com.tournamentos.certificates;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.results.ResultsService;
 import com.tournamentos.shared.PublicFileAssetHelper;
@@ -33,6 +34,7 @@ public class CertificateService {
     private final AuditService auditService;
     private final PublicFileAssetHelper assetHelper;
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
     public CertificateService(
             CertificateTemplateRepository templateRepo,
@@ -40,7 +42,8 @@ public class CertificateService {
             ResultsService resultsService,
             AuditService auditService,
             PublicFileAssetHelper assetHelper,
-            JdbcTemplate jdbcTemplate
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper
     ) {
         this.templateRepo = templateRepo;
         this.certRepo = certRepo;
@@ -48,6 +51,7 @@ public class CertificateService {
         this.auditService = auditService;
         this.assetHelper = assetHelper;
         this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
     }
 
     public record CertificatePresetDto(
@@ -77,6 +81,7 @@ public class CertificateService {
 
     public record TemplateDto(
             UUID id,
+            UUID tournamentId,
             String name,
             String templateType,
             String presetKey,
@@ -93,6 +98,11 @@ public class CertificateService {
             boolean includePlayerPhoto,
             UUID orgLogoAssetId,
             UUID tournamentLogoAssetId,
+            UUID signature1AssetId,
+            UUID signature2AssetId,
+            UUID backgroundImageAssetId,
+            double backgroundOpacity,
+            boolean orgReusable,
             String directorLabel,
             String directorDesignation,
             String refereeLabel,
@@ -127,6 +137,7 @@ public class CertificateService {
             UUID defaultOrgLogoAssetId,
             List<CertificatePresetDto> presets,
             List<TemplateDto> templates,
+            List<TemplateDto> reusableTemplates,
             List<EligibleRecipientDto> eligibleRecipients,
             List<CertificateDto> certificates,
             int totalIssued,
@@ -164,6 +175,16 @@ public class CertificateService {
             Boolean includePlayerPhoto,
             UUID orgLogoAssetId,
             UUID tournamentLogoAssetId,
+            UUID signature1AssetId,
+            UUID signature2AssetId,
+            UUID backgroundImageAssetId,
+            Double backgroundOpacity,
+            Boolean orgReusable,
+            Boolean clearOrgLogo,
+            Boolean clearTournamentLogo,
+            Boolean clearSignature1,
+            Boolean clearSignature2,
+            Boolean clearBackgroundImage,
             String directorLabel,
             String directorDesignation,
             String refereeLabel,
@@ -249,6 +270,8 @@ public class CertificateService {
         TournamentMeta meta = requireTournamentMeta(orgId, tournamentId);
         List<TemplateDto> templates = templateRepo.findByTournamentIdAndOrganizationIdOrderByNameAsc(tournamentId, orgId)
                 .stream().map(this::toTemplateDto).toList();
+        List<TemplateDto> reusableTemplates = templateRepo.findByOrganizationIdAndOrgReusableTrueOrderByUpdatedAtDesc(orgId)
+                .stream().map(this::toTemplateDto).toList();
         List<CertificateDto> certs = certRepo.findByTournamentIdAndOrganizationIdOrderByIssuedAtDesc(tournamentId, orgId)
                 .stream().map(this::toCertDto).toList();
         int revoked = (int) certs.stream().filter(c -> "REVOKED".equals(c.status())).count();
@@ -262,6 +285,7 @@ public class CertificateService {
                 meta.defaultOrgLogoAssetId(),
                 listPresets(),
                 templates,
+                reusableTemplates,
                 eligible,
                 certs,
                 certs.size(),
@@ -321,21 +345,98 @@ public class CertificateService {
         if (req.accentColor() != null && !req.accentColor().isBlank()) tpl.setAccentColor(req.accentColor().trim());
         if (req.showQr() != null) tpl.setShowQr(req.showQr());
         if (req.includePlayerPhoto() != null) tpl.setIncludePlayerPhoto(req.includePlayerPhoto());
-        if (req.orgLogoAssetId() != null && assetHelper.assetExistsForOrg(orgId, req.orgLogoAssetId())) {
+        if (Boolean.TRUE.equals(req.clearOrgLogo())) {
+            tpl.setOrgLogoAssetId(null);
+        } else if (req.orgLogoAssetId() != null && assetHelper.assetExistsForOrg(orgId, req.orgLogoAssetId())) {
             tpl.setOrgLogoAssetId(req.orgLogoAssetId());
         }
-        if (req.tournamentLogoAssetId() != null && assetHelper.assetExistsForOrg(orgId, req.tournamentLogoAssetId())) {
+        if (Boolean.TRUE.equals(req.clearTournamentLogo())) {
+            tpl.setTournamentLogoAssetId(null);
+        } else if (req.tournamentLogoAssetId() != null && assetHelper.assetExistsForOrg(orgId, req.tournamentLogoAssetId())) {
             tpl.setTournamentLogoAssetId(req.tournamentLogoAssetId());
+        }
+        if (Boolean.TRUE.equals(req.clearSignature1())) {
+            tpl.setSignature1AssetId(null);
+        } else if (req.signature1AssetId() != null && assetHelper.assetExistsForOrg(orgId, req.signature1AssetId())) {
+            tpl.setSignature1AssetId(req.signature1AssetId());
+        }
+        if (Boolean.TRUE.equals(req.clearSignature2())) {
+            tpl.setSignature2AssetId(null);
+        } else if (req.signature2AssetId() != null && assetHelper.assetExistsForOrg(orgId, req.signature2AssetId())) {
+            tpl.setSignature2AssetId(req.signature2AssetId());
+        }
+        if (Boolean.TRUE.equals(req.clearBackgroundImage())) {
+            tpl.setBackgroundImageAssetId(null);
+        } else if (req.backgroundImageAssetId() != null && assetHelper.assetExistsForOrg(orgId, req.backgroundImageAssetId())) {
+            tpl.setBackgroundImageAssetId(req.backgroundImageAssetId());
+        }
+        if (req.backgroundOpacity() != null) {
+            tpl.setBackgroundOpacity(Math.max(0.05, Math.min(1.0, req.backgroundOpacity())));
+        }
+        if (req.orgReusable() != null) {
+            tpl.setOrgReusable(req.orgReusable());
         }
         if (req.directorLabel() != null && !req.directorLabel().isBlank()) tpl.setDirectorLabel(req.directorLabel().trim());
         if (req.directorDesignation() != null && !req.directorDesignation().isBlank()) tpl.setDirectorDesignation(req.directorDesignation().trim());
         if (req.refereeLabel() != null && !req.refereeLabel().isBlank()) tpl.setRefereeLabel(req.refereeLabel().trim());
         if (req.refereeDesignation() != null && !req.refereeDesignation().isBlank()) tpl.setRefereeDesignation(req.refereeDesignation().trim());
         if (req.layoutConfigJson() != null) tpl.setLayoutConfigJson(req.layoutConfigJson());
+        tpl.setUpdatedAt(Instant.now());
 
         CertificateTemplateEntity saved = templateRepo.saveAndFlush(tpl);
         auditService.record(orgId, actorUserId, "CERTIFICATE_TEMPLATE_SAVED", "CertificateTemplate", saved.getId().toString(), "{}");
         return toTemplateDto(saved);
+    }
+
+    @Transactional
+    public TemplateDto cloneTemplateToTournament(UUID orgId, UUID tournamentId, UUID actorUserId, UUID sourceTemplateId) {
+        requireTournamentMeta(orgId, tournamentId);
+        CertificateTemplateEntity src = templateRepo.findByIdAndOrganizationId(sourceTemplateId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reusable template not found."));
+        CertificateTemplateEntity copy = new CertificateTemplateEntity();
+        copy.setOrganizationId(orgId);
+        copy.setTournamentId(tournamentId);
+        copy.setName(src.getName());
+        copy.setTemplateType(src.getTemplateType());
+        copy.setPresetKey(src.getPresetKey());
+        copy.setOrientation(src.getOrientation());
+        copy.setBackgroundStyle(src.getBackgroundStyle());
+        copy.setFontFamily(src.getFontFamily());
+        copy.setFontSizeScale(src.getFontSizeScale());
+        copy.setTextAlignment(src.getTextAlignment());
+        copy.setTitleText(src.getTitleText());
+        copy.setSubtitleText(src.getSubtitleText());
+        copy.setPrimaryColor(src.getPrimaryColor());
+        copy.setAccentColor(src.getAccentColor());
+        copy.setShowQr(src.isShowQr());
+        copy.setIncludePlayerPhoto(src.isIncludePlayerPhoto());
+        copy.setOrgLogoAssetId(src.getOrgLogoAssetId());
+        copy.setTournamentLogoAssetId(src.getTournamentLogoAssetId());
+        copy.setSignature1AssetId(src.getSignature1AssetId());
+        copy.setSignature2AssetId(src.getSignature2AssetId());
+        copy.setBackgroundImageAssetId(src.getBackgroundImageAssetId());
+        copy.setBackgroundOpacity(src.getBackgroundOpacity());
+        copy.setOrgReusable(false);
+        copy.setDirectorLabel(src.getDirectorLabel());
+        copy.setDirectorDesignation(src.getDirectorDesignation());
+        copy.setRefereeLabel(src.getRefereeLabel());
+        copy.setRefereeDesignation(src.getRefereeDesignation());
+        copy.setLayoutConfigJson(src.getLayoutConfigJson());
+        copy.setUpdatedAt(Instant.now());
+        CertificateTemplateEntity saved = templateRepo.saveAndFlush(copy);
+        auditService.record(orgId, actorUserId, "CERTIFICATE_TEMPLATE_APPLIED", "CertificateTemplate", saved.getId().toString(),
+                "{\"sourceId\":\"" + sourceTemplateId + "\"}");
+        return toTemplateDto(saved);
+    }
+
+    @Transactional
+    public void deleteTemplate(UUID orgId, UUID tournamentId, UUID templateId, UUID actorUserId) {
+        requireTournamentMeta(orgId, tournamentId);
+        CertificateTemplateEntity tpl = templateRepo.findByIdAndOrganizationId(templateId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found."));
+        jdbcTemplate.update("UPDATE certificates SET template_id = NULL WHERE template_id = ? AND organization_id = ?", templateId, orgId);
+        templateRepo.delete(tpl);
+        auditService.record(orgId, actorUserId, "CERTIFICATE_TEMPLATE_DELETED", "CertificateTemplate", templateId.toString(), "{}");
     }
 
     @Transactional
@@ -367,7 +468,7 @@ public class CertificateService {
                 };
                 CertificateTemplateEntity tpl = resolveTemplateForType(orgId, tournamentId, certType, requestedTpl, allTpls);
                 UUID photoId = resolvePhotoAsset(orgId, regId, overrides, existingPhotos);
-                saveIfAbsent(orgId, tournamentId, rec.categoryId(), regId, tpl.getId(), certType,
+                saveIfAbsent(orgId, tournamentId, rec.categoryId(), regId, tpl, certType,
                         rec.participantName(), award, rec.categoryName(), photoId, actorUserId);
             }
         } else {
@@ -381,7 +482,7 @@ public class CertificateService {
                     String award = "PODIUM".equals(scope) ? st.awardLabel() : "Participant";
                     CertificateTemplateEntity tpl = resolveTemplateForType(orgId, tournamentId, certType, requestedTpl, allTpls);
                     UUID photoId = resolvePhotoAsset(orgId, st.registrationId(), overrides, existingPhotos);
-                    saveIfAbsent(orgId, tournamentId, cat.categoryId(), st.registrationId(), tpl.getId(), certType,
+                    saveIfAbsent(orgId, tournamentId, cat.categoryId(), st.registrationId(), tpl, certType,
                             st.participantName(), award, cat.categoryName(), photoId, actorUserId);
                 }
             }
@@ -392,7 +493,7 @@ public class CertificateService {
                     if (req != null && req.categoryId() != null && !req.categoryId().equals(rec.categoryId())) continue;
                     CertificateTemplateEntity tpl = resolveTemplateForType(orgId, tournamentId, "PARTICIPATION", requestedTpl, allTpls);
                     UUID photoId = resolvePhotoAsset(orgId, rec.registrationId(), overrides, existingPhotos);
-                    saveIfAbsent(orgId, tournamentId, rec.categoryId(), rec.registrationId(), tpl.getId(), "PARTICIPATION",
+                    saveIfAbsent(orgId, tournamentId, rec.categoryId(), rec.registrationId(), tpl, "PARTICIPATION",
                             rec.participantName(), "Participant", rec.categoryName(), photoId, actorUserId);
                 }
             }
@@ -409,9 +510,13 @@ public class CertificateService {
         CertificateEntity cert = certRepo.findByIdAndOrganizationId(certId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate not found."));
         if (templateId != null) {
-            templateRepo.findByIdAndOrganizationId(templateId, orgId)
+            CertificateTemplateEntity tpl = templateRepo.findByIdAndOrganizationId(templateId, orgId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found."));
             cert.setTemplateId(templateId);
+            cert.setRenderedSpecJson(serializeTemplateSnapshot(tpl));
+        } else if (cert.getTemplateId() != null) {
+            templateRepo.findByIdAndOrganizationId(cert.getTemplateId(), orgId)
+                    .ifPresent(tpl -> cert.setRenderedSpecJson(serializeTemplateSnapshot(tpl)));
         }
         if (playerPhotoAssetId != null && assetHelper.assetExistsForOrg(orgId, playerPhotoAssetId)) {
             cert.setPlayerPhotoAssetId(playerPhotoAssetId);
@@ -475,36 +580,64 @@ public class CertificateService {
     }
 
     private byte[] buildPdfBytes(UUID orgId, TournamentMeta meta, CertificateEntity cert) {
-        CertificateTemplateEntity tpl = cert.getTemplateId() != null
+        TemplateSnapshot snap = deserializeSnapshot(cert.getRenderedSpecJson());
+        CertificateTemplateEntity tpl = (snap == null && cert.getTemplateId() != null)
                 ? templateRepo.findByIdAndOrganizationId(cert.getTemplateId(), orgId).orElse(null) : null;
 
         String cType = cert.getCertificateType() != null ? cert.getCertificateType()
-                : (tpl != null ? tpl.getTemplateType() : "WINNER");
+                : (snap != null && snap.templateType() != null ? snap.templateType() : (tpl != null ? tpl.getTemplateType() : "WINNER"));
         CertificatePresetDto defaultPreset = listPresets().stream()
                 .filter(p -> p.templateType().equalsIgnoreCase(cType))
                 .findFirst().orElse(listPresets().get(0));
 
-        String title = tpl != null ? tpl.getTitleText() : defaultPreset.titleText();
-        String sub = tpl != null ? tpl.getSubtitleText() : defaultPreset.subtitleText();
-        String pri = tpl != null ? tpl.getPrimaryColor() : defaultPreset.primaryColor();
-        String acc = tpl != null ? tpl.getAccentColor() : defaultPreset.accentColor();
-        String orient = tpl != null ? tpl.getOrientation() : "LANDSCAPE";
-        String bgStyle = tpl != null ? tpl.getBackgroundStyle() : defaultPreset.backgroundStyle();
-        String font = tpl != null ? tpl.getFontFamily() : defaultPreset.fontFamily();
-        String scale = tpl != null ? tpl.getFontSizeScale() : "MEDIUM";
-        String align = tpl != null ? tpl.getTextAlignment() : "CENTER";
-        String dir = tpl != null ? tpl.getDirectorLabel() : "Tournament Director";
-        String dirDesig = tpl != null ? tpl.getDirectorDesignation() : "Organizer Signatory";
-        String ref = tpl != null ? tpl.getRefereeLabel() : "Chief Referee";
-        String refDesig = tpl != null ? tpl.getRefereeDesignation() : "Technical Official";
-        boolean qr = tpl == null || tpl.isShowQr();
-        boolean includePhoto = tpl == null || tpl.isIncludePlayerPhoto();
+        String presetKey = snap != null && snap.presetKey() != null ? snap.presetKey()
+                : (tpl != null ? tpl.getPresetKey() : defaultPreset.presetKey());
+        String title = snap != null && snap.titleText() != null ? snap.titleText()
+                : (tpl != null ? tpl.getTitleText() : defaultPreset.titleText());
+        String sub = snap != null && snap.subtitleText() != null ? snap.subtitleText()
+                : (tpl != null ? tpl.getSubtitleText() : defaultPreset.subtitleText());
+        String pri = snap != null && snap.primaryColor() != null ? snap.primaryColor()
+                : (tpl != null ? tpl.getPrimaryColor() : defaultPreset.primaryColor());
+        String acc = snap != null && snap.accentColor() != null ? snap.accentColor()
+                : (tpl != null ? tpl.getAccentColor() : defaultPreset.accentColor());
+        String orient = snap != null && snap.orientation() != null ? snap.orientation()
+                : (tpl != null ? tpl.getOrientation() : "LANDSCAPE");
+        String bgStyle = snap != null && snap.backgroundStyle() != null ? snap.backgroundStyle()
+                : (tpl != null ? tpl.getBackgroundStyle() : defaultPreset.backgroundStyle());
+        String font = snap != null && snap.fontFamily() != null ? snap.fontFamily()
+                : (tpl != null ? tpl.getFontFamily() : defaultPreset.fontFamily());
+        String scale = snap != null && snap.fontSizeScale() != null ? snap.fontSizeScale()
+                : (tpl != null ? tpl.getFontSizeScale() : "MEDIUM");
+        String align = snap != null && snap.textAlignment() != null ? snap.textAlignment()
+                : (tpl != null ? tpl.getTextAlignment() : "CENTER");
+        String dir = snap != null && snap.directorLabel() != null ? snap.directorLabel()
+                : (tpl != null ? tpl.getDirectorLabel() : "Tournament Director");
+        String dirDesig = snap != null && snap.directorDesignation() != null ? snap.directorDesignation()
+                : (tpl != null ? tpl.getDirectorDesignation() : "Organizer Signatory");
+        String ref = snap != null && snap.refereeLabel() != null ? snap.refereeLabel()
+                : (tpl != null ? tpl.getRefereeLabel() : "Chief Referee");
+        String refDesig = snap != null && snap.refereeDesignation() != null ? snap.refereeDesignation()
+                : (tpl != null ? tpl.getRefereeDesignation() : "Technical Official");
+        boolean qr = snap != null ? snap.showQr() : (tpl == null || tpl.isShowQr());
+        boolean includePhoto = snap != null ? snap.includePlayerPhoto() : (tpl == null || tpl.isIncludePlayerPhoto());
 
-        UUID orgLogoId = tpl != null && tpl.getOrgLogoAssetId() != null ? tpl.getOrgLogoAssetId() : meta.defaultOrgLogoAssetId();
-        UUID tourneyLogoId = tpl != null ? tpl.getTournamentLogoAssetId() : null;
+        UUID orgLogoId = snap != null ? (snap.orgLogoAssetId() != null ? snap.orgLogoAssetId() : meta.defaultOrgLogoAssetId())
+                : (tpl != null && tpl.getOrgLogoAssetId() != null ? tpl.getOrgLogoAssetId() : meta.defaultOrgLogoAssetId());
+        UUID tourneyLogoId = snap != null ? snap.tournamentLogoAssetId() : (tpl != null ? tpl.getTournamentLogoAssetId() : null);
+        UUID sig1Id = snap != null ? snap.signature1AssetId() : (tpl != null ? tpl.getSignature1AssetId() : null);
+        UUID sig2Id = snap != null ? snap.signature2AssetId() : (tpl != null ? tpl.getSignature2AssetId() : null);
+        UUID bgImgId = snap != null ? snap.backgroundImageAssetId() : (tpl != null ? tpl.getBackgroundImageAssetId() : null);
+        double bgOpacity = snap != null ? snap.backgroundOpacity() : (tpl != null ? tpl.getBackgroundOpacity() : 0.18);
+        String layoutJson = snap != null ? snap.layoutConfigJson() : (tpl != null ? tpl.getLayoutConfigJson() : null);
+
         byte[] orgLogo = loadAssetBytesSafe(orgId, orgLogoId);
         byte[] tourneyLogo = loadAssetBytesSafe(orgId, tourneyLogoId);
+        byte[] sig1Bytes = loadAssetBytesSafe(orgId, sig1Id);
+        byte[] sig2Bytes = loadAssetBytesSafe(orgId, sig2Id);
+        byte[] bgImgBytes = loadAssetBytesSafe(orgId, bgImgId);
         byte[] playerPhoto = includePhoto ? loadAssetBytesSafe(orgId, cert.getPlayerPhotoAssetId()) : null;
+
+        CertificatePdfGenerator.CertificateLayoutOptions layoutOptions = parseLayoutOptions(layoutJson);
 
         String issueDate = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
                 .withZone(ZoneOffset.UTC)
@@ -512,7 +645,7 @@ public class CertificateService {
 
         return CertificatePdfGenerator.generatePdf(new CertificatePdfGenerator.CertificatePdfSpec(
                 cType,
-                tpl != null ? tpl.getPresetKey() : defaultPreset.presetKey(),
+                presetKey,
                 orient,
                 bgStyle,
                 font,
@@ -540,7 +673,12 @@ public class CertificateService {
                 includePhoto,
                 orgLogo,
                 tourneyLogo,
-                playerPhoto
+                playerPhoto,
+                sig1Bytes,
+                sig2Bytes,
+                bgImgBytes,
+                bgOpacity,
+                layoutOptions
         ));
     }
 
@@ -562,7 +700,7 @@ public class CertificateService {
     }
 
     private void saveIfAbsent(
-            UUID orgId, UUID tournamentId, UUID categoryId, UUID regId, UUID templateId, String certType,
+            UUID orgId, UUID tournamentId, UUID categoryId, UUID regId, CertificateTemplateEntity tpl, String certType,
             String recipientName, String awardTitle, String categoryName, UUID photoAssetId, UUID actorUserId
     ) {
         if (!certRepo.existsByTournamentIdAndRegistrationIdAndAwardTitle(tournamentId, regId, awardTitle)) {
@@ -571,16 +709,66 @@ public class CertificateService {
             cert.setTournamentId(tournamentId);
             cert.setCategoryId(categoryId);
             cert.setRegistrationId(regId);
-            cert.setTemplateId(templateId);
+            cert.setTemplateId(tpl != null ? tpl.getId() : null);
             cert.setCertificateType(certType);
             cert.setVerificationCode("MA-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
             cert.setRecipientName(recipientName);
             cert.setAwardTitle(awardTitle);
             cert.setCategoryName(categoryName);
             cert.setPlayerPhotoAssetId(photoAssetId);
+            cert.setRenderedSpecJson(tpl != null ? serializeTemplateSnapshot(tpl) : null);
             cert.setStatus("ISSUED");
             cert.setIssuedByUserId(actorUserId);
             certRepo.saveAndFlush(cert);
+        }
+    }
+
+    private record TemplateSnapshot(
+            String templateType, String presetKey, String orientation, String backgroundStyle,
+            String fontFamily, String fontSizeScale, String textAlignment, String titleText, String subtitleText,
+            String primaryColor, String accentColor, boolean showQr, boolean includePlayerPhoto,
+            UUID orgLogoAssetId, UUID tournamentLogoAssetId, UUID signature1AssetId, UUID signature2AssetId,
+            UUID backgroundImageAssetId, double backgroundOpacity,
+            String directorLabel, String directorDesignation, String refereeLabel, String refereeDesignation,
+            String layoutConfigJson
+    ) {}
+
+    private String serializeTemplateSnapshot(CertificateTemplateEntity t) {
+        try {
+            return objectMapper.writeValueAsString(new TemplateSnapshot(
+                    t.getTemplateType(), t.getPresetKey(), t.getOrientation(), t.getBackgroundStyle(),
+                    t.getFontFamily(), t.getFontSizeScale(), t.getTextAlignment(), t.getTitleText(), t.getSubtitleText(),
+                    t.getPrimaryColor(), t.getAccentColor(), t.isShowQr(), t.isIncludePlayerPhoto(),
+                    t.getOrgLogoAssetId(), t.getTournamentLogoAssetId(), t.getSignature1AssetId(), t.getSignature2AssetId(),
+                    t.getBackgroundImageAssetId(), t.getBackgroundOpacity(),
+                    t.getDirectorLabel(), t.getDirectorDesignation(), t.getRefereeLabel(), t.getRefereeDesignation(),
+                    t.getLayoutConfigJson()
+            ));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private TemplateSnapshot deserializeSnapshot(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, TemplateSnapshot.class);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private CertificatePdfGenerator.CertificateLayoutOptions parseLayoutOptions(String layoutJson) {
+        if (layoutJson == null || layoutJson.isBlank()) {
+            return CertificatePdfGenerator.CertificateLayoutOptions.defaults();
+        }
+        try {
+            CertificatePdfGenerator.CertificateLayoutOptions parsed = objectMapper.readValue(
+                    layoutJson, CertificatePdfGenerator.CertificateLayoutOptions.class
+            );
+            return parsed != null ? parsed : CertificatePdfGenerator.CertificateLayoutOptions.defaults();
+        } catch (Exception ex) {
+            return CertificatePdfGenerator.CertificateLayoutOptions.defaults();
         }
     }
 
@@ -735,11 +923,13 @@ public class CertificateService {
 
     private TemplateDto toTemplateDto(CertificateTemplateEntity t) {
         return new TemplateDto(
-                t.getId(), t.getName(), t.getTemplateType(), t.getPresetKey(),
+                t.getId(), t.getTournamentId(), t.getName(), t.getTemplateType(), t.getPresetKey(),
                 t.getOrientation(), t.getBackgroundStyle(), t.getFontFamily(),
                 t.getFontSizeScale(), t.getTextAlignment(),
                 t.getTitleText(), t.getSubtitleText(), t.getPrimaryColor(), t.getAccentColor(),
                 t.isShowQr(), t.isIncludePlayerPhoto(), t.getOrgLogoAssetId(), t.getTournamentLogoAssetId(),
+                t.getSignature1AssetId(), t.getSignature2AssetId(), t.getBackgroundImageAssetId(),
+                t.getBackgroundOpacity(), t.isOrgReusable(),
                 t.getDirectorLabel(), t.getDirectorDesignation(), t.getRefereeLabel(), t.getRefereeDesignation(),
                 t.getLayoutConfigJson(), t.getStatus()
         );

@@ -141,11 +141,38 @@ public class PlayerService {
             List<ImportRowResultDto> rows
     ) {}
 
+    public record BulkPlayerActionRequest(
+            String action,
+            String scope,
+            List<UUID> playerIds,
+            String reason
+    ) {}
+
+    public record BulkPlayerFailureDto(
+            UUID playerId,
+            String playerCode,
+            String fullName,
+            String reason
+    ) {}
+
+    public record BulkPlayerActionResultDto(
+            String action,
+            String scope,
+            int processed,
+            int succeeded,
+            int skipped,
+            int failed,
+            List<BulkPlayerFailureDto> failures,
+            String summary
+    ) {}
+
+    public record StatusReasonRequest(String reason) {}
+
     @Transactional(readOnly = true)
     public List<PlayerDto> listPlayers(UUID orgId, String search, String statusFilter) {
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         String st = statusFilter == null ? "" : statusFilter.trim().toUpperCase(Locale.ROOT);
-        return playerRepo.findByOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+        return playerRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId).stream()
                 .filter(p -> st.isEmpty() || "ALL".equals(st) || st.equals(p.getVerificationStatus()))
                 .filter(p -> q.isEmpty()
                         || p.getFullName().toLowerCase(Locale.ROOT).contains(q)
@@ -206,14 +233,14 @@ public class PlayerService {
     public PlayerDto create(UUID orgId, UUID actorUserId, CreatePlayerRequest req) {
         String email = req.email() != null && !req.email().isBlank() ? req.email().trim().toLowerCase(Locale.ROOT) : null;
         if (email != null && !Boolean.TRUE.equals(req.allowDuplicate())
-                && playerRepo.findFirstByOrganizationIdAndEmailIgnoreCase(orgId, email).isPresent()) {
+                && playerRepo.findFirstByOrganizationIdAndEmailIgnoreCaseAndDeletedAtIsNull(orgId, email).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Duplicate player detected with email " + email + ". Confirm duplicate override or select existing player.");
         }
 
         boolean minor = computeIsMinor(req.dateOfBirth());
         Instant now = Instant.now();
-        long seq = playerRepo.countByOrganizationId(orgId) + 1;
+        long seq = playerRepo.countByOrganizationIdAndDeletedAtIsNull(orgId) + 1;
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
         String code = String.format("PID-%04d-%s", seq, suffix);
 
@@ -414,7 +441,7 @@ public class PlayerService {
                 rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "ERROR", "Invalid gender (MALE/FEMALE/OTHER)."));
                 continue;
             }
-            if (!email.isBlank() && (!seenEmails.add(email) || playerRepo.findFirstByOrganizationIdAndEmailIgnoreCase(orgId, email).isPresent())) {
+            if (!email.isBlank() && (!seenEmails.add(email) || playerRepo.findFirstByOrganizationIdAndEmailIgnoreCaseAndDeletedAtIsNull(orgId, email).isPresent())) {
                 rows.add(new ParsedCsvRow(i + 1, fullName, email, phone, gender, club, "DUPLICATE", "Email already exists in organization or batch."));
                 continue;
             }
@@ -557,8 +584,160 @@ public class PlayerService {
         return fallback.isEmpty() ? null : fallback.get(0);
     }
 
+    @Transactional
+    public PlayerDto updateVerificationStatus(
+            UUID orgId, UUID playerId, UUID actorUserId, String targetStatus, String reason
+    ) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        String norm = targetStatus != null ? targetStatus.trim().toUpperCase(Locale.ROOT) : "";
+        if (!"VERIFIED".equals(norm) && !"REJECTED".equals(norm) && !"PENDING".equals(norm)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported verification status: " + targetStatus);
+        }
+        if ("VERIFIED".equals(norm)) {
+            if (p.getFullName() == null || p.getFullName().isBlank() || p.getGender() == null || p.getGender().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Full Name and Gender are required before verifying an athlete.");
+            }
+        }
+        Instant now = Instant.now();
+        p.setVerificationStatus(norm, now);
+        PlayerEntity saved = playerRepo.saveAndFlush(p);
+        String details = reason != null && !reason.isBlank()
+                ? "{\"status\":\"" + norm + "\",\"reason\":\"" + sanitizeText(reason).replace("\"", "'") + "\"}"
+                : "{\"status\":\"" + norm + "\"}";
+        auditService.record(orgId, actorUserId, "PLAYER_" + norm, "PLAYER", playerId.toString(), details);
+        return toDto(saved);
+    }
+
+    @Transactional
+    public BulkPlayerActionResultDto bulkAction(UUID orgId, UUID actorUserId, BulkPlayerActionRequest req) {
+        if (req == null || req.action() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bulk action is required (VERIFY or REJECT).");
+        }
+        String action = req.action().trim().toUpperCase(Locale.ROOT);
+        if (!"VERIFY".equals(action) && !"REJECT".equals(action)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bulk action: " + action);
+        }
+        String scope = req.scope() != null ? req.scope().trim().toUpperCase(Locale.ROOT) : "SELECTED";
+        if (!"SELECTED".equals(scope) && !"ALL_PENDING".equals(scope)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported bulk scope: " + scope);
+        }
+
+        List<PlayerEntity> orgPlayers = playerRepo.findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(orgId);
+        List<PlayerEntity> targets;
+        if ("ALL_PENDING".equals(scope)) {
+            targets = orgPlayers.stream()
+                    .filter(p -> "PENDING".equalsIgnoreCase(p.getVerificationStatus()))
+                    .toList();
+        } else {
+            if (req.playerIds() == null || req.playerIds().isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one player.");
+            }
+            Set<UUID> wanted = new HashSet<>(req.playerIds());
+            targets = orgPlayers.stream().filter(p -> wanted.contains(p.getId())).toList();
+        }
+
+        String targetStatus = "VERIFY".equals(action) ? "VERIFIED" : "REJECTED";
+        Instant now = Instant.now();
+        int succeeded = 0;
+        int skipped = 0;
+        int failed = 0;
+        List<BulkPlayerFailureDto> failures = new ArrayList<>();
+
+        for (PlayerEntity p : targets) {
+            if (!"PENDING".equalsIgnoreCase(p.getVerificationStatus())) {
+                skipped++;
+                failures.add(new BulkPlayerFailureDto(
+                        p.getId(), p.getPlayerCode(), p.getFullName(),
+                        "Skipped: athlete is already " + p.getVerificationStatus() + " (only PENDING athletes can be bulk-processed)."
+                ));
+                continue;
+            }
+            if ("VERIFY".equals(action)) {
+                String validationErr = validatePlayerRecordForVerification(p);
+                if (validationErr != null) {
+                    failed++;
+                    failures.add(new BulkPlayerFailureDto(p.getId(), p.getPlayerCode(), p.getFullName(), validationErr));
+                    continue;
+                }
+            }
+            p.setVerificationStatus(targetStatus, now);
+            playerRepo.save(p);
+            succeeded++;
+        }
+        playerRepo.flush();
+
+        String verb = "VERIFY".equals(action) ? "verified" : "rejected";
+        String summary = String.format(
+                "%d player(s) %s (%d processed, %d skipped, %d invalid/failed).",
+                succeeded, verb, targets.size(), skipped, failed
+        );
+        auditService.record(orgId, actorUserId, "PLAYERS_BULK_" + targetStatus, "PLAYER", orgId.toString(),
+                "{\"scope\":\"" + scope + "\",\"succeeded\":" + succeeded + ",\"skipped\":" + skipped + ",\"failed\":" + failed + "}");
+        return new BulkPlayerActionResultDto(action, scope, targets.size(), succeeded, skipped, failed, failures, summary);
+    }
+
+    @Transactional
+    public void deletePlayer(UUID orgId, UUID playerId, UUID actorUserId) {
+        PlayerEntity p = findOwned(orgId, playerId);
+        Integer activeRegs = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM registrations r
+                JOIN registration_participants rp ON rp.registration_id = r.id
+                WHERE rp.player_id = ? AND r.organization_id = ?
+                  AND r.status IN ('APPROVED', 'RESERVED', 'PENDING', 'WAITLISTED', 'CHECKED_IN')
+                """, Integer.class, playerId, orgId);
+        if (activeRegs != null && activeRegs > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot delete athlete while " + activeRegs + " active tournament registration(s) exist. Withdraw or reject tournament entries first.");
+        }
+
+        Integer activeMatches = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM match_participants mp
+                JOIN matches m ON m.id = mp.match_id
+                JOIN registration_participants rp ON rp.registration_id = mp.registration_id
+                WHERE rp.player_id = ? AND m.organization_id = ?
+                  AND m.status IN ('SCHEDULED', 'CALLED', 'WARMUP', 'IN_PROGRESS', 'LIVE')
+                """, Integer.class, playerId, orgId);
+        if (activeMatches != null && activeMatches > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot delete athlete referenced by scheduled or live matches.");
+        }
+
+        Integer totalHistory = jdbcTemplate.queryForObject("""
+                SELECT (
+                    (SELECT COUNT(*) FROM registration_participants WHERE player_id = ?) +
+                    (SELECT COUNT(*) FROM player_rating_history WHERE player_id = ?)
+                )
+                """, Integer.class, playerId, playerId);
+
+        if (totalHistory == null || totalHistory == 0) {
+            profileRepo.findByPlayerId(playerId).ifPresent(profileRepo::delete);
+            playerRepo.delete(p);
+        } else {
+            p.markDeleted(Instant.now());
+            playerRepo.saveAndFlush(p);
+        }
+        auditService.record(orgId, actorUserId, "PLAYER_DELETED", "PLAYER", playerId.toString(),
+                "{\"code\":\"" + p.getPlayerCode() + "\"}");
+    }
+
+    private String validatePlayerRecordForVerification(PlayerEntity p) {
+        if (p.getFullName() == null || p.getFullName().isBlank()) {
+            return "Incomplete record: Full Name is required.";
+        }
+        if (p.getGender() == null || p.getGender().isBlank()) {
+            return "Incomplete record: Gender is required.";
+        }
+        if ((p.getEmail() == null || p.getEmail().isBlank()) && (p.getPhone() == null || p.getPhone().isBlank())) {
+            return "Incomplete record: at least an email or mobile number is required before verification.";
+        }
+        if (p.isMinor() && !consentRepo.existsByPlayerIdAndAcceptedTrue(p.getId())) {
+            return "Minor athlete (U18) requires recorded guardian consent before verification.";
+        }
+        return null;
+    }
+
     private PlayerEntity findOwned(UUID orgId, UUID playerId) {
-        return playerRepo.findByIdAndOrganizationId(playerId, orgId)
+        return playerRepo.findByIdAndOrganizationIdAndDeletedAtIsNull(playerId, orgId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found."));
     }
 

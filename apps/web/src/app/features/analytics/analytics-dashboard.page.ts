@@ -53,6 +53,12 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 }
               </select>
             }
+            <a [href]="summaryExportUrl('pdf')" class="rounded-lg bg-white/15 hover:bg-white/25 text-white px-3 py-2 text-xs font-semibold">
+              Summary PDF
+            </a>
+            <a [href]="summaryExportUrl('xlsx')" class="rounded-lg bg-white/15 hover:bg-white/25 text-white px-3 py-2 text-xs font-semibold">
+              Summary Excel
+            </a>
             <a routerLink="/app/reports/new" class="rounded-lg bg-white text-[#06182F] hover:bg-slate-100 px-3.5 py-2 text-xs font-bold">
               + Generate Report
             </a>
@@ -197,5 +203,13 @@ export class AnalyticsDashboardPage implements OnInit {
     const orgId = this.auth.activeOrganization()?.id;
     if (!orgId) return;
     this.api.getOrgAnalytics(orgId, tid).subscribe((a) => this.analytics.set(a));
+  }
+
+  protected summaryExportUrl(format: 'pdf' | 'xlsx' | 'csv'): string {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId) return '#';
+    const tid = this.routeTournamentId || this.selectedTournamentId;
+    const qs = tid ? `&tournamentId=${encodeURIComponent(tid)}` : '';
+    return `/api/v1/organizations/${orgId}/reports/player-tournament-summary/export?format=${format}${qs}`;
   }
 }

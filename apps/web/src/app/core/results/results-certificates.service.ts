@@ -99,12 +99,50 @@ export interface CertificateTemplateDto {
   includePlayerPhoto?: boolean;
   orgLogoAssetId?: string | null;
   tournamentLogoAssetId?: string | null;
+  signature1AssetId?: string | null;
+  signature2AssetId?: string | null;
+  backgroundImageAssetId?: string | null;
+  backgroundOpacity?: number;
+  orgReusable?: boolean;
+  tournamentId?: string | null;
   directorLabel: string;
   directorDesignation?: string;
   refereeLabel: string;
   refereeDesignation?: string;
   layoutConfigJson?: string | null;
   status: string;
+}
+
+export interface CertificateLayoutConfig {
+  titleFontSize: number;
+  subtitleFontSize: number;
+  recipientFontSize: number;
+  fontWeight: 'BOLD' | 'NORMAL';
+  titleColor: string;
+  subtitleColor: string;
+  recipientColor: string;
+  letterSpacing: number;
+  lineHeight: number;
+  backgroundColor: string;
+  backgroundFit: 'COVER' | 'CONTAIN' | 'CENTER';
+  borderThickness: number;
+  borderColor: string;
+  headerYPct: number;
+  titleYPct: number;
+  subtitleYPct: number;
+  recipientYPct: number;
+  sig1XPct: number;
+  sig1YPct: number;
+  sig1Width: number;
+  sig1Height: number;
+  sig2XPct: number;
+  sig2YPct: number;
+  sig2Width: number;
+  sig2Height: number;
+  qrXPct: number;
+  qrYPct: number;
+  logoSize: number;
+  photoWidth: number;
 }
 
 export interface CertificateDto {
@@ -133,6 +171,7 @@ export interface CertificatesWorkspaceDto {
   defaultOrgLogoAssetId?: string | null;
   presets?: CertificatePresetDto[];
   templates: CertificateTemplateDto[];
+  reusableTemplates?: CertificateTemplateDto[];
   eligibleRecipients?: EligibleRecipientDto[];
   certificates: CertificateDto[];
   totalIssued: number;
@@ -170,6 +209,16 @@ export interface SaveCertificateTemplatePayload {
   includePlayerPhoto?: boolean;
   orgLogoAssetId?: string | null;
   tournamentLogoAssetId?: string | null;
+  signature1AssetId?: string | null;
+  signature2AssetId?: string | null;
+  backgroundImageAssetId?: string | null;
+  backgroundOpacity?: number;
+  orgReusable?: boolean;
+  clearOrgLogo?: boolean;
+  clearTournamentLogo?: boolean;
+  clearSignature1?: boolean;
+  clearSignature2?: boolean;
+  clearBackgroundImage?: boolean;
   directorLabel?: string;
   directorDesignation?: string;
   refereeLabel?: string;
@@ -232,7 +281,7 @@ export class ResultsCertificatesApiService {
   uploadCertificateAsset(
     orgId: string,
     tournamentId: string,
-    kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO' | 'PLAYER_PHOTO',
+    kind: 'ORG_LOGO' | 'TOURNAMENT_LOGO' | 'PLAYER_PHOTO' | 'SIGNATURE_1' | 'SIGNATURE_2' | 'BACKGROUND_IMAGE',
     file: File,
   ) {
     const fd = new FormData();
@@ -253,6 +302,27 @@ export class ResultsCertificatesApiService {
         this.http.post<CertificateTemplateDto>(
           `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/templates`,
           payload,
+        ),
+      ),
+    );
+  }
+
+  applyReusableTemplate(orgId: string, tournamentId: string, sourceTemplateId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CertificateTemplateDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/templates/${sourceTemplateId}/apply`,
+          {},
+        ),
+      ),
+    );
+  }
+
+  deleteTemplate(orgId: string, tournamentId: string, templateId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.delete<void>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/templates/${templateId}`,
         ),
       ),
     );

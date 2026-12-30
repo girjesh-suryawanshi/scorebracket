@@ -188,7 +188,7 @@ public class OrganizationDashboardService {
                 ? countWhere("SELECT COUNT(*) FROM registrations WHERE organization_id = ?", orgId)
                 : 0L;
         long players = tableExists("players")
-                ? countWhere("SELECT COUNT(*) FROM players WHERE organization_id = ?", orgId)
+                ? countWhere("SELECT COUNT(*) FROM players WHERE organization_id = ? AND deleted_at IS NULL", orgId)
                 : 0L;
         long categories = tableExists("tournament_categories") && tableExists("tournaments")
                 ? countWhere(

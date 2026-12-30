@@ -486,7 +486,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     const raw: Omit<WorkflowStepItem, 'number'>[] = [
       { label: 'Create Tournament', route: `/app/tournaments/${tid}/wizard`, status: 'COMPLETED', description: 'Tournament basics created' },
       { label: 'Sports & Categories', route: `/app/tournaments/${tid}/categories`, status: hasCats ? 'COMPLETED' : 'ACTION_REQUIRED', description: 'Define competition events' },
-      { label: 'Rules & Eligibility', route: `/app/tournaments/${tid}/staff-rules`, status: hasCats ? 'COMPLETED' : 'WAITING', description: 'Scoring preset & entry limits' },
+      { label: 'Rules & Eligibility', route: `/app/tournaments/${tid}/rules`, status: hasCats ? 'COMPLETED' : 'WAITING', description: 'Scoring preset & entry limits' },
       { label: 'Configure Registration', route: `/app/tournaments/${tid}/form-builder`, status: hasFormFields || isPublished ? 'COMPLETED' : hasCats ? 'IN_PROGRESS' : 'WAITING', description: 'Registration fields & rules' },
       { label: 'Publish Registration', route: `/app/tournaments/${tid}/overview`, status: regOpened ? 'COMPLETED' : isPublished ? 'ACTION_REQUIRED' : 'WAITING', description: 'Open public link & QR registration' },
       { label: 'Review & Approve', route: `/app/tournaments/${tid}/registrations`, status: t.pendingCount > 0 ? 'ACTION_REQUIRED' : hasRegs ? 'COMPLETED' : regOpened ? 'IN_PROGRESS' : 'WAITING', description: 'Verify players & approve entries' },

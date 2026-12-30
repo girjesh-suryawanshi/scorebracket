@@ -546,7 +546,7 @@ public class PublicTournamentService {
                        p.elo_rating, p.matches_played, p.matches_won
                 FROM players p
                 JOIN organizations o ON o.id = p.organization_id
-                WHERE (p.matches_played > 0 OR p.elo_rating <> 1200)
+                WHERE p.deleted_at IS NULL AND (p.matches_played > 0 OR p.elo_rating <> 1200)
                   AND (? = '' OR LOWER(p.full_name) LIKE '%' || ? || '%' OR LOWER(COALESCE(p.club_name, '')) LIKE '%' || ? || '%')
                   AND (? = '' OR LOWER(COALESCE(p.city, '')) LIKE '%' || ? || '%')
                 ORDER BY p.elo_rating DESC, p.matches_won DESC, p.full_name ASC

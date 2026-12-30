@@ -7,13 +7,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 interface PlayerRepository extends JpaRepository<PlayerEntity, UUID> {
-    List<PlayerEntity> findByOrganizationIdOrderByCreatedAtDesc(UUID organizationId);
+    List<PlayerEntity> findByOrganizationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID organizationId);
 
-    Optional<PlayerEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
+    Optional<PlayerEntity> findByIdAndOrganizationIdAndDeletedAtIsNull(UUID id, UUID organizationId);
 
-    Optional<PlayerEntity> findFirstByOrganizationIdAndEmailIgnoreCase(UUID organizationId, String email);
+    Optional<PlayerEntity> findFirstByOrganizationIdAndEmailIgnoreCaseAndDeletedAtIsNull(UUID organizationId, String email);
 
-    long countByOrganizationId(UUID organizationId);
+    long countByOrganizationIdAndDeletedAtIsNull(UUID organizationId);
 }
 
 interface PlayerProfileRepository extends JpaRepository<PlayerProfileEntity, UUID> {

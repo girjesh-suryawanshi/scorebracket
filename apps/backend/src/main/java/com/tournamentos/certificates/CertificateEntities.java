@@ -20,7 +20,7 @@ class CertificateTemplateEntity {
     @Column(name = "organization_id", nullable = false)
     private UUID organizationId;
 
-    @Column(name = "tournament_id", nullable = false)
+    @Column(name = "tournament_id")
     private UUID tournamentId;
 
     @Column(nullable = false, length = 140)
@@ -86,6 +86,24 @@ class CertificateTemplateEntity {
     @Column(name = "layout_config_json", columnDefinition = "TEXT")
     private String layoutConfigJson;
 
+    @Column(name = "is_org_reusable", nullable = false)
+    private boolean orgReusable = false;
+
+    @Column(name = "signature1_asset_id")
+    private UUID signature1AssetId;
+
+    @Column(name = "signature2_asset_id")
+    private UUID signature2AssetId;
+
+    @Column(name = "background_image_asset_id")
+    private UUID backgroundImageAssetId;
+
+    @Column(name = "background_opacity", nullable = false)
+    private double backgroundOpacity = 0.18;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
+
     @Column(nullable = false, length = 32)
     private String status = "ACTIVE";
 
@@ -136,6 +154,18 @@ class CertificateTemplateEntity {
     public void setRefereeDesignation(String refereeDesignation) { this.refereeDesignation = refereeDesignation; }
     public String getLayoutConfigJson() { return layoutConfigJson; }
     public void setLayoutConfigJson(String layoutConfigJson) { this.layoutConfigJson = layoutConfigJson; }
+    public boolean isOrgReusable() { return orgReusable; }
+    public void setOrgReusable(boolean orgReusable) { this.orgReusable = orgReusable; }
+    public UUID getSignature1AssetId() { return signature1AssetId; }
+    public void setSignature1AssetId(UUID signature1AssetId) { this.signature1AssetId = signature1AssetId; }
+    public UUID getSignature2AssetId() { return signature2AssetId; }
+    public void setSignature2AssetId(UUID signature2AssetId) { this.signature2AssetId = signature2AssetId; }
+    public UUID getBackgroundImageAssetId() { return backgroundImageAssetId; }
+    public void setBackgroundImageAssetId(UUID backgroundImageAssetId) { this.backgroundImageAssetId = backgroundImageAssetId; }
+    public double getBackgroundOpacity() { return backgroundOpacity; }
+    public void setBackgroundOpacity(double backgroundOpacity) { this.backgroundOpacity = backgroundOpacity; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 }
@@ -150,7 +180,7 @@ class CertificateEntity {
     @Column(name = "organization_id", nullable = false)
     private UUID organizationId;
 
-    @Column(name = "tournament_id", nullable = false)
+    @Column(name = "tournament_id")
     private UUID tournamentId;
 
     @Column(name = "category_id")
@@ -195,6 +225,9 @@ class CertificateEntity {
     @Column(name = "issued_at", nullable = false, updatable = false)
     private Instant issuedAt = Instant.now();
 
+    @Column(name = "rendered_spec_json", columnDefinition = "TEXT")
+    private String renderedSpecJson;
+
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
@@ -227,4 +260,6 @@ class CertificateEntity {
     public UUID getIssuedByUserId() { return issuedByUserId; }
     public void setIssuedByUserId(UUID issuedByUserId) { this.issuedByUserId = issuedByUserId; }
     public Instant getIssuedAt() { return issuedAt; }
+    public String getRenderedSpecJson() { return renderedSpecJson; }
+    public void setRenderedSpecJson(String renderedSpecJson) { this.renderedSpecJson = renderedSpecJson; }
 }

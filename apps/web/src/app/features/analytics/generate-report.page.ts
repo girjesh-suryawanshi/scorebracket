@@ -34,6 +34,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
           <div>
             <label for="rep-type" class="block text-xs font-semibold text-[#334155] mb-1">Report Type</label>
             <select id="rep-type" formControlName="reportType" class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm">
+              <option value="PLAYER_TOURNAMENT_SUMMARY">Player Tournament Summary (Entries, Check-In &amp; Results)</option>
               <option value="TOURNAMENT_SUMMARY">Tournament Summary</option>
               <option value="RESULTS_WINNERS">Results &amp; Winners</option>
               <option value="PLAYER_LIST">Player Directory</option>

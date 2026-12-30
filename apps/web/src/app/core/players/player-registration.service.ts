@@ -29,6 +29,17 @@ export interface PlayerDto extends Record<string, unknown> {
   customAttributesJson?: string | null;
 }
 
+export interface BulkPlayerActionResultDto {
+  action: 'VERIFY' | 'REJECT' | string;
+  scope: 'SELECTED' | 'ALL_PENDING' | string;
+  processed: number;
+  succeeded: number;
+  skipped: number;
+  failed: number;
+  failures: { playerId: string; playerCode: string; fullName: string; reason: string }[];
+  summary: string;
+}
+
 export interface UniqueIdentityRuleConfig {
   enabled: boolean;
   mode: 'LEGACY' | 'SIMPLE' | 'COMPOSITE' | string;
@@ -433,6 +444,37 @@ export class PlayerRegistrationService {
       switchMap(() =>
         this.http.patch<PlayerDto>(`/api/v1/organizations/${orgId}/players/${playerId}`, payload, { params }),
       ),
+    );
+  }
+
+  verifyPlayer(orgId: string, playerId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() => this.http.post<PlayerDto>(`/api/v1/organizations/${orgId}/players/${playerId}/verify`, {})),
+    );
+  }
+
+  rejectPlayer(orgId: string, playerId: string, reason?: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<PlayerDto>(`/api/v1/organizations/${orgId}/players/${playerId}/reject`, { reason: reason ?? '' }),
+      ),
+    );
+  }
+
+  bulkPlayerAction(
+    orgId: string,
+    payload: { action: 'VERIFY' | 'REJECT'; scope: 'SELECTED' | 'ALL_PENDING'; playerIds?: string[]; reason?: string },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<BulkPlayerActionResultDto>(`/api/v1/organizations/${orgId}/players/bulk-action`, payload),
+      ),
+    );
+  }
+
+  deletePlayer(orgId: string, playerId: string) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() => this.http.delete<void>(`/api/v1/organizations/${orgId}/players/${playerId}`)),
     );
   }
 

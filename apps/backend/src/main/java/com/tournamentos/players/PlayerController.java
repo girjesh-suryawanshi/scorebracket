@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -86,6 +87,54 @@ public class PlayerController {
     ) {
         requirePermission(principal, orgId, "registration.manage");
         return playerService.update(orgId, playerId, principal.userId(), request, verificationStatus);
+    }
+
+    @PostMapping("/bulk-action")
+    @Operation(summary = "Bulk verify or reject pending players in the organization directory")
+    public PlayerService.BulkPlayerActionResultDto bulkAction(
+            @PathVariable UUID orgId,
+            @RequestBody PlayerService.BulkPlayerActionRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.bulkAction(orgId, principal.userId(), request);
+    }
+
+    @PostMapping("/{playerId}/verify")
+    @Operation(summary = "Mark individual player as verified")
+    public PlayerService.PlayerDto verifyPlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.updateVerificationStatus(orgId, playerId, principal.userId(), "VERIFIED", null);
+    }
+
+    @PostMapping("/{playerId}/reject")
+    @Operation(summary = "Reject individual player verification")
+    public PlayerService.PlayerDto rejectPlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @RequestBody(required = false) PlayerService.StatusReasonRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        return playerService.updateVerificationStatus(
+                orgId, playerId, principal.userId(), "REJECTED", request != null ? request.reason() : null
+        );
+    }
+
+    @DeleteMapping("/{playerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Delete or safely archive an athlete from the organization directory")
+    public void deletePlayer(
+            @PathVariable UUID orgId,
+            @PathVariable UUID playerId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requirePermission(principal, orgId, "registration.manage");
+        playerService.deletePlayer(orgId, playerId, principal.userId());
     }
 
     @PostMapping(value = "/{playerId}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

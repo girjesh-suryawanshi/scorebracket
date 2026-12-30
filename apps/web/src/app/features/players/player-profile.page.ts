@@ -1,18 +1,19 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PlayerDto, PlayerRegistrationService, PlayerStatsDto } from '../../core/players/player-registration.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosFileUploadComponent } from '../../shared/ui/tos-file-upload.component';
+import { TosModalShellComponent } from '../../shared/ui/tos-modal.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
 @Component({
   selector: 'app-player-profile-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, AdminLayoutComponent, TosStatusBadgeComponent, MaPlayerAvatarGroupComponent, TosFileUploadComponent],
+  imports: [ReactiveFormsModule, RouterLink, AdminLayoutComponent, TosStatusBadgeComponent, MaPlayerAvatarGroupComponent, TosFileUploadComponent, TosModalShellComponent],
   template: `
     <app-admin-layout
       headerTitle="Player Profile"
@@ -38,16 +39,22 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <h1 class="text-2xl font-bold text-[#06182F]">{{ p.fullName }}</h1>
                     <app-tos-status-badge
                       [label]="p.verificationStatus"
-                      [tone]="p.verificationStatus === 'VERIFIED' ? 'success' : 'warning'"
+                      [tone]="p.verificationStatus === 'VERIFIED' ? 'success' : (p.verificationStatus === 'REJECTED' ? 'danger' : 'warning')"
                     />
                   </div>
                   <p class="text-xs font-mono text-[#64748B] mt-0.5">{{ p.playerCode }} · {{ p.gender }} · {{ p.clubName || 'Independent' }}</p>
                 </div>
               </div>
             </div>
-            @if (p.verificationStatus !== 'VERIFIED') {
-              <button type="button" class="tos-btn-primary" (click)="markVerified()">Verify Athlete</button>
-            }
+            <div class="flex flex-wrap items-center gap-2">
+              @if (p.verificationStatus !== 'VERIFIED') {
+                <button type="button" class="tos-btn-primary cursor-pointer" (click)="markVerified()">✓ Verify Athlete</button>
+              }
+              @if (p.verificationStatus !== 'REJECTED') {
+                <button type="button" class="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 py-2 text-xs font-semibold text-amber-800 cursor-pointer" (click)="markRejected()">✕ Reject Athlete</button>
+              }
+              <button type="button" class="rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-3.5 py-2 text-xs font-semibold text-[#DC2626] cursor-pointer" (click)="deleteConfirmOpen.set(true)">Delete Athlete</button>
+            </div>
           </div>
 
           <div class="grid gap-6 lg:grid-cols-12 items-start">
@@ -65,6 +72,22 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                 <div>
                   <label for="pp-phone" class="block text-xs font-semibold text-[#334155] mb-1">Phone</label>
                   <input id="pp-phone" type="text" class="tos-input" formControlName="phone" />
+                </div>
+                <div>
+                  <label for="pp-gender" class="block text-xs font-semibold text-[#334155] mb-1">Gender</label>
+                  <select id="pp-gender" class="tos-input" formControlName="gender">
+                    <option value="MALE">Male</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="pp-dob" class="block text-xs font-semibold text-[#334155] mb-1">Date of Birth</label>
+                  <input id="pp-dob" type="date" class="tos-input" formControlName="dateOfBirth" />
+                </div>
+                <div>
+                  <label for="pp-city" class="block text-xs font-semibold text-[#334155] mb-1">City</label>
+                  <input id="pp-city" type="text" class="tos-input" formControlName="city" />
                 </div>
                 <div>
                   <label for="pp-club" class="block text-xs font-semibold text-[#334155] mb-1">Club / Academy</label>
@@ -196,23 +219,47 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
         </div>
       }
     </app-admin-layout>
+
+    <app-tos-modal-shell
+      [open]="deleteConfirmOpen()"
+      title="Delete Athlete Record"
+      subtitle="Deletes or archives this athlete record if no active registrations or scheduled matches exist."
+      (closed)="deleteConfirmOpen.set(false)"
+    >
+      @if (player(); as p) {
+        <div class="space-y-3 text-xs">
+          <p class="text-[#334155]">Delete <strong>{{ p.fullName }}</strong> ({{ p.playerCode }})?</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" class="tos-btn-secondary cursor-pointer" (click)="deleteConfirmOpen.set(false)">Cancel</button>
+            <button type="button" class="rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] px-4 py-2 font-semibold text-white cursor-pointer" (click)="confirmDelete()">
+              Confirm Delete
+            </button>
+          </div>
+        </div>
+      }
+    </app-tos-modal-shell>
   `,
 })
 export class PlayerProfilePage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(PlayerRegistrationService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(TosToastService);
 
   protected readonly player = signal<PlayerDto | null>(null);
   protected readonly stats = signal<PlayerStatsDto | null>(null);
+  protected readonly deleteConfirmOpen = signal(false);
   protected readonly Math = Math;
 
   protected readonly profileForm = this.fb.nonNullable.group({
     fullName: ['', Validators.required],
     email: [''],
     phone: [''],
+    gender: ['MALE', Validators.required],
+    dateOfBirth: [''],
+    city: [''],
     clubName: [''],
     playingHand: ['RIGHT'],
     baiId: [''],
@@ -237,20 +284,52 @@ export class PlayerProfilePage implements OnInit {
     const orgId = this.auth.activeOrganization()?.id;
     const p = this.player();
     if (!orgId || !p) return;
-    this.api
-      .updatePlayer(orgId, p.id, { ...this.profileForm.getRawValue(), gender: p.gender, dateOfBirth: p.dateOfBirth }, 'VERIFIED')
-      .subscribe((updated) => {
+    this.api.verifyPlayer(orgId, p.id).subscribe({
+      next: (updated) => {
         this.applyPlayer(updated);
         this.toast.show({ title: 'Athlete verified.', tone: 'success' });
-      });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Verification failed.', tone: 'error' }),
+    });
+  }
+
+  protected markRejected(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const p = this.player();
+    if (!orgId || !p) return;
+    this.api.rejectPlayer(orgId, p.id).subscribe({
+      next: (updated) => {
+        this.applyPlayer(updated);
+        this.toast.show({ title: 'Athlete verification rejected.', tone: 'warning' });
+      },
+      error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Rejection failed.', tone: 'error' }),
+    });
+  }
+
+  protected confirmDelete(): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const p = this.player();
+    if (!orgId || !p) return;
+    this.api.deletePlayer(orgId, p.id).subscribe({
+      next: () => {
+        this.deleteConfirmOpen.set(false);
+        this.toast.show({ title: 'Athlete removed.', tone: 'success' });
+        void this.router.navigateByUrl('/app/players');
+      },
+      error: (err) => {
+        this.deleteConfirmOpen.set(false);
+        this.toast.show({ title: err?.error?.detail ?? 'Cannot delete athlete.', tone: 'error' });
+      },
+    });
   }
 
   protected saveProfile(): void {
     const orgId = this.auth.activeOrganization()?.id;
     const p = this.player();
     if (!orgId || !p) return;
+    const v = this.profileForm.getRawValue();
     this.api
-      .updatePlayer(orgId, p.id, { ...this.profileForm.getRawValue(), gender: p.gender, dateOfBirth: p.dateOfBirth })
+      .updatePlayer(orgId, p.id, { ...v, dateOfBirth: v.dateOfBirth || null })
       .subscribe((updated) => {
         this.applyPlayer(updated);
         this.toast.show({ title: 'Athlete profile saved.', tone: 'success' });
@@ -289,6 +368,9 @@ export class PlayerProfilePage implements OnInit {
       fullName: p.fullName,
       email: p.email ?? '',
       phone: p.phone ?? '',
+      gender: p.gender || 'MALE',
+      dateOfBirth: p.dateOfBirth ?? '',
+      city: p.city ?? '',
       clubName: p.clubName ?? '',
       playingHand: p.playingHand,
       baiId: p.baiId ?? '',

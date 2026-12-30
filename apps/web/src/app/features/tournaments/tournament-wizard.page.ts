@@ -730,7 +730,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         <div>
                           <p class="font-bold text-[#0F172A]">Special Participation Rules (Female, Veterans 45+ &amp; Custom Segments)</p>
                           <p class="text-[11px] text-[#475569]">
-                            Override the default category limit for specific player segments (e.g. normal players max 2, Female max 3, Veterans 45+ max 3+ or unlimited).
+                            Override the default category limit for specific player segments (e.g. normal players max 2, Female max 3, Veterans 45+ max 3).
                           </p>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
@@ -746,7 +746,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                             class="rounded-full bg-white border border-amber-300 px-2.5 py-1 text-[11px] font-semibold text-[#B45309] hover:bg-amber-50 cursor-pointer"
                             (click)="addPresetOverride('VETERANS')"
                           >
-                            + Veterans &gt; 45 (Unlimited)
+                            + Veterans &gt; 45 (Max 3)
                           </button>
                         </div>
                       </div>
@@ -1661,8 +1661,8 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
         matchVeteranCategory: true,
         customFieldKey: null,
         customFieldValue: null,
-        maxCategoriesPerPlayer: null,
-        allowUnlimited: true,
+        maxCategoriesPerPlayer: 3,
+        allowUnlimited: false,
         allowedCategoryIds: [],
       },
     ];

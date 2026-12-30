@@ -140,6 +140,9 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <a [href]="exportUrl('csv')" class="tos-btn-secondary text-xs px-2.5 py-1.5">
                     Export CSV
                   </a>
+                  <a [href]="summaryExportUrl('pdf')" class="tos-btn-primary text-xs px-2.5 py-1.5">
+                    Summary PDF
+                  </a>
                 </div>
               </div>
 
@@ -1040,6 +1043,14 @@ export class TournamentRegistrationsPage implements OnInit {
     const orgId = this.auth.activeOrganization()?.id ?? '';
     const tid = this.tournament()?.id ?? '';
     return this.regApi.getExportUrl(orgId, tid, format, this.statusFilter(), this.categoryFilter, this.searchQuery);
+  }
+
+  protected summaryExportUrl(format: 'pdf' | 'xlsx' | 'csv'): string {
+    const orgId = this.auth.activeOrganization()?.id ?? '';
+    const tid = this.tournament()?.id ?? '';
+    return orgId && tid
+      ? `/api/v1/organizations/${orgId}/reports/player-tournament-summary/export?tournamentId=${tid}&format=${format}`
+      : '#';
   }
 
   protected customFileUrl(orgId: string, tid: string, assetId: string): string {

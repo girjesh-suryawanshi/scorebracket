@@ -83,7 +83,7 @@ test.describe('Phase 17 Analytics, Reports & Notifications', () => {
     });
 
     await page.goto(`/app/tournaments/${tourneyId}/analytics`);
-    await expect(page.getByText('Pune Insights Open')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pune Insights Open' })).toBeVisible();
     await expect(page.getByText('Registrations & Matches by Category')).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/phase17-analytics-1440.png`, fullPage: true });
 
