@@ -1,5 +1,7 @@
 package com.tournamentos.tournaments;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.audit.AuditService;
 import com.tournamentos.categories.CategoryService;
 import com.tournamentos.entitlements.EntitlementService;
@@ -26,6 +28,7 @@ import java.util.UUID;
 @Service
 public class TournamentService {
 
+    private static final ObjectMapper CLUB_MAPPER = new ObjectMapper();
     private static final long MAX_BANNER_BYTES = 5L * 1024L * 1024L;
     private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
             "DRAFT", Set.of("PUBLISHED", "CANCELLED"),
@@ -143,7 +146,8 @@ public class TournamentService {
             List<CategoryService.CategoryDto> categories,
             List<StaffMemberDto> staff,
             List<StatusHistoryDto> statusHistory,
-            ReadinessDto readiness
+            ReadinessDto readiness,
+            List<String> clubOptions
     ) {}
 
     public record CreateTournamentRequest(
@@ -173,7 +177,8 @@ public class TournamentService {
             Boolean publicTournament,
             Boolean checkInEnabled,
             UUID ruleSetId,
-            Integer currentWizardStep
+            Integer currentWizardStep,
+            List<String> clubOptions
     ) {}
 
     public record UpdateTournamentRequest(
@@ -203,7 +208,8 @@ public class TournamentService {
             Boolean publicTournament,
             Boolean checkInEnabled,
             UUID ruleSetId,
-            Integer currentWizardStep
+            Integer currentWizardStep,
+            List<String> clubOptions
     ) {}
 
     public record TransitionRequest(@NotBlank String targetStatus, String reason) {}
@@ -297,6 +303,9 @@ public class TournamentService {
         if (req.wizardPreferencesJson() != null) {
             rawEntity.setWizardPreferencesJson(req.wizardPreferencesJson());
         }
+        if (req.clubOptions() != null) {
+            rawEntity.setClubOptionsJson(serializeClubOptions(req.clubOptions()));
+        }
         TournamentEntity entity = tournamentRepo.save(rawEntity);
 
         historyRepo.save(new TournamentStatusHistoryEntity(
@@ -362,6 +371,7 @@ public class TournamentService {
         if (req.allowWaitlist() != null) entity.setAllowWaitlist(req.allowWaitlist());
         if (req.publicTournament() != null) entity.setPublicTournament(req.publicTournament());
         if (req.checkInEnabled() != null) entity.setCheckInEnabled(req.checkInEnabled());
+        if (req.clubOptions() != null) entity.setClubOptionsJson(serializeClubOptions(req.clubOptions()));
         UUID previousRuleSetId = entity.getRuleSetId();
         boolean ruleSetProvided = req.ruleSetId() != null;
         if (ruleSetProvided) entity.setRuleSetId(req.ruleSetId());
@@ -461,6 +471,7 @@ public class TournamentService {
         copy.setCheckInEnabled(src.isCheckInEnabled());
         copy.setRegistrationFormTemplate(src.getRegistrationFormTemplate());
         copy.setWizardPreferencesJson(src.getWizardPreferencesJson());
+        copy.setClubOptionsJson(src.getClubOptionsJson());
         tournamentRepo.save(copy);
 
         categoryService.duplicateCategoriesForTournament(src.getId(), copy.getId());
@@ -652,8 +663,40 @@ public class TournamentService {
                 e.getStartDate(), e.getEndDate(), e.getRegistrationOpensAt(), e.getRegistrationClosesAt(),
                 e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.isCheckInEnabled(), e.getBannerAssetId(),
                 e.getLogoAssetId(), e.getCurrentWizardStep(), e.getStatus(), e.getPublishedAt(),
-                categories, staff, history, computeReadiness(e)
+                categories, staff, history, computeReadiness(e), parseClubOptions(e.getClubOptionsJson())
         );
+    }
+
+    private List<String> parseClubOptions(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            List<String> list = CLUB_MAPPER.readValue(json, new TypeReference<>() {});
+            return list == null ? List.of() : list.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::trim)
+                    .toList();
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    private String serializeClubOptions(List<String> raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        java.util.LinkedHashMap<String, String> dedup = new java.util.LinkedHashMap<>();
+        for (String item : raw) {
+            if (item == null) continue;
+            String trimmed = item.trim();
+            if (trimmed.isEmpty()) continue;
+            if (trimmed.length() > 100) trimmed = trimmed.substring(0, 100);
+            dedup.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+            if (dedup.size() >= 200) break;
+        }
+        if (dedup.isEmpty()) return null;
+        try {
+            return CLUB_MAPPER.writeValueAsString(dedup.values());
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private String resolveUniqueSlug(String candidate, UUID ignoreId) {

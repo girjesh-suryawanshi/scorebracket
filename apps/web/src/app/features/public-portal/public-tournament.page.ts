@@ -1,11 +1,12 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, inject, OnDestroy, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CustomValueInput,
   DynamicFormFieldDto,
+  EligibilityPreCheckResponse,
 } from '../../core/players/player-registration.service';
 import {
   PublicLiveMatchDto,
@@ -15,7 +16,10 @@ import {
   PublicStandingDto,
   PublicTournamentDetailDto,
 } from '../../core/public/public-portal.service';
-import { DynamicFormFieldsRendererComponent } from '../../shared/ui/dynamic-form-fields-renderer.component';
+import {
+  DynamicFileSelection,
+  DynamicFormFieldsRendererComponent,
+} from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
@@ -101,67 +105,143 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 }
               </div>
               <form [formGroup]="regForm" (ngSubmit)="submitRegistration()" class="space-y-4 text-sm">
-                <!-- Category Selection Card -->
-                <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 space-y-2">
-                  <label for="pub-reg-cat" class="block text-xs font-bold uppercase tracking-wider text-[#14243A]">Step 1 · Competition Category *</label>
-                  <select id="pub-reg-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                    @for (c of t.categories; track c.id) {
-                      <option [value]="c.id">{{ c.name }} ({{ c.entryFeeMinor === 0 ? 'Free' : (c.entryFeeMinor / 100) + ' ' + c.currency }})</option>
+                <!-- Multi-Step Progress Header -->
+                <nav aria-label="Registration Steps" class="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-[#14243A]">
+                      Step {{ slugStepIndex() + 1 }} of {{ slugWizardSteps().length }} · {{ slugWizardSteps()[slugStepIndex()]?.label }}
+                    </span>
+                    <span class="font-semibold text-[#2563EB]">
+                      {{ Math.round(((slugStepIndex() + 1) / slugWizardSteps().length) * 100) }}%
+                    </span>
+                  </div>
+                  <ol class="grid gap-1.5" [style.grid-template-columns]="'repeat(' + slugWizardSteps().length + ', minmax(0, 1fr))'">
+                    @for (st of slugWizardSteps(); track st.id; let sIdx = $index) {
+                      <li>
+                        <button
+                          type="button"
+                          class="w-full rounded-lg border px-2 py-1.5 text-left flex items-center gap-1.5 text-[11px] cursor-pointer disabled:cursor-default"
+                          [class]="sIdx === slugStepIndex()
+                            ? 'border-[#2563EB] bg-white text-[#1D4ED8] font-bold'
+                            : (sIdx < slugStepIndex() ? 'border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold' : 'border-[#E2E8F0] bg-white/70 text-[#64748B]')"
+                          [disabled]="sIdx > slugStepIndex()"
+                          (click)="goToSlugStep(sIdx)"
+                        >
+                          <span
+                            class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] font-bold shrink-0"
+                            [class]="sIdx === slugStepIndex() ? 'bg-[#2563EB] text-white' : (sIdx < slugStepIndex() ? 'bg-[#16A34A] text-white' : 'bg-slate-200 text-[#475569]')"
+                          >
+                            {{ sIdx < slugStepIndex() ? '✓' : (sIdx + 1) }}
+                          </span>
+                          <span class="truncate hidden sm:inline">{{ st.label }}</span>
+                        </button>
+                      </li>
                     }
-                  </select>
-                </div>
+                  </ol>
+                </nav>
 
-                <!-- Primary Player Details + Custom Fields Unified Blue Card -->
-                <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 space-y-3.5">
-                  <div class="flex items-center gap-2 border-b border-blue-200/80 pb-2.5">
-                    <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold uppercase">Player 1</span>
-                    <p class="text-xs font-bold text-[#0F172A]">Primary Player &amp; Organization Details</p>
+                <!-- Step 1: Category Selection Card -->
+                @if (slugCurrentStepId() === 'categories') {
+                  <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 space-y-2">
+                    <label for="pub-reg-cat" class="block text-xs font-bold uppercase tracking-wider text-[#14243A]">Step 1 · Competition Category *</label>
+                    <select id="pub-reg-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                      @for (c of t.categories; track c.id) {
+                        <option [value]="c.id">{{ c.name }} ({{ c.entryFeeMinor === 0 ? 'Free' : (c.entryFeeMinor / 100) + ' ' + c.currency }})</option>
+                      }
+                    </select>
                   </div>
-                  <div class="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label for="pub-reg-name" class="block text-xs font-semibold text-[#1E293B] mb-1">Player Full Name *</label>
-                      <input id="pub-reg-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="pub-reg-email" class="block text-xs font-semibold text-[#1E293B] mb-1">Email *</label>
-                      <input id="pub-reg-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="pub-reg-phone" class="block text-xs font-semibold text-[#1E293B] mb-1">Mobile Number</label>
-                      <input id="pub-reg-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
-                    </div>
-                    <div>
-                      <label for="pub-reg-dob" class="block text-xs font-semibold text-[#1E293B] mb-1">Date of Birth</label>
-                      <input id="pub-reg-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="pub-reg-gender" class="block text-xs font-semibold text-[#1E293B] mb-1">Gender *</label>
-                      <select id="pub-reg-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                        <option value="MALE">Male</option>
-                        <option value="FEMALE">Female</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label for="pub-reg-club" class="block text-xs font-semibold text-[#1E293B] mb-1">Club / Academy / Unit</label>
-                      <input id="pub-reg-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                    </div>
-                  </div>
-                  @if (visibleDynamicFields().length > 0) {
-                    <div class="border-t border-blue-200/80 pt-3 space-y-2">
-                      <p class="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">Organization &amp; Custom Fields</p>
-                      <app-dynamic-form-fields-renderer
-                        [fields]="visibleDynamicFields()"
-                        [values]="customValues"
-                        (valuesChange)="customValues = $event"
-                        [gridLayout]="true"
-                        idPrefix="slugdyn_"
-                      />
-                    </div>
-                  }
-                </div>
+                }
 
-                <!-- Doubles / Mixed Doubles Partner Card (Distinct Teal / Amber Styling) -->
-                @if (selectedCatFormat() === 'DOUBLES') {
+                <!-- Step 2: Primary Player Details + Custom Fields Unified Blue Card -->
+                @if (slugCurrentStepId() === 'player') {
+                  <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 space-y-3.5">
+                    <div class="flex items-center gap-2 border-b border-blue-200/80 pb-2.5">
+                      <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold uppercase">Player 1</span>
+                      <p class="text-xs font-bold text-[#0F172A]">Primary Player &amp; Organization Details</p>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label for="pub-reg-name" class="block text-xs font-semibold text-[#1E293B] mb-1">Player Full Name *</label>
+                        <input id="pub-reg-name" type="text" formControlName="fullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-email" class="block text-xs font-semibold text-[#1E293B] mb-1">Email *</label>
+                        <input id="pub-reg-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-phone" class="block text-xs font-semibold text-[#1E293B] mb-1">Mobile Number</label>
+                        <input id="pub-reg-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-dob" class="block text-xs font-semibold text-[#1E293B] mb-1">Date of Birth</label>
+                        <input id="pub-reg-dob" type="date" formControlName="dateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-gender" class="block text-xs font-semibold text-[#1E293B] mb-1">Gender *</label>
+                        <select id="pub-reg-gender" formControlName="gender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                          <option value="MALE">Male</option>
+                          <option value="FEMALE">Female</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label for="pub-reg-club" class="block text-xs font-semibold text-[#1E293B] mb-1">
+                          Club / Organization / Unit
+                          @if ((t.clubOptions?.length ?? 0) > 0) {
+                            <span class="text-[#DC2626]">*</span>
+                          }
+                        </label>
+                        @if ((t.clubOptions?.length ?? 0) > 0) {
+                          <select id="pub-reg-club" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                            <option value="">Select Club / Organization / Unit / Region…</option>
+                            @for (co of t.clubOptions ?? []; track co) {
+                              <option [value]="co">{{ co }}</option>
+                            }
+                          </select>
+                          <p class="text-[10px] text-[#475569] mt-1">Used for fair Draw &amp; Fixture separation across clubs, cities, states &amp; regions.</p>
+                        } @else {
+                          <input id="pub-reg-club" type="text" formControlName="clubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                        }
+                      </div>
+                    </div>
+                    @if (visibleDynamicFields().length > 0) {
+                      <div class="border-t border-blue-200/80 pt-3 space-y-2">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">Organization &amp; Custom Fields</p>
+                        <app-dynamic-form-fields-renderer
+                          [fields]="visibleDynamicFields()"
+                          [values]="customValues"
+                          (valuesChange)="customValues = $event; scheduleSlugPreCheck()"
+                          [uploadingFieldKey]="uploadingSlugScope() === 'player' ? uploadingSlugFieldKey() : null"
+                          [gridLayout]="true"
+                          (fileSelected)="uploadSlugFile('player', $event)"
+                          idPrefix="slugdyn_"
+                        />
+                      </div>
+                    }
+                    @if (slugEligibilityCheck(); as sec) {
+                      @if (sec.identityProvided || sec.issues.length > 0 || (t.categoryLimitRule?.enabled ?? false)) {
+                        <div
+                          class="rounded-xl border p-3 text-xs space-y-1.5"
+                          [class]="slugPlayerIssues().length > 0 ? 'border-red-300 bg-red-50' : (sec.identityProvided ? 'border-emerald-300 bg-emerald-50/80' : 'border-blue-200 bg-white')"
+                        >
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="font-bold" [class]="slugPlayerIssues().length > 0 ? 'text-[#B91C1C]' : 'text-[#0F172A]'">{{ sec.summaryBanner }}</p>
+                            @if (sec.identityRuleActive) {
+                              <span class="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-semibold">Unique ID: {{ sec.identityAttributeLabels.join(' + ') }}</span>
+                            }
+                          </div>
+                          @for (iss of slugPlayerIssues(); track iss.title + iss.message) {
+                            <p class="rounded bg-white border border-red-200 px-2.5 py-1.5 text-[11px] text-[#991B1B]">
+                              <strong>{{ iss.title }}:</strong> {{ iss.message }}
+                            </p>
+                          }
+                        </div>
+                      }
+                    }
+                  </div>
+                }
+
+                <!-- Step 3: Doubles / Mixed Doubles Partner Card (Distinct Teal / Amber Styling) -->
+                @if (slugCurrentStepId() === 'partner' && selectedCatFormat() === 'DOUBLES') {
                   <div
                     class="rounded-2xl border-2 p-4 space-y-3"
                     [class]="isMixedCategory() ? 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-[#FFFDF7] to-orange-50/65' : 'border-teal-300 bg-gradient-to-br from-teal-50/90 via-[#F6FEFC] to-emerald-50/70'"
@@ -191,8 +271,12 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                       </div>
                       <div>
-                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Phone</label>
-                        <input id="pub-reg-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Mobile Number</label>
+                        <input id="pub-reg-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                      </div>
+                      <div>
+                        <label for="pub-reg-pdob" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Date of Birth</label>
+                        <input id="pub-reg-pdob" type="date" formControlName="partnerDateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
                       </div>
                       <div>
                         <label for="pub-reg-pgender" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Gender *</label>
@@ -202,31 +286,98 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         </select>
                       </div>
                       <div>
-                        <label for="pub-reg-pemp" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Employee Number</label>
-                        <input id="pub-reg-pemp" type="text" formControlName="partnerEmployeeNumber" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. EMP-2045" />
-                      </div>
-                      <div>
-                        <label for="pub-reg-pdesig" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Designation</label>
-                        <input id="pub-reg-pdesig" type="text" formControlName="partnerDesignation" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Senior Engineer" />
-                      </div>
-                      <div class="sm:col-span-2">
-                        <label for="pub-reg-ppost" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Place of Posting</label>
-                        <input id="pub-reg-ppost" type="text" formControlName="partnerPlaceOfPosting" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. Mumbai HQ / Indore Plant" />
+                        <label for="pub-reg-pclub" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Club / Organization / Unit</label>
+                        @if ((t.clubOptions?.length ?? 0) > 0) {
+                          <select id="pub-reg-pclub" formControlName="partnerClubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                            <option value="">Same as Player 1 or select Club / Unit / Region…</option>
+                            @for (co of t.clubOptions ?? []; track co) {
+                              <option [value]="co">{{ co }}</option>
+                            }
+                          </select>
+                          <p class="text-[10px] text-[#475569] mt-1">Used for fair Draw &amp; Fixture separation across clubs, cities, states &amp; regions.</p>
+                        } @else {
+                          <input id="pub-reg-pclub" type="text" formControlName="partnerClubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                        }
                       </div>
                     </div>
+                    @if (visibleDynamicFields().length > 0) {
+                      <div class="border-t pt-3 space-y-2" [class]="isMixedCategory() ? 'border-amber-200/80' : 'border-teal-200/80'">
+                        <p class="text-[11px] font-bold uppercase tracking-wider" [class]="isMixedCategory() ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                          Partner Organization &amp; Custom Fields
+                        </p>
+                        <app-dynamic-form-fields-renderer
+                          [fields]="visibleDynamicFields()"
+                          [values]="partnerCustomValues"
+                          (valuesChange)="partnerCustomValues = $event; scheduleSlugPreCheck()"
+                          [uploadingFieldKey]="uploadingSlugScope() === 'partner' ? uploadingSlugFieldKey() : null"
+                          [gridLayout]="true"
+                          (fileSelected)="uploadSlugFile('partner', $event)"
+                          idPrefix="slugpdyn_"
+                        />
+                      </div>
+                    }
                     @if (mixedWarning(); as mw) {
                       <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
                         {{ mw }}
                       </p>
                     }
+                    @for (piss of slugPartnerIssues(); track piss.title + piss.message) {
+                      <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
+                        {{ piss.title }}: {{ piss.message }}
+                      </p>
+                    }
                   </div>
                 }
-                @if (regError()) {
-                  <p class="text-xs font-semibold text-red-600">{{ regError() }}</p>
+
+                <!-- Final Step: Review & Submit -->
+                @if (slugCurrentStepId() === 'review') {
+                  <div class="rounded-2xl border-2 border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 p-4 space-y-2.5 text-xs">
+                    <p class="font-bold text-sm text-[#0F172A]">Confirm Your Registration</p>
+                    <p>Category: <strong>{{ selectedCatName() }}</strong></p>
+                    <p>Player 1: <strong>{{ regForm.controls.fullName.value }}</strong> ({{ regForm.controls.email.value }} · {{ regForm.controls.gender.value }})</p>
+                    @if (selectedCatFormat() === 'DOUBLES') {
+                      <p>
+                        Partner: <strong>{{ regForm.controls.partnerFullName.value }}</strong> ({{ regForm.controls.partnerEmail.value }})
+                        @if (regForm.controls.partnerClubName.value) {
+                          · {{ regForm.controls.partnerClubName.value }}
+                        }
+                      </p>
+                      @for (pf of visibleDynamicFields(); track pf.id) {
+                        @if (partnerCustomValues[pf.fieldKey]?.valueText || partnerCustomValues[pf.fieldKey]?.fileAssetId) {
+                          <p>Partner {{ pf.label }}: <strong>{{ partnerCustomValues[pf.fieldKey].valueText || 'File attached' }}</strong></p>
+                        }
+                      }
+                    }
+                  </div>
                 }
-                <button type="submit" [disabled]="regForm.invalid || regBusy() || !!mixedWarning()" class="tos-btn-primary px-4 py-2 text-xs cursor-pointer">
-                  {{ regBusy() ? 'Submitting...' : 'Submit Entry' }}
-                </button>
+
+                @if (slugStepError() || regError()) {
+                  <p class="text-xs font-semibold text-red-600">{{ slugStepError() || regError() }}</p>
+                }
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+                  <button
+                    type="button"
+                    class="tos-btn-secondary px-4 py-2 text-xs cursor-pointer"
+                    [disabled]="slugStepIndex() === 0 || regBusy()"
+                    (click)="prevSlugStep()"
+                  >
+                    ← Back
+                  </button>
+                  @if (slugCurrentStepId() !== 'review') {
+                    <button
+                      type="button"
+                      class="tos-btn-primary px-4 py-2 text-xs cursor-pointer"
+                      (click)="nextSlugStep()"
+                    >
+                      Next →
+                    </button>
+                  } @else {
+                    <button type="submit" [disabled]="regForm.invalid || regBusy() || !!mixedWarning()" class="tos-btn-primary px-4 py-2 text-xs cursor-pointer">
+                      {{ regBusy() ? 'Submitting...' : 'Submit Entry' }}
+                    </button>
+                  }
+                </div>
               </form>
 
               @if (regResult(); as res) {
@@ -365,11 +516,129 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected readonly liveMatches = signal<PublicLiveMatchDto[]>([]);
   protected readonly results = signal<PublicStandingDto[]>([]);
   protected readonly sseConnected = signal(false);
+  protected readonly Math = Math;
   protected readonly regBusy = signal(false);
   protected readonly regError = signal('');
+  protected readonly slugStepError = signal('');
+  protected readonly rawSlugStepIndex = signal(0);
+  protected readonly uploadingSlugScope = signal<'player' | 'partner' | null>(null);
+  protected readonly uploadingSlugFieldKey = signal<string | null>(null);
+  protected readonly slugEligibilityCheck = signal<EligibilityPreCheckResponse | null>(null);
   protected readonly regResult = signal<PublicRegistrationResponse | null>(null);
   private es?: EventSource;
+  private slugEligibilityTimer?: ReturnType<typeof setTimeout>;
   protected customValues: Record<string, CustomValueInput> = {};
+  protected partnerCustomValues: Record<string, CustomValueInput> = {};
+
+  protected readonly slugWizardSteps = computed(() => {
+    const steps: { id: 'categories' | 'player' | 'partner' | 'review'; label: string }[] = [
+      { id: 'categories', label: 'Category' },
+      { id: 'player', label: 'Player 1' },
+    ];
+    if (this.selectedCatFormat() === 'DOUBLES') {
+      steps.push({ id: 'partner', label: 'Partner' });
+    }
+    steps.push({ id: 'review', label: 'Confirm' });
+    return steps;
+  });
+
+  protected readonly slugStepIndex = computed(() => {
+    return Math.min(this.rawSlugStepIndex(), Math.max(0, this.slugWizardSteps().length - 1));
+  });
+
+  protected readonly slugCurrentStepId = computed(() => {
+    return this.slugWizardSteps()[this.slugStepIndex()]?.id ?? 'categories';
+  });
+
+  protected selectedCatName(): string {
+    const cid = this.regForm.controls.categoryId.value;
+    return this.detail()?.categories.find((c) => c.id === cid)?.name ?? '';
+  }
+
+  protected goToSlugStep(idx: number): void {
+    if (idx <= this.slugStepIndex() && idx >= 0) {
+      this.slugStepError.set('');
+      this.rawSlugStepIndex.set(idx);
+    }
+  }
+
+  protected prevSlugStep(): void {
+    this.slugStepError.set('');
+    if (this.slugStepIndex() > 0) this.rawSlugStepIndex.set(this.slugStepIndex() - 1);
+  }
+
+  protected nextSlugStep(): void {
+    this.slugStepError.set('');
+    const cur = this.slugCurrentStepId();
+    if (cur === 'categories' && !this.regForm.controls.categoryId.value) {
+      this.slugStepError.set('Select a competition category.');
+      return;
+    }
+    if (cur === 'player') {
+      const c = this.regForm.controls;
+      if (c.fullName.invalid || !c.fullName.value.trim()) {
+        this.slugStepError.set('Enter Player Full Name.');
+        return;
+      }
+      if (c.email.invalid || !c.email.value.trim()) {
+        this.slugStepError.set('Enter a valid Email.');
+        return;
+      }
+      if ((this.detail()?.clubOptions?.length ?? 0) > 0 && !c.clubName.value.trim()) {
+        this.slugStepError.set('Please select your Club / Organization / Unit from the dropdown.');
+        return;
+      }
+      for (const f of this.visibleDynamicFields()) {
+        if (!f.required) continue;
+        const val = this.customValues[f.fieldKey];
+        const ok =
+          f.fieldType === 'FILE' || f.fieldType === 'IMAGE'
+            ? !!val?.fileAssetId
+            : !!(val?.valueText && val.valueText.trim());
+        if (!ok) {
+          this.slugStepError.set(`Please complete required field: ${f.label}`);
+          return;
+        }
+      }
+      const pIssues = this.slugPlayerIssues();
+      if (pIssues.length > 0) {
+        this.slugStepError.set(`${pIssues[0].title}: ${pIssues[0].message}`);
+        return;
+      }
+    }
+    if (cur === 'partner') {
+      const c = this.regForm.controls;
+      if (!c.partnerFullName.value.trim() || !c.partnerEmail.value.trim()) {
+        this.slugStepError.set('Enter Partner Full Name and Partner Email.');
+        return;
+      }
+      const mw = this.mixedWarning();
+      if (mw) {
+        this.slugStepError.set(mw);
+        return;
+      }
+      for (const pf of this.visibleDynamicFields()) {
+        if (!pf.required) continue;
+        const pVal = this.partnerCustomValues[pf.fieldKey];
+        const pOk =
+          pf.fieldType === 'FILE' || pf.fieldType === 'IMAGE'
+            ? !!pVal?.fileAssetId
+            : !!(pVal?.valueText && pVal.valueText.trim());
+        if (!pOk) {
+          this.slugStepError.set(`Please complete required partner field: ${pf.label}`);
+          return;
+        }
+      }
+      const partIssues = this.slugPartnerIssues();
+      if (partIssues.length > 0) {
+        this.slugStepError.set(`${partIssues[0].title}: ${partIssues[0].message}`);
+        return;
+      }
+    }
+    const maxIdx = this.slugWizardSteps().length - 1;
+    this.rawSlugStepIndex.set(Math.min(maxIdx, this.slugStepIndex() + 1));
+    this.runSlugPreCheck();
+  }
 
   protected readonly regForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
@@ -383,10 +652,9 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     partnerFullName: [''],
     partnerEmail: [''],
     partnerPhone: [''],
+    partnerDateOfBirth: [''],
     partnerGender: ['FEMALE'],
-    partnerEmployeeNumber: [''],
-    partnerDesignation: [''],
-    partnerPlaceOfPosting: [''],
+    partnerClubName: [''],
   });
 
   protected selectedCatFormat(): string {
@@ -411,13 +679,88 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected visibleDynamicFields(): DynamicFormFieldDto[] {
     const fields = this.detail()?.formFields ?? [];
     const cid = this.regForm.controls.categoryId.value;
-    return fields.filter((f) => (!f.categoryId || f.categoryId === cid) && f.fieldType !== 'FILE');
+    return fields.filter((f) => !f.categoryId || f.categoryId === cid);
+  }
+
+  protected uploadSlugFile(scope: 'player' | 'partner', sel: DynamicFileSelection): void {
+    const slug = this.detail()?.slug;
+    if (!slug) return;
+    this.uploadingSlugScope.set(scope);
+    this.uploadingSlugFieldKey.set(sel.fieldKey);
+    this.regError.set('');
+    this.api.uploadSlugFile(slug, sel.file, sel.maxFileMb).subscribe({
+      next: (uploaded) => {
+        const entry: CustomValueInput = {
+          fieldKey: sel.fieldKey,
+          valueText: uploaded.filename,
+          fileAssetId: uploaded.assetId,
+        };
+        if (scope === 'player') {
+          this.customValues = { ...this.customValues, [sel.fieldKey]: entry };
+        } else {
+          this.partnerCustomValues = { ...this.partnerCustomValues, [sel.fieldKey]: entry };
+        }
+        this.uploadingSlugScope.set(null);
+        this.uploadingSlugFieldKey.set(null);
+      },
+      error: (err) => {
+        this.uploadingSlugScope.set(null);
+        this.uploadingSlugFieldKey.set(null);
+        this.regError.set(err?.error?.detail ?? 'File upload failed.');
+      },
+    });
+  }
+
+  protected slugPlayerIssues() {
+    return (this.slugEligibilityCheck()?.issues ?? []).filter((i) => i.scope === 'PLAYER' && i.severity === 'ERROR');
+  }
+
+  protected slugPartnerIssues() {
+    return (this.slugEligibilityCheck()?.issues ?? []).filter((i) => i.scope === 'PARTNER' && i.severity === 'ERROR');
+  }
+
+  protected scheduleSlugPreCheck(): void {
+    if (this.slugEligibilityTimer) clearTimeout(this.slugEligibilityTimer);
+    this.slugEligibilityTimer = setTimeout(() => this.runSlugPreCheck(), 300);
+  }
+
+  private runSlugPreCheck(): void {
+    const t = this.detail();
+    if (!t || this.section() !== 'register') return;
+    const raw = this.regForm.getRawValue();
+    this.api
+      .checkSlugEligibility(t.slug, {
+        selectedCategoryIds: raw.categoryId ? [raw.categoryId] : [],
+        fullName: raw.fullName,
+        email: raw.email,
+        phone: raw.phone,
+        gender: raw.gender,
+        dateOfBirth: raw.dateOfBirth || null,
+        clubName: raw.clubName,
+        customValues: Object.values(this.customValues),
+        partner:
+          this.selectedCatFormat() === 'DOUBLES'
+            ? {
+                fullName: raw.partnerFullName,
+                email: raw.partnerEmail,
+                phone: raw.partnerPhone,
+                gender: raw.partnerGender,
+                dateOfBirth: raw.partnerDateOfBirth || null,
+                customValues: Object.values(this.partnerCustomValues),
+              }
+            : undefined,
+      })
+      .subscribe({
+        next: (res) => this.slugEligibilityCheck.set(res),
+        error: () => {},
+      });
   }
 
   ngOnInit(): void {
     const slug = this.route.snapshot.paramMap.get('slug') ?? '';
     const sec = this.route.snapshot.data['section'] ?? 'home';
     this.section.set(sec);
+    this.regForm.valueChanges.subscribe(() => this.scheduleSlugPreCheck());
 
     if (!slug) {
       this.notFound.set(true);
@@ -433,6 +776,7 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         if (t.categories.length > 0 && !this.regForm.getRawValue().categoryId) {
           this.regForm.patchValue({ categoryId: t.categories[0].id });
         }
+        this.runSlugPreCheck();
       },
       error: () => this.notFound.set(true),
     });
@@ -454,6 +798,7 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.es?.close();
+    if (this.slugEligibilityTimer) clearTimeout(this.slugEligibilityTimer);
   }
 
   protected submitRegistration(): void {
@@ -462,16 +807,9 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     this.regBusy.set(true);
     this.regError.set('');
     const raw = this.regForm.getRawValue();
-    const partnerCustomValues: CustomValueInput[] = [];
-    if (raw.partnerEmployeeNumber.trim()) {
-      partnerCustomValues.push({ fieldKey: 'employee_number', valueText: raw.partnerEmployeeNumber.trim() });
-    }
-    if (raw.partnerDesignation.trim()) {
-      partnerCustomValues.push({ fieldKey: 'designation', valueText: raw.partnerDesignation.trim() });
-    }
-    if (raw.partnerPlaceOfPosting.trim()) {
-      partnerCustomValues.push({ fieldKey: 'place_of_posting', valueText: raw.partnerPlaceOfPosting.trim() });
-    }
+    const partnerCustom = Object.values(this.partnerCustomValues).filter(
+      (item) => (item.valueText != null && item.valueText.trim().length > 0) || !!item.fileAssetId,
+    );
     this.api
       .registerPlayer(t.slug, {
         ...raw,
@@ -480,9 +818,11 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         partnerFullName: raw.partnerFullName || undefined,
         partnerEmail: raw.partnerEmail || undefined,
         partnerPhone: raw.partnerPhone || undefined,
+        partnerDateOfBirth: raw.partnerDateOfBirth || null,
         partnerGender: raw.partnerGender || undefined,
+        partnerClubName: raw.partnerClubName.trim() || undefined,
         customValues: Object.values(this.customValues),
-        partnerCustomValues: partnerCustomValues.length > 0 ? partnerCustomValues : undefined,
+        partnerCustomValues: partnerCustom.length > 0 ? partnerCustom : undefined,
       })
       .subscribe({
       next: (res) => {

@@ -345,14 +345,23 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       <div class="flex items-center justify-between gap-2 py-0.5">
                         <span class="text-[#64748B]">{{ cv.fieldLabel }}</span>
                         @if (cv.fileAssetId) {
-                          <a
-                            [href]="customFileUrl(t.organizationId, t.id, cv.fileAssetId)"
-                            target="_blank"
-                            rel="noopener"
-                            class="font-semibold text-[#0755FF] hover:underline"
-                          >
-                            {{ cv.valueText || 'View File ↗' }}
-                          </a>
+                          <div class="flex items-center gap-2">
+                            @if (isImageCustomValue(cv.fieldKey, cv.valueText)) {
+                              <img
+                                [src]="customFileUrl(t.organizationId, t.id, cv.fileAssetId)"
+                                [alt]="cv.fieldLabel"
+                                class="w-8 h-8 rounded object-cover border border-[#CBD5E1] bg-white"
+                              />
+                            }
+                            <a
+                              [href]="customFileUrl(t.organizationId, t.id, cv.fileAssetId)"
+                              target="_blank"
+                              rel="noopener"
+                              class="font-semibold text-[#0755FF] hover:underline"
+                            >
+                              {{ cv.valueText || 'View File ↗' }}
+                            </a>
+                          </div>
                         } @else {
                           <span class="font-semibold text-[#0F172A]">{{ cv.valueText || '—' }}</span>
                         }
@@ -639,7 +648,29 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <label for="reg-new-pphone" class="block font-semibold text-[#334155] mb-1">Partner Phone</label>
                     <input id="reg-new-pphone" type="tel" class="tos-input" [(ngModel)]="newAthlete.partnerPhone" [ngModelOptions]="{ standalone: true }" />
                   </div>
+                  <div>
+                    <label for="reg-new-pdob" class="block font-semibold text-[#334155] mb-1">Partner Date of Birth</label>
+                    <input id="reg-new-pdob" type="date" class="tos-input" [(ngModel)]="newAthlete.partnerDateOfBirth" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="reg-new-pclub" class="block font-semibold text-[#334155] mb-1">Partner Club / Academy</label>
+                    <input id="reg-new-pclub" type="text" class="tos-input" [(ngModel)]="newAthlete.partnerClubName" [ngModelOptions]="{ standalone: true }" />
+                  </div>
                 </div>
+                @if (modalDynamicFields().length > 0) {
+                  <div class="border-t border-slate-200 pt-2.5 space-y-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">Partner Organization &amp; Custom Fields</p>
+                    <app-dynamic-form-fields-renderer
+                      [fields]="modalDynamicFields()"
+                      [values]="modalPartnerCustomValues"
+                      (valuesChange)="modalPartnerCustomValues = $event"
+                      [uploadingFieldKey]="modalPartnerUploadingKey()"
+                      [gridLayout]="true"
+                      (fileSelected)="uploadModalPartnerCustomFile($event)"
+                      idPrefix="adm_preg_"
+                    />
+                  </div>
+                }
               }
               @if (modalGenderWarning(); as gw) {
                 <p class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-[#DC2626]">
@@ -787,6 +818,7 @@ export class TournamentRegistrationsPage implements OnInit {
   protected readonly withdrawalRequests = signal<WithdrawalRequestDto[]>([]);
   protected readonly rulesOverview = signal<TournamentRulesOverviewDto | null>(null);
   protected readonly modalUploadingKey = signal<string | null>(null);
+  protected readonly modalPartnerUploadingKey = signal<string | null>(null);
   protected readonly regEntryMode = signal<'EXISTING' | 'NEW_SYNCED'>('EXISTING');
   protected readonly selectedRegIds = signal<string[]>([]);
   protected readonly bulkBusy = signal(false);
@@ -806,6 +838,8 @@ export class TournamentRegistrationsPage implements OnInit {
     partnerEmail: '',
     partnerPhone: '',
     partnerGender: 'FEMALE',
+    partnerDateOfBirth: '',
+    partnerClubName: '',
   };
 
   protected categoryFilter = '';
@@ -814,6 +848,7 @@ export class TournamentRegistrationsPage implements OnInit {
   protected selectedPoolA: string | null = null;
   protected selectedPoolB: string | null = null;
   protected modalCustomValues: Record<string, CustomValueInput> = {};
+  protected modalPartnerCustomValues: Record<string, CustomValueInput> = {};
 
   protected editTargetRegId = '';
   protected editPlayer1Id = '';
@@ -1011,6 +1046,21 @@ export class TournamentRegistrationsPage implements OnInit {
     return this.regApi.getRegistrationFileUrl(orgId, tid, assetId);
   }
 
+  protected isImageCustomValue(fieldKey: string, valueText?: string | null): boolean {
+    const k = fieldKey.toLowerCase();
+    const v = (valueText ?? '').toLowerCase();
+    return (
+      k.includes('photo') ||
+      k.includes('image') ||
+      k.includes('avatar') ||
+      k.includes('pic') ||
+      v.endsWith('.png') ||
+      v.endsWith('.jpg') ||
+      v.endsWith('.jpeg') ||
+      v.endsWith('.webp')
+    );
+  }
+
   protected uploadModalCustomFile(sel: DynamicFileSelection): void {
     const orgId = this.auth.activeOrganization()?.id;
     const tid = this.tournament()?.id;
@@ -1027,6 +1077,26 @@ export class TournamentRegistrationsPage implements OnInit {
       error: (err) => {
         this.modalUploadingKey.set(null);
         this.toast.show({ title: err?.error?.detail ?? 'File upload failed.', tone: 'error' });
+      },
+    });
+  }
+
+  protected uploadModalPartnerCustomFile(sel: DynamicFileSelection): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.tournament()?.id;
+    if (!orgId || !tid) return;
+    this.modalPartnerUploadingKey.set(sel.fieldKey);
+    this.regApi.uploadRegistrationFile(orgId, tid, sel.file, sel.maxFileMb).subscribe({
+      next: (up) => {
+        this.modalPartnerCustomValues = {
+          ...this.modalPartnerCustomValues,
+          [sel.fieldKey]: { fieldKey: sel.fieldKey, valueText: up.filename, fileAssetId: up.assetId },
+        };
+        this.modalPartnerUploadingKey.set(null);
+      },
+      error: (err) => {
+        this.modalPartnerUploadingKey.set(null);
+        this.toast.show({ title: err?.error?.detail ?? 'Partner file upload failed.', tone: 'error' });
       },
     });
   }
@@ -1127,15 +1197,19 @@ export class TournamentRegistrationsPage implements OnInit {
           partnerEmail: !v.partnerWanted ? (this.newAthlete.partnerEmail || null) : null,
           partnerPhone: !v.partnerWanted ? (this.newAthlete.partnerPhone || null) : null,
           partnerGender: !v.partnerWanted ? this.newAthlete.partnerGender : null,
+          partnerDateOfBirth: !v.partnerWanted ? (this.newAthlete.partnerDateOfBirth || null) : null,
+          partnerClubName: !v.partnerWanted ? (this.newAthlete.partnerClubName || null) : null,
           teamName: v.teamName?.trim() || null,
           partnerWanted: v.partnerWanted,
           couponCode: v.couponCode?.trim() || null,
           customValues: Object.values(this.modalCustomValues),
+          partnerCustomValues: !v.partnerWanted ? Object.values(this.modalPartnerCustomValues) : [],
         })
         .subscribe({
           next: (created) => {
             this.addOpen.set(false);
             this.modalCustomValues = {};
+            this.modalPartnerCustomValues = {};
             this.newAthlete = {
               fullName: '',
               email: '',
@@ -1148,6 +1222,8 @@ export class TournamentRegistrationsPage implements OnInit {
               partnerEmail: '',
               partnerPhone: '',
               partnerGender: 'FEMALE',
+              partnerDateOfBirth: '',
+              partnerClubName: '',
             };
             this.selected.set(created);
             this.toast.show({ title: `Athlete created & registered (${created.registrationCode}).`, tone: 'success' });

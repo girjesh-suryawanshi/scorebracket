@@ -7,6 +7,7 @@ import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
   CategoryLimitRuleConfig,
   DynamicFormFieldDto,
+  ParticipationOverrideRuleConfig,
   PlayerRegistrationService,
   TemplateSuggestionDto,
   UniqueIdentityRuleConfig,
@@ -19,6 +20,7 @@ import {
 } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { CustomFieldsEditorComponent } from '../../shared/ui/custom-fields-editor.component';
+import { MaDragDropFormStudioComponent } from '../../shared/ui/ma-drag-drop-form-studio.component';
 import { TosFileUploadComponent } from '../../shared/ui/tos-file-upload.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { StepItem, TosStepperComponent } from '../../shared/ui/tos-stepper.component';
@@ -35,6 +37,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     TosStatusBadgeComponent,
     TosFileUploadComponent,
     CustomFieldsEditorComponent,
+    MaDragDropFormStudioComponent,
   ],
   template: `
     <app-admin-layout
@@ -117,6 +120,65 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <strong>Tip:</strong> Only <strong>Tournament Name</strong> is required here. Slug and banner image can be added now or later.
                   </div>
 
+                  <!-- Club / Organization / Unit / Region Dropdown Options Builder -->
+                  <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">
+                          Club / Organization / Unit / Region Dropdown ({{ form.clubOptions.length }} options)
+                        </p>
+                        <p class="text-[11px] text-[#475569]">
+                          Create the dropdown choices players select when registering instead of typing free text.
+                        </p>
+                      </div>
+                      @if (form.clubOptions.length > 0) {
+                        <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-[#2563EB]">
+                          DROPDOWN ACTIVE
+                        </span>
+                      } @else {
+                        <span class="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                          FREE TEXT (DEFAULT)
+                        </span>
+                      }
+                    </div>
+
+                    <div class="rounded-lg border border-indigo-200/80 bg-indigo-50/80 px-3 py-2 text-[11px] text-[#1E3A8A] leading-relaxed">
+                      <strong>Draw &amp; Fixture Tip:</strong> Standardizing clubs, states, regions, cities, plants, or zones in this dropdown helps the
+                      <strong>Draw &amp; Fixture Engine</strong> automatically separate players from the same club, state, region, or city so they do not meet in early rounds.
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        id="w-club-opt-input"
+                        type="text"
+                        [(ngModel)]="newClubOptionText"
+                        (keyup.enter)="addClubOptionsFromInput()"
+                        class="tos-input bg-white flex-1 min-w-[220px]"
+                        placeholder="Add values (comma-separated, e.g. Indore Region, Bhopal Region, Ujjain, North Zone)"
+                      />
+                      <button
+                        type="button"
+                        class="tos-btn-primary !min-h-[36px] px-3.5 text-xs cursor-pointer"
+                        (click)="addClubOptionsFromInput()"
+                      >
+                        + Add Dropdown Option(s)
+                      </button>
+                    </div>
+
+                    @if (form.clubOptions.length > 0) {
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (opt of form.clubOptions; track opt; let idx = $index) {
+                          <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-[#0F172A] shadow-xs">
+                            <span>{{ opt }}</span>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === 0" (click)="moveClubOption(idx, -1)" title="Move Left">←</button>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === form.clubOptions.length - 1" (click)="moveClubOption(idx, 1)" title="Move Right">→</button>
+                            <button type="button" class="text-[11px] font-bold text-[#DC2626] hover:text-red-800 cursor-pointer" (click)="removeClubOption(idx)" title="Remove">✕</button>
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+
                   <div class="grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                       <label for="w-name" class="block text-xs font-semibold text-[#334155] mb-1">
@@ -180,6 +242,65 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <p class="text-xs text-[#64748B]">
                       MatchArena uses these two choices to automatically design your player registration form and recommend draw rules.
                     </p>
+                  </div>
+
+                  <!-- Club / Organization / Unit / Region Dropdown Options Builder -->
+                  <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">
+                          Club / Organization / Unit / Region Dropdown ({{ form.clubOptions.length }} options)
+                        </p>
+                        <p class="text-[11px] text-[#475569]">
+                          Create the dropdown choices players select when registering instead of typing free text.
+                        </p>
+                      </div>
+                      @if (form.clubOptions.length > 0) {
+                        <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-[#2563EB]">
+                          DROPDOWN ACTIVE
+                        </span>
+                      } @else {
+                        <span class="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                          FREE TEXT (DEFAULT)
+                        </span>
+                      }
+                    </div>
+
+                    <div class="rounded-lg border border-indigo-200/80 bg-indigo-50/80 px-3 py-2 text-[11px] text-[#1E3A8A] leading-relaxed">
+                      <strong>Draw &amp; Fixture Tip:</strong> Standardizing clubs, states, regions, cities, plants, or zones in this dropdown helps the
+                      <strong>Draw &amp; Fixture Engine</strong> automatically separate players from the same club, state, region, or city so they do not meet in early rounds.
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        id="w-club-opt-input"
+                        type="text"
+                        [(ngModel)]="newClubOptionText"
+                        (keyup.enter)="addClubOptionsFromInput()"
+                        class="tos-input bg-white flex-1 min-w-[220px]"
+                        placeholder="Add values (comma-separated, e.g. Indore Region, Bhopal Region, Ujjain, North Zone)"
+                      />
+                      <button
+                        type="button"
+                        class="tos-btn-primary !min-h-[36px] px-3.5 text-xs cursor-pointer"
+                        (click)="addClubOptionsFromInput()"
+                      >
+                        + Add Dropdown Option(s)
+                      </button>
+                    </div>
+
+                    @if (form.clubOptions.length > 0) {
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (opt of form.clubOptions; track opt; let idx = $index) {
+                          <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-[#0F172A] shadow-xs">
+                            <span>{{ opt }}</span>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === 0" (click)="moveClubOption(idx, -1)" title="Move Left">←</button>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === form.clubOptions.length - 1" (click)="moveClubOption(idx, 1)" title="Move Right">→</button>
+                            <button type="button" class="text-[11px] font-bold text-[#DC2626] hover:text-red-800 cursor-pointer" (click)="removeClubOption(idx)" title="Remove">✕</button>
+                          </span>
+                        }
+                      </div>
+                    }
                   </div>
 
                   <div class="grid gap-4 sm:grid-cols-2">
@@ -404,50 +525,87 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <div>
                     <h2 class="text-lg font-bold text-[#0F172A]">Step 5: Player Registration Configuration</h2>
                     <p class="text-xs text-[#64748B]">
-                      Review the intelligent registration form generated for <strong>{{ form.level }}</strong> / <strong>{{ form.tournamentType }}</strong> and configure capacity policies.
+                      Drag &amp; drop fields from the ready-made library to design your registration form for <strong>{{ form.level }}</strong> / <strong>{{ form.tournamentType }}</strong>, set mandatory &amp; validation rules, and configure capacity policies.
                     </p>
                   </div>
 
-                  <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p class="text-xs font-bold text-[#0F172A]">
-                          Active Registration Form ({{ existingFormFields().length }} tailored fields)
-                        </p>
-                        <p class="text-[11px] text-[#64748B]">
-                          Standard player fields (Name, Email, Mobile, DOB, Gender) are always included automatically.
-                        </p>
-                      </div>
-                      <div class="flex flex-wrap gap-2">
-                        @if (tournamentId()) {
-                          <button type="button" class="tos-btn-secondary text-xs px-3 py-1.5 cursor-pointer" (click)="applySuggestedForm('MERGE')">
-                            ✨ Sync Suggested Fields
-                          </button>
-                          <a [routerLink]="['/app/tournaments', tournamentId(), 'form-builder']" class="tos-btn-primary text-xs px-3 py-1.5">
-                            Customize Form Fields →
-                          </a>
-                        }
-                      </div>
-                    </div>
-
-                    @if (existingFormFields().length > 0) {
-                      <div class="grid gap-2 sm:grid-cols-2">
-                        @for (ff of existingFormFields(); track ff.id) {
-                          <div class="rounded-lg bg-white border border-[#E2E8F0] px-3 py-2 flex items-center justify-between text-xs">
-                            <span class="font-semibold text-[#0F172A]">{{ ff.label }}</span>
-                            <span class="text-[10px] font-mono text-[#64748B]">
-                              {{ ff.fieldType }}{{ ff.required ? ' · REQUIRED' : '' }}
-                            </span>
-                          </div>
-                        }
-                      </div>
-                    } @else if (suggestedTemplate(); as st) {
+                  @if (tournamentId(); as tid) {
+                    <app-ma-drag-drop-form-studio
+                      [orgId]="auth.activeOrganization()?.id ?? ''"
+                      [tournamentId]="tid"
+                      [level]="form.level"
+                      [tournamentType]="form.tournamentType"
+                      [fields]="existingFormFields()"
+                      (fieldsChange)="existingFormFields.set($event)"
+                    />
+                  } @else if (suggestedTemplate(); as st) {
+                    <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
+                      <p class="text-xs font-bold text-[#0F172A]">Suggested Registration Fields Preview ({{ st.suggestedFields.length }} fields)</p>
                       <div class="grid gap-2 sm:grid-cols-2">
                         @for (sf of st.suggestedFields; track sf.fieldKey) {
                           <div class="rounded-lg bg-white border border-dashed border-[#CBD5E1] px-3 py-2 flex items-center justify-between text-xs">
                             <span class="font-semibold text-[#0F172A]">{{ sf.label }}</span>
                             <span class="text-[10px] font-mono text-[#0755FF]">{{ sf.fieldType }}{{ sf.required ? ' · REQ' : '' }}</span>
                           </div>
+                        }
+                      </div>
+                    </div>
+                  }
+
+                  <!-- Club / Organization / Unit / Region Dropdown Options Builder -->
+                  <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">
+                          Club / Organization / Unit / Region Dropdown ({{ form.clubOptions.length }} options)
+                        </p>
+                        <p class="text-[11px] text-[#475569]">
+                          Create the dropdown choices players select when registering instead of typing free text.
+                        </p>
+                      </div>
+                      @if (form.clubOptions.length > 0) {
+                        <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-[#2563EB]">
+                          DROPDOWN ACTIVE
+                        </span>
+                      } @else {
+                        <span class="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                          FREE TEXT (DEFAULT)
+                        </span>
+                      }
+                    </div>
+
+                    <div class="rounded-lg border border-indigo-200/80 bg-indigo-50/80 px-3 py-2 text-[11px] text-[#1E3A8A] leading-relaxed">
+                      <strong>Draw &amp; Fixture Tip:</strong> Standardizing clubs, states, regions, cities, plants, or zones in this dropdown helps the
+                      <strong>Draw &amp; Fixture Engine</strong> automatically separate players from the same club, state, region, or city so they do not meet in early rounds.
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        id="w-club-opt-input"
+                        type="text"
+                        [(ngModel)]="newClubOptionText"
+                        (keyup.enter)="addClubOptionsFromInput()"
+                        class="tos-input bg-white flex-1 min-w-[220px]"
+                        placeholder="Add values (comma-separated, e.g. Indore Region, Bhopal Region, Ujjain, North Zone)"
+                      />
+                      <button
+                        type="button"
+                        class="tos-btn-primary !min-h-[36px] px-3.5 text-xs cursor-pointer"
+                        (click)="addClubOptionsFromInput()"
+                      >
+                        + Add Dropdown Option(s)
+                      </button>
+                    </div>
+
+                    @if (form.clubOptions.length > 0) {
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (opt of form.clubOptions; track opt; let idx = $index) {
+                          <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-[#0F172A] shadow-xs">
+                            <span>{{ opt }}</span>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === 0" (click)="moveClubOption(idx, -1)" title="Move Left">←</button>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === form.clubOptions.length - 1" (click)="moveClubOption(idx, 1)" title="Move Right">→</button>
+                            <button type="button" class="text-[11px] font-bold text-[#DC2626] hover:text-red-800 cursor-pointer" (click)="removeClubOption(idx)" title="Remove">✕</button>
+                          </span>
                         }
                       </div>
                     }
@@ -550,7 +708,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
 
                     <div class="grid gap-3 sm:grid-cols-2 pt-1 text-xs border-t border-[#F1F5F9]">
                       <div>
-                        <label for="wz-max-cats" class="block font-semibold text-[#334155] mb-1">Max Categories Per Player (0 = Unlimited)</label>
+                        <label for="wz-max-cats" class="block font-semibold text-[#334155] mb-1">Default Max Categories Per Player (0 = Unlimited)</label>
                         <select id="wz-max-cats" class="tos-input" [(ngModel)]="ruleDraft.maxCategoriesPerPlayer">
                           <option [ngValue]="null">Unlimited (All eligible categories)</option>
                           <option [ngValue]="1">Maximum 1 Category per player</option>
@@ -561,9 +719,93 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       </div>
                       <div class="flex items-end pb-1">
                         <p class="text-[11px] text-[#64748B]">
-                          Evaluates both primary players and Doubles/Mixed Doubles partners. Advanced group caps &amp; restricted pairs can be configured under <strong>Tournament Rules</strong>.
+                          Default cap for standard players. Use <strong>Special Participation Exceptions</strong> below to allow more categories for Female or Veterans (45+) athletes.
                         </p>
                       </div>
+                    </div>
+
+                    <!-- Special Category / Player Segment Exceptions (Female, Veterans 45+, Custom) -->
+                    <div class="rounded-xl border border-teal-200 bg-gradient-to-br from-teal-50/60 via-white to-slate-50 p-3.5 space-y-3 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-[#0F172A]">Special Participation Rules (Female, Veterans 45+ &amp; Custom Segments)</p>
+                          <p class="text-[11px] text-[#475569]">
+                            Override the default category limit for specific player segments (e.g. normal players max 2, Female max 3, Veterans 45+ max 3+ or unlimited).
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            class="rounded-full bg-white border border-teal-300 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] hover:bg-teal-50 cursor-pointer"
+                            (click)="addPresetOverride('FEMALE')"
+                          >
+                            + Female Players (Max 3)
+                          </button>
+                          <button
+                            type="button"
+                            class="rounded-full bg-white border border-amber-300 px-2.5 py-1 text-[11px] font-semibold text-[#B45309] hover:bg-amber-50 cursor-pointer"
+                            (click)="addPresetOverride('VETERANS')"
+                          >
+                            + Veterans &gt; 45 (Unlimited)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="grid gap-2 sm:grid-cols-5 items-end bg-white rounded-lg border border-[#E2E8F0] p-2.5">
+                        <div class="sm:col-span-2">
+                          <label for="wz-ov-label" class="block text-[11px] font-semibold text-[#334155] mb-1">Rule Label</label>
+                          <input id="wz-ov-label" type="text" class="tos-input" [(ngModel)]="overrideDraft.label" placeholder="e.g. Female Bonus / Veterans 45+" />
+                        </div>
+                        <div>
+                          <label for="wz-ov-gender" class="block text-[11px] font-semibold text-[#334155] mb-1">Gender</label>
+                          <select id="wz-ov-gender" class="tos-input" [(ngModel)]="overrideDraft.gender">
+                            <option value="ANY">Any Gender</option>
+                            <option value="FEMALE">Female Only</option>
+                            <option value="MALE">Male Only</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label for="wz-ov-age" class="block text-[11px] font-semibold text-[#334155] mb-1">Min Age (Optional)</label>
+                          <input id="wz-ov-age" type="number" min="10" max="90" class="tos-input" [(ngModel)]="overrideDraft.minAge" placeholder="e.g. 46" />
+                        </div>
+                        <div>
+                          <label for="wz-ov-max" class="block text-[11px] font-semibold text-[#334155] mb-1">Allowed Categories</label>
+                          <select id="wz-ov-max" class="tos-input" [(ngModel)]="overrideDraft.maxMode">
+                            <option value="3">Up to 3 Categories</option>
+                            <option value="4">Up to 4 Categories</option>
+                            <option value="5">Up to 5 Categories</option>
+                            <option value="UNLIMITED">Unlimited Categories</option>
+                          </select>
+                        </div>
+                        <div class="sm:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <label class="inline-flex items-center gap-2 text-[11px] font-medium text-[#334155] cursor-pointer">
+                            <input type="checkbox" [(ngModel)]="overrideDraft.matchVeteranCategory" />
+                            <span>Match Veterans (Age &gt; 45) / Weight-Runner categories</span>
+                          </label>
+                          <button type="button" class="tos-btn-secondary !min-h-[32px] px-3 text-xs cursor-pointer" (click)="addCustomOverride()">
+                            + Add Exception Rule
+                          </button>
+                        </div>
+                      </div>
+
+                      @if (ruleDraft.segmentOverrides.length > 0) {
+                        <ul class="space-y-1.5">
+                          @for (ov of ruleDraft.segmentOverrides; track ov.id; let idx = $index) {
+                            <li class="rounded-lg bg-white border border-teal-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                              <div class="space-y-0.5">
+                                <p class="font-bold text-[#0F172A]">{{ ov.label }}</p>
+                                <p class="text-[11px] text-[#475569]">
+                                  Applies to: <strong>{{ ov.gender === 'ANY' ? 'All Genders' : ov.gender }}</strong>
+                                  @if (ov.minAge) { · <strong>Age {{ ov.minAge }}+</strong> }
+                                  @if (ov.matchVeteranCategory) { · <strong>Veterans (45+)</strong> }
+                                  → Allowed: <strong class="text-[#0F766E]">{{ ov.allowUnlimited ? 'Unlimited Categories' : 'Max ' + ov.maxCategoriesPerPlayer + ' Categories' }}</strong>
+                                </p>
+                              </div>
+                              <button type="button" class="text-red-600 font-bold hover:underline cursor-pointer" (click)="removeOverrideRule(idx)">Remove</button>
+                            </li>
+                          }
+                        </ul>
+                      }
                     </div>
                   </div>
                 </div>
@@ -583,6 +825,65 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     >
                       {{ showStaffPanel() ? 'Hide Staff Assignment' : '+ Assign Tournament Staff (Optional)' }}
                     </button>
+                  </div>
+
+                  <!-- Club / Organization / Unit / Region Dropdown Options Builder -->
+                  <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-4 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-[#0F172A]">
+                          Club / Organization / Unit / Region Dropdown ({{ form.clubOptions.length }} options)
+                        </p>
+                        <p class="text-[11px] text-[#475569]">
+                          Create the dropdown choices players select when registering instead of typing free text.
+                        </p>
+                      </div>
+                      @if (form.clubOptions.length > 0) {
+                        <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-[#2563EB]">
+                          DROPDOWN ACTIVE
+                        </span>
+                      } @else {
+                        <span class="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                          FREE TEXT (DEFAULT)
+                        </span>
+                      }
+                    </div>
+
+                    <div class="rounded-lg border border-indigo-200/80 bg-indigo-50/80 px-3 py-2 text-[11px] text-[#1E3A8A] leading-relaxed">
+                      <strong>Draw &amp; Fixture Tip:</strong> Standardizing clubs, states, regions, cities, plants, or zones in this dropdown helps the
+                      <strong>Draw &amp; Fixture Engine</strong> automatically separate players from the same club, state, region, or city so they do not meet in early rounds.
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        id="w-club-opt-input"
+                        type="text"
+                        [(ngModel)]="newClubOptionText"
+                        (keyup.enter)="addClubOptionsFromInput()"
+                        class="tos-input bg-white flex-1 min-w-[220px]"
+                        placeholder="Add values (comma-separated, e.g. Indore Region, Bhopal Region, Ujjain, North Zone)"
+                      />
+                      <button
+                        type="button"
+                        class="tos-btn-primary !min-h-[36px] px-3.5 text-xs cursor-pointer"
+                        (click)="addClubOptionsFromInput()"
+                      >
+                        + Add Dropdown Option(s)
+                      </button>
+                    </div>
+
+                    @if (form.clubOptions.length > 0) {
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (opt of form.clubOptions; track opt; let idx = $index) {
+                          <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-[#0F172A] shadow-xs">
+                            <span>{{ opt }}</span>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === 0" (click)="moveClubOption(idx, -1)" title="Move Left">←</button>
+                            <button type="button" class="text-[10px] text-[#475569] hover:text-[#2563EB] cursor-pointer" [disabled]="idx === form.clubOptions.length - 1" (click)="moveClubOption(idx, 1)" title="Move Right">→</button>
+                            <button type="button" class="text-[11px] font-bold text-[#DC2626] hover:text-red-800 cursor-pointer" (click)="removeClubOption(idx)" title="Remove">✕</button>
+                          </span>
+                        }
+                      </div>
+                    }
                   </div>
 
                   <div class="grid gap-4 sm:grid-cols-2">
@@ -725,6 +1026,16 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                           + Add Rule
                         </button>
                       </div>
+                      @if (form.clubOptions.length > 0) {
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span class="text-[11px] font-semibold text-[#475569]">Quick pick from Club / Region dropdown:</span>
+                          @for (opt of form.clubOptions; track opt) {
+                            <button type="button" class="rounded-full bg-white border border-indigo-200 px-2 py-0.5 text-[11px] font-semibold text-[#2563EB] hover:bg-indigo-50 cursor-pointer" (click)="newSepVal = opt">
+                              {{ opt }}
+                            </button>
+                          }
+                        </div>
+                      }
                       @if (separationMappingsList().length > 0) {
                         <div class="flex flex-wrap gap-1.5">
                           @for (m of separationMappingsList(); track m.val) {
@@ -936,7 +1247,10 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     defaultDrawFormat: 'KNOCKOUT',
     defaultSeparationMode: 'FIRST_ROUND',
     separationConfigJson: null as string | null,
+    clubOptions: [] as string[],
   };
+
+  protected newClubOptionText = '';
 
   protected separationAttributeKey = '';
   protected separationMappings: Record<string, string> = {};
@@ -950,6 +1264,17 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     uniqueScope: 'TOURNAMENT' as 'TOURNAMENT' | 'CATEGORY' | 'ORGANIZATION',
     mandatoryEnforcement: true,
     maxCategoriesPerPlayer: null as number | null,
+    segmentOverrides: [] as ParticipationOverrideRuleConfig[],
+  };
+
+  protected existingLimitMeta: CategoryLimitRuleConfig | null = null;
+
+  protected overrideDraft = {
+    label: '',
+    gender: 'FEMALE' as 'ANY' | 'FEMALE' | 'MALE',
+    minAge: null as number | null,
+    matchVeteranCategory: false,
+    maxMode: '3' as '3' | '4' | '5' | 'UNLIMITED',
   };
 
   protected quickCustomDiscipline = '';
@@ -1295,6 +1620,83 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     return `${this.ruleDraft.uniqueMode === 'COMPOSITE' ? 'Composite' : 'Simple'} uniqueness by [${attrs}] scoped per ${this.ruleDraft.uniqueScope}.`;
   }
 
+  protected addPresetOverride(preset: 'FEMALE' | 'VETERANS'): void {
+    if (preset === 'FEMALE') {
+      const exists = this.ruleDraft.segmentOverrides.some((o) => o.gender === 'FEMALE' && !o.minAge);
+      if (exists) {
+        this.toast.show({ title: 'Female Players exception rule is already added.', tone: 'info' });
+        return;
+      }
+      this.ruleDraft.segmentOverrides = [
+        ...this.ruleDraft.segmentOverrides,
+        {
+          id: 'ov_female_' + Date.now(),
+          label: 'Female Players Bonus Slot',
+          gender: 'FEMALE',
+          minAge: null,
+          maxAge: null,
+          matchVeteranCategory: false,
+          customFieldKey: null,
+          customFieldValue: null,
+          maxCategoriesPerPlayer: 3,
+          allowUnlimited: false,
+          allowedCategoryIds: [],
+        },
+      ];
+      return;
+    }
+    const vetExists = this.ruleDraft.segmentOverrides.some((o) => o.matchVeteranCategory || (o.minAge ?? 0) >= 45);
+    if (vetExists) {
+      this.toast.show({ title: 'Veterans (45+) exception rule is already added.', tone: 'info' });
+      return;
+    }
+    this.ruleDraft.segmentOverrides = [
+      ...this.ruleDraft.segmentOverrides,
+      {
+        id: 'ov_vet_' + Date.now(),
+        label: 'Veterans (Age > 45) Extended Entry',
+        gender: 'ANY',
+        minAge: 46,
+        maxAge: null,
+        matchVeteranCategory: true,
+        customFieldKey: null,
+        customFieldValue: null,
+        maxCategoriesPerPlayer: null,
+        allowUnlimited: true,
+        allowedCategoryIds: [],
+      },
+    ];
+  }
+
+  protected addCustomOverride(): void {
+    const unlimited = this.overrideDraft.maxMode === 'UNLIMITED';
+    const maxVal = unlimited ? null : Number(this.overrideDraft.maxMode);
+    const label =
+      this.overrideDraft.label.trim() ||
+      `${this.overrideDraft.gender === 'ANY' ? 'All' : this.overrideDraft.gender}${this.overrideDraft.minAge ? ' Age ' + this.overrideDraft.minAge + '+' : ''} Exception`;
+    this.ruleDraft.segmentOverrides = [
+      ...this.ruleDraft.segmentOverrides,
+      {
+        id: 'ov_' + Date.now(),
+        label,
+        gender: this.overrideDraft.gender,
+        minAge: this.overrideDraft.minAge ? Number(this.overrideDraft.minAge) : null,
+        maxAge: null,
+        matchVeteranCategory: this.overrideDraft.matchVeteranCategory,
+        customFieldKey: null,
+        customFieldValue: null,
+        maxCategoriesPerPlayer: maxVal,
+        allowUnlimited: unlimited,
+        allowedCategoryIds: [],
+      },
+    ];
+    this.overrideDraft.label = '';
+  }
+
+  protected removeOverrideRule(idx: number): void {
+    this.ruleDraft.segmentOverrides = this.ruleDraft.segmentOverrides.filter((_, i) => i !== idx);
+  }
+
   protected quickFeeInr(): number {
     return Math.round((this.quickCategory.entryFeeMinor || 0) / 100);
   }
@@ -1532,8 +1934,45 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       defaultDrawFormat: this.form.defaultDrawFormat,
       defaultSeparationMode: this.form.defaultSeparationMode,
       separationConfigJson: this.form.separationConfigJson,
+      clubOptions: this.form.clubOptions,
       currentWizardStep: wizardStep1Based,
     };
+  }
+
+  protected addClubOptionsFromInput(): void {
+    const raw = this.newClubOptionText.trim();
+    if (!raw) return;
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    const existingLower = new Set(this.form.clubOptions.map((x) => x.toLowerCase()));
+    const next = [...this.form.clubOptions];
+    for (const part of parts) {
+      if (!existingLower.has(part.toLowerCase())) {
+        existingLower.add(part.toLowerCase());
+        next.push(part);
+      }
+    }
+    this.form.clubOptions = next;
+    this.newClubOptionText = '';
+    this.onDraftFieldChange();
+  }
+
+  protected removeClubOption(idx: number): void {
+    this.form.clubOptions = this.form.clubOptions.filter((_, i) => i !== idx);
+    this.onDraftFieldChange();
+  }
+
+  protected moveClubOption(idx: number, delta: number): void {
+    const target = idx + delta;
+    if (target < 0 || target >= this.form.clubOptions.length) return;
+    const arr = [...this.form.clubOptions];
+    const [item] = arr.splice(idx, 1);
+    arr.splice(target, 0, item);
+    this.form.clubOptions = arr;
+    this.onDraftFieldChange();
   }
 
   protected separationMappingsList(): { val: string; group: string }[] {
@@ -1593,6 +2032,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     this.regApi.getTournamentRulesOverview(orgId, tid).subscribe({
       next: (ov) => {
         const sc = ov.uniqueIdentityRule.scope;
+        this.existingLimitMeta = ov.categoryLimitRule;
         this.ruleDraft = {
           uniqueEnabled: ov.uniqueIdentityRule.enabled,
           uniqueMode: ov.uniqueIdentityRule.mode === 'COMPOSITE' ? 'COMPOSITE' : 'SIMPLE',
@@ -1600,6 +2040,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
           uniqueScope: sc === 'CATEGORY' || sc === 'ORGANIZATION' ? sc : 'TOURNAMENT',
           mandatoryEnforcement: ov.uniqueIdentityRule.mandatoryOnRegistration,
           maxCategoriesPerPlayer: ov.categoryLimitRule.maxCategoriesPerPlayer ?? null,
+          segmentOverrides: (ov.categoryLimitRule.segmentOverrides ?? []).map((o) => ({ ...o })),
         };
       },
       error: () => {},
@@ -1608,7 +2049,9 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
 
   private persistWizardRegistrationRules(orgId: string, tid: string, forceApply: boolean): void {
     const hasRuleSettings =
-      this.ruleDraft.uniqueEnabled || (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0);
+      this.ruleDraft.uniqueEnabled ||
+      (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0) ||
+      this.ruleDraft.segmentOverrides.length > 0;
     if (!forceApply && !hasRuleSettings) return;
     if (this.ruleDraft.uniqueEnabled && this.ruleDraft.uniqueMode === 'COMPOSITE' && this.ruleDraft.uniqueAttributes.length < 2) {
       return;
@@ -1622,12 +2065,17 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       legacyDuplicateRule: this.form.duplicateRule || 'PLAYER_CATEGORY',
     };
     const limitConfig: CategoryLimitRuleConfig = {
-      enabled: this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0,
+      enabled:
+        (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0) ||
+        this.ruleDraft.segmentOverrides.length > 0 ||
+        !!this.existingLimitMeta?.enabled,
       maxCategoriesPerPlayer: this.ruleDraft.maxCategoriesPerPlayer,
-      limitScope: 'TOURNAMENT',
-      groupMaxLimits: {},
-      eligibleCategoryIds: [],
-      restrictedCombinations: [],
+      limitScope: this.existingLimitMeta?.limitScope ?? 'TOURNAMENT',
+      groupMaxLimits: this.existingLimitMeta?.groupMaxLimits ?? {},
+      eligibleCategoryIds: this.existingLimitMeta?.eligibleCategoryIds ?? [],
+      restrictedCombinations: this.existingLimitMeta?.restrictedCombinations ?? [],
+      perCategoryRules: this.existingLimitMeta?.perCategoryRules ?? [],
+      segmentOverrides: this.ruleDraft.segmentOverrides,
     };
     this.regApi
       .updateTournamentRules(orgId, tid, {
@@ -1715,6 +2163,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       defaultDrawFormat: d.defaultDrawFormat ?? 'KNOCKOUT',
       defaultSeparationMode: d.defaultSeparationMode ?? 'FIRST_ROUND',
       separationConfigJson: d.separationConfigJson ?? null,
+      clubOptions: Array.isArray(d.clubOptions) ? [...d.clubOptions] : [],
     };
     if (d.separationConfigJson) {
       try {

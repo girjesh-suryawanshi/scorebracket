@@ -377,7 +377,29 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                     <label for="p-pphone" class="block font-semibold text-[#334155] mb-1">Partner Phone</label>
                     <input id="p-pphone" type="tel" class="tos-input" [(ngModel)]="enrollPartnerPhone" [ngModelOptions]="{ standalone: true }" />
                   </div>
+                  <div>
+                    <label for="p-pdob" class="block font-semibold text-[#334155] mb-1">Partner Date of Birth</label>
+                    <input id="p-pdob" type="date" class="tos-input" [(ngModel)]="enrollPartnerDob" [ngModelOptions]="{ standalone: true }" />
+                  </div>
+                  <div>
+                    <label for="p-pclub" class="block font-semibold text-[#334155] mb-1">Partner Club / Academy</label>
+                    <input id="p-pclub" type="text" class="tos-input" [(ngModel)]="enrollPartnerClubName" [ngModelOptions]="{ standalone: true }" />
+                  </div>
                 </div>
+                @if (enrollTournamentId && enrollDynamicFields().length > 0) {
+                  <div class="border-t border-slate-200 pt-2.5 space-y-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">Partner Synchronized Fields</p>
+                    <app-dynamic-form-fields-renderer
+                      [fields]="enrollDynamicFields()"
+                      [values]="enrollPartnerCustomValues"
+                      (valuesChange)="enrollPartnerCustomValues = $event"
+                      [uploadingFieldKey]="enrollPartnerUploadingKey()"
+                      [gridLayout]="true"
+                      (fileSelected)="uploadEnrollPartnerCustomFile($event)"
+                      idPrefix="dir_psync_"
+                    />
+                  </div>
+                }
               }
             }
           </div>
@@ -507,6 +529,7 @@ export class PlayersDirectoryPage implements OnInit {
   protected readonly enrollFormFields = signal<DynamicFormFieldDto[]>([]);
   protected readonly enrollRulesOverview = signal<TournamentRulesOverviewDto | null>(null);
   protected readonly enrollUploadingKey = signal<string | null>(null);
+  protected readonly enrollPartnerUploadingKey = signal<string | null>(null);
   protected readonly enrollBusy = signal(false);
   protected readonly statusFilter = signal('ALL');
   protected readonly addModalOpen = signal(false);
@@ -522,8 +545,11 @@ export class PlayersDirectoryPage implements OnInit {
   protected enrollPartnerName = '';
   protected enrollPartnerEmail = '';
   protected enrollPartnerPhone = '';
+  protected enrollPartnerDob = '';
+  protected enrollPartnerClubName = '';
   protected enrollPartnerGender = 'FEMALE';
   protected enrollCustomValues: Record<string, CustomValueInput> = {};
+  protected enrollPartnerCustomValues: Record<string, CustomValueInput> = {};
 
   protected dblTournamentId = '';
   protected dblCategoryId = '';
@@ -641,6 +667,7 @@ export class PlayersDirectoryPage implements OnInit {
     this.enrollRulesOverview.set(null);
     this.enrollCategoryId = '';
     this.enrollCustomValues = {};
+    this.enrollPartnerCustomValues = {};
     if (!orgId || !tid) return;
     this.tourneyApi.getTournament(orgId, tid).subscribe((detail) => {
       const activeCats = (detail.categories ?? []).filter((c) => c.status !== 'ARCHIVED');
@@ -691,6 +718,25 @@ export class PlayersDirectoryPage implements OnInit {
     });
   }
 
+  protected uploadEnrollPartnerCustomFile(sel: DynamicFileSelection): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    if (!orgId || !this.enrollTournamentId) return;
+    this.enrollPartnerUploadingKey.set(sel.fieldKey);
+    this.api.uploadRegistrationFile(orgId, this.enrollTournamentId, sel.file, sel.maxFileMb).subscribe({
+      next: (up) => {
+        this.enrollPartnerCustomValues = {
+          ...this.enrollPartnerCustomValues,
+          [sel.fieldKey]: { fieldKey: sel.fieldKey, valueText: up.filename, fileAssetId: up.assetId },
+        };
+        this.enrollPartnerUploadingKey.set(null);
+      },
+      error: (err) => {
+        this.enrollPartnerUploadingKey.set(null);
+        this.toast.show({ title: err?.error?.detail ?? 'Partner file upload failed.', tone: 'error' });
+      },
+    });
+  }
+
   protected submitPlayer(): void {
     const orgId = this.auth.activeOrganization()?.id;
     if (!orgId || this.addForm.invalid) return;
@@ -718,10 +764,13 @@ export class PlayersDirectoryPage implements OnInit {
           partnerFullName: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerName || null) : null,
           partnerEmail: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerEmail || null) : null,
           partnerPhone: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerPhone || null) : null,
+          partnerDateOfBirth: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerDob || null) : null,
+          partnerClubName: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? (this.enrollPartnerClubName || null) : null,
           partnerGender: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? this.enrollPartnerGender : null,
           teamName: this.enrollTeamName.trim() || null,
           partnerWanted: this.enrollPartnerWanted,
           customValues: Object.values(this.enrollCustomValues),
+          partnerCustomValues: !this.enrollPartnerWanted && !this.enrollPartnerPlayerId ? Object.values(this.enrollPartnerCustomValues) : [],
         })
         .subscribe({
           next: (reg) => {
@@ -729,9 +778,12 @@ export class PlayersDirectoryPage implements OnInit {
             this.addModalOpen.set(false);
             this.addForm.reset({ gender: 'MALE' });
             this.enrollCustomValues = {};
+            this.enrollPartnerCustomValues = {};
             this.enrollPartnerName = '';
             this.enrollPartnerEmail = '';
             this.enrollPartnerPhone = '';
+            this.enrollPartnerDob = '';
+            this.enrollPartnerClubName = '';
             this.toast.show({ title: `Player added & enrolled (${reg.registrationCode}).`, tone: 'success' });
             this.loadPlayers();
           },

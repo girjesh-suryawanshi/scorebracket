@@ -52,6 +52,20 @@ export interface PerCategoryParticipationRuleConfig {
   allowUnlimited: boolean;
 }
 
+export interface ParticipationOverrideRuleConfig {
+  id: string;
+  label: string;
+  gender: 'ANY' | 'FEMALE' | 'MALE' | string;
+  minAge: number | null;
+  maxAge: number | null;
+  matchVeteranCategory: boolean;
+  customFieldKey: string | null;
+  customFieldValue: string | null;
+  maxCategoriesPerPlayer: number | null;
+  allowUnlimited: boolean;
+  allowedCategoryIds: string[];
+}
+
 export interface CategoryLimitRuleConfig {
   enabled: boolean;
   maxCategoriesPerPlayer: number | null;
@@ -60,6 +74,33 @@ export interface CategoryLimitRuleConfig {
   eligibleCategoryIds: string[];
   restrictedCombinations: RestrictedCombinationConfig[];
   perCategoryRules?: PerCategoryParticipationRuleConfig[];
+  segmentOverrides?: ParticipationOverrideRuleConfig[];
+}
+
+export interface EligibilityPreCheckIssue {
+  severity: 'ERROR' | 'WARNING' | 'INFO' | string;
+  scope: 'PLAYER' | 'PARTNER' | string;
+  categoryId: string | null;
+  fieldKey: string | null;
+  title: string;
+  message: string;
+}
+
+export interface EligibilityPreCheckResponse {
+  eligible: boolean;
+  identityRuleActive: boolean;
+  identityAttributeKeys: string[];
+  identityAttributeLabels: string[];
+  identityProvided: boolean;
+  appliedRuleLabel: string;
+  allowedMaxCategories: number | null;
+  unlimitedCategories: boolean;
+  existingCategoryCount: number;
+  existingCategoryNames: string[];
+  selectedNewCategoryCount: number;
+  remainingSlots: number | null;
+  issues: EligibilityPreCheckIssue[];
+  summaryBanner: string;
 }
 
 export interface BulkRegistrationActionRequest {
@@ -285,6 +326,20 @@ export interface ApplyTemplateResultDto {
   addedCount: number;
   preservedCount: number;
   fields: DynamicFormFieldDto[];
+}
+
+export interface LibraryFieldDto {
+  group: string;
+  groupLabel: string;
+  fieldKey: string;
+  label: string;
+  fieldType: DynamicFieldType | string;
+  placeholder: string | null;
+  helpText: string | null;
+  defaultRequired: boolean;
+  optionsJson: string | null;
+  validationJson: string | null;
+  partnerApplicable: boolean;
 }
 
 export interface UploadedAssetDto {
@@ -615,6 +670,12 @@ export class PlayerRegistrationService {
     return this.http.get<TemplateSuggestionDto>(
       `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/suggest-template`,
       { params },
+    );
+  }
+
+  listFormFieldLibrary(orgId: string, tournamentId: string) {
+    return this.http.get<LibraryFieldDto[]>(
+      `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/registrations/form-fields/library`,
     );
   }
 

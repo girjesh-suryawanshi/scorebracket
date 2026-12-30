@@ -1,5 +1,7 @@
 package com.tournamentos.publicportal;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournamentos.payments.PaymentService;
 import com.tournamentos.players.PlayerService;
 import com.tournamentos.registrations.DynamicRegistrationFormService;
@@ -28,6 +30,8 @@ import java.util.UUID;
 
 @Service
 public class PublicTournamentService {
+
+    private static final ObjectMapper CLUB_MAPPER = new ObjectMapper();
 
     private final JdbcTemplate jdbcTemplate;
     private final PlayerService playerService;
@@ -138,7 +142,8 @@ public class PublicTournamentService {
             TournamentRegistrationRuleService.UniqueIdentityRuleConfig uniqueIdentityRule,
             TournamentRegistrationRuleService.CategoryLimitRuleConfig categoryLimitRule,
             String ruleSummaryText,
-            boolean checkInEnabled
+            boolean checkInEnabled,
+            List<String> clubOptions
     ) {
         public PublicTournamentDetailDto(
                 String slug, String name, String description, String organizationName, String level,
@@ -153,7 +158,24 @@ public class PublicTournamentService {
             this(slug, name, description, organizationName, level, venueName, city, country, timezone,
                     startDate, endDate, status, customFieldsJson, duplicateRule, registrationOpensAt,
                     registrationClosesAt, categories, formFields, uniqueIdentityRule, categoryLimitRule,
-                    ruleSummaryText, true);
+                    ruleSummaryText, true, List.of());
+        }
+
+        public PublicTournamentDetailDto(
+                String slug, String name, String description, String organizationName, String level,
+                String venueName, String city, String country, String timezone, LocalDate startDate,
+                LocalDate endDate, String status, String customFieldsJson, String duplicateRule,
+                Instant registrationOpensAt, Instant registrationClosesAt, List<PublicCategoryDto> categories,
+                List<DynamicRegistrationFormService.FormFieldDto> formFields,
+                TournamentRegistrationRuleService.UniqueIdentityRuleConfig uniqueIdentityRule,
+                TournamentRegistrationRuleService.CategoryLimitRuleConfig categoryLimitRule,
+                String ruleSummaryText,
+                boolean checkInEnabled
+        ) {
+            this(slug, name, description, organizationName, level, venueName, city, country, timezone,
+                    startDate, endDate, status, customFieldsJson, duplicateRule, registrationOpensAt,
+                    registrationClosesAt, categories, formFields, uniqueIdentityRule, categoryLimitRule,
+                    ruleSummaryText, checkInEnabled, List.of());
         }
     }
 
@@ -225,7 +247,8 @@ public class PublicTournamentService {
             Boolean partnerWanted,
             String partnerNotes,
             String teamName,
-            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues,
+            String partnerClubName
     ) {
         public PublicRegistrationRequest(
                 UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
@@ -233,7 +256,7 @@ public class PublicTournamentService {
                 String partnerEmail, String partnerGender
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
-                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null, null, null);
+                    partnerFullName, partnerEmail, null, partnerGender, null, null, null, null, null, null, null, null);
         }
 
         public PublicRegistrationRequest(
@@ -245,7 +268,7 @@ public class PublicTournamentService {
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
                     partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
-                    customValues, partnerWanted, partnerNotes, null, null);
+                    customValues, partnerWanted, partnerNotes, null, null, null);
         }
 
         public PublicRegistrationRequest(
@@ -257,7 +280,20 @@ public class PublicTournamentService {
         ) {
             this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
                     partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
-                    customValues, partnerWanted, partnerNotes, teamName, null);
+                    customValues, partnerWanted, partnerNotes, teamName, null, null);
+        }
+
+        public PublicRegistrationRequest(
+                UUID categoryId, String fullName, String email, String phone, String gender, LocalDate dateOfBirth,
+                String clubName, String guardianName, String guardianPhone, String partnerFullName,
+                String partnerEmail, String partnerPhone, String partnerGender, LocalDate partnerDateOfBirth,
+                String couponCode, List<DynamicRegistrationFormService.CustomValueInput> customValues,
+                Boolean partnerWanted, String partnerNotes, String teamName,
+                List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+        ) {
+            this(categoryId, fullName, email, phone, gender, dateOfBirth, clubName, guardianName, guardianPhone,
+                    partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, couponCode,
+                    customValues, partnerWanted, partnerNotes, teamName, partnerCustomValues, null);
         }
     }
 
@@ -272,7 +308,8 @@ public class PublicTournamentService {
             String partnerNotes,
             String teamName,
             List<DynamicRegistrationFormService.CustomValueInput> customValues,
-            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues,
+            String partnerClubName
     ) {
         public CategoryPartnerEntryRequest(
                 UUID categoryId,
@@ -287,7 +324,24 @@ public class PublicTournamentService {
                 List<DynamicRegistrationFormService.CustomValueInput> customValues
         ) {
             this(categoryId, partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth,
-                    partnerWanted, partnerNotes, teamName, customValues, null);
+                    partnerWanted, partnerNotes, teamName, customValues, null, null);
+        }
+
+        public CategoryPartnerEntryRequest(
+                UUID categoryId,
+                String partnerFullName,
+                String partnerEmail,
+                String partnerPhone,
+                String partnerGender,
+                LocalDate partnerDateOfBirth,
+                Boolean partnerWanted,
+                String partnerNotes,
+                String teamName,
+                List<DynamicRegistrationFormService.CustomValueInput> customValues,
+                List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+        ) {
+            this(categoryId, partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth,
+                    partnerWanted, partnerNotes, teamName, customValues, partnerCustomValues, null);
         }
     }
 
@@ -551,6 +605,45 @@ public class PublicTournamentService {
                 rs.getString("award_label"), rs.getString("participant_name"),
                 rs.getInt("matches_won"), rs.getInt("matches_lost")
         ), tid);
+    }
+
+    @Transactional
+    public PublicFileAssetHelper.UploadedAssetDto uploadSlugRegistrationFile(
+            String slug,
+            Integer maxFileMb,
+            String originalFilename,
+            String mimeType,
+            byte[] content
+    ) {
+        Map<String, Object> t = requirePublishedTournament(slug);
+        requireRegistrationOpenWindow(t);
+        UUID orgId = (UUID) t.get("organization_id");
+        UUID tid = (UUID) t.get("id");
+        return fileAssetHelper.storeUpload(orgId, "PUBLIC_REG_FILE", tid,
+                originalFilename, mimeType, content, maxFileMb);
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentRegistrationRuleService.EligibilityPreCheckResponse checkSlugRegistrationEligibility(
+            String slug,
+            TournamentRegistrationRuleService.EligibilityPreCheckRequest req
+    ) {
+        Map<String, Object> t = requirePublishedTournament(slug);
+        UUID orgId = (UUID) t.get("organization_id");
+        UUID tid = (UUID) t.get("id");
+        return ruleService.evaluatePublicEligibility(orgId, tid, req);
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentRegistrationRuleService.EligibilityPreCheckResponse checkTokenizedRegistrationEligibility(
+            String token,
+            TournamentRegistrationRuleService.EligibilityPreCheckRequest req
+    ) {
+        var resolved = publicLinkSupport.resolvePublicToken(token, PublicLinkSupport.TYPE_REGISTRATION, false);
+        if (!resolved.accessible() || resolved.tournamentId() == null) {
+            throw new ResponseStatusException(HttpStatus.GONE, resolved.blockMessage());
+        }
+        return ruleService.evaluatePublicEligibility(resolved.organizationId(), resolved.tournamentId(), req);
     }
 
     @Transactional
@@ -822,14 +915,15 @@ public class PublicTournamentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId, fullName, and email are required.");
         }
 
-        UUID player1Id = findOrCreatePlayer(orgId, req.fullName(), req.email(), req.phone(), req.gender(),
-                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone());
+        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), req.email(), req.phone(), req.gender(),
+                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone(), req.customValues());
 
         UUID partnerId = null;
         if (req.partnerFullName() != null && !req.partnerFullName().isBlank()) {
-            partnerId = findOrCreatePlayer(orgId, req.partnerFullName(), req.partnerEmail(), req.partnerPhone(),
+            String pClub = req.partnerClubName() != null && !req.partnerClubName().isBlank() ? req.partnerClubName() : req.clubName();
+            partnerId = findOrCreatePlayer(orgId, tid, req.partnerFullName(), req.partnerEmail(), req.partnerPhone(),
                     req.partnerGender() != null ? req.partnerGender() : req.gender(), req.partnerDateOfBirth(),
-                    req.clubName(), null, null);
+                    pClub, null, null, req.partnerCustomValues());
         }
 
         var reg = registrationService.register(orgId, tid, null, new RegistrationService.CreateRegistrationRequest(
@@ -866,8 +960,8 @@ public class PublicTournamentService {
                     "fullName, email, and at least one selected category entry are required.");
         }
 
-        UUID player1Id = findOrCreatePlayer(orgId, req.fullName(), req.email(), req.phone(), req.gender(),
-                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone());
+        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), req.email(), req.phone(), req.gender(),
+                req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone(), req.customValues());
 
         List<UUID> selectedCategoryIds = req.categoryEntries().stream()
                 .map(CategoryPartnerEntryRequest::categoryId)
@@ -885,9 +979,10 @@ public class PublicTournamentService {
             }
             UUID partnerId = null;
             if (entry.partnerFullName() != null && !entry.partnerFullName().isBlank()) {
-                partnerId = findOrCreatePlayer(orgId, entry.partnerFullName(), entry.partnerEmail(), entry.partnerPhone(),
+                String pClub = entry.partnerClubName() != null && !entry.partnerClubName().isBlank() ? entry.partnerClubName() : req.clubName();
+                partnerId = findOrCreatePlayer(orgId, tid, entry.partnerFullName(), entry.partnerEmail(), entry.partnerPhone(),
                         entry.partnerGender() != null ? entry.partnerGender() : req.gender(),
-                        entry.partnerDateOfBirth(), req.clubName(), null, null);
+                        entry.partnerDateOfBirth(), pClub, null, null, entry.partnerCustomValues());
             }
             List<DynamicRegistrationFormService.CustomValueInput> mergedCustom = new ArrayList<>();
             if (req.customValues() != null) mergedCustom.addAll(req.customValues());
@@ -974,8 +1069,24 @@ public class PublicTournamentService {
                 rulesOverview.uniqueIdentityRule(),
                 rulesOverview.categoryLimitRule(),
                 rulesOverview.ruleSummaryText(),
-                !Boolean.FALSE.equals(t.get("check_in_enabled"))
+                !Boolean.FALSE.equals(t.get("check_in_enabled")),
+                parseClubOptions(t.get("club_options_json"))
         );
+    }
+
+    private List<String> parseClubOptions(Object raw) {
+        if (raw == null) return List.of();
+        String json = raw.toString();
+        if (json.isBlank()) return List.of();
+        try {
+            List<String> list = CLUB_MAPPER.readValue(json, new TypeReference<>() {});
+            return list == null ? List.of() : list.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::trim)
+                    .toList();
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -1132,15 +1243,56 @@ public class PublicTournamentService {
     }
 
     private UUID findOrCreatePlayer(
-            UUID orgId, String fullName, String email, String phone, String gender,
-            LocalDate dob, String clubName, String guardianName, String guardianPhone
+            UUID orgId, UUID tournamentId, String fullName, String email, String phone, String gender,
+            LocalDate dob, String clubName, String guardianName, String guardianPhone,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
     ) {
+        UUID byConfiguredId = tournamentId != null
+                ? ruleService.findPlayerIdByConfiguredIdentity(
+                        orgId, tournamentId, fullName, email, phone, gender, dob, clubName, customValues)
+                : null;
+        if (byConfiguredId != null) {
+            jdbcTemplate.update(
+                    """
+                    UPDATE players
+                    SET club_name = COALESCE(NULLIF(?, ''), club_name),
+                        date_of_birth = COALESCE(date_of_birth, ?),
+                        gender = CASE WHEN (gender IS NULL OR gender = 'OPEN') AND NULLIF(?, '') IS NOT NULL THEN UPPER(?) ELSE gender END,
+                        updated_at = NOW()
+                    WHERE id = ? AND organization_id = ?
+                    """,
+                    clubName != null ? clubName.trim() : "",
+                    dob,
+                    gender != null ? gender.trim() : "",
+                    gender != null ? gender.trim() : "",
+                    byConfiguredId,
+                    orgId
+            );
+            return byConfiguredId;
+        }
         if (email != null && !email.isBlank()) {
             List<UUID> found = jdbcTemplate.queryForList(
                     "SELECT id FROM players WHERE organization_id = ? AND LOWER(email) = LOWER(?) LIMIT 1",
                     UUID.class, orgId, email.trim());
             if (!found.isEmpty()) {
-                return found.get(0);
+                UUID existingId = found.get(0);
+                jdbcTemplate.update(
+                        """
+                        UPDATE players
+                        SET club_name = COALESCE(NULLIF(?, ''), club_name),
+                            date_of_birth = COALESCE(date_of_birth, ?),
+                            gender = CASE WHEN (gender IS NULL OR gender = 'OPEN') AND NULLIF(?, '') IS NOT NULL THEN UPPER(?) ELSE gender END,
+                            updated_at = NOW()
+                        WHERE id = ? AND organization_id = ?
+                        """,
+                        clubName != null ? clubName.trim() : "",
+                        dob,
+                        gender != null ? gender.trim() : "",
+                        gender != null ? gender.trim() : "",
+                        existingId,
+                        orgId
+                );
+                return existingId;
             }
         }
         var created = playerService.create(orgId, null, new PlayerService.CreatePlayerRequest(
@@ -1212,7 +1364,8 @@ public class PublicTournamentService {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT t.id, t.organization_id, t.slug, t.name, t.description, o.name AS org_name,
                        t.level, t.venue_name, t.city, t.country, t.timezone, t.start_date, t.end_date, t.status,
-                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at
+                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at,
+                       t.check_in_enabled, t.club_options_json
                 FROM tournaments t
                 JOIN organizations o ON o.id = t.organization_id
                 WHERE t.slug = ? AND t.is_public = TRUE AND t.status NOT IN ('DRAFT', 'CANCELLED', 'ARCHIVED')
@@ -1227,7 +1380,8 @@ public class PublicTournamentService {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT t.id, t.organization_id, t.slug, t.name, t.description, o.name AS org_name,
                        t.level, t.venue_name, t.city, t.country, t.timezone, t.start_date, t.end_date, t.status,
-                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at
+                       t.custom_fields_json, t.duplicate_rule, t.registration_opens_at, t.registration_closes_at,
+                       t.check_in_enabled, t.club_options_json
                 FROM tournaments t
                 JOIN organizations o ON o.id = t.organization_id
                 WHERE t.id = ?

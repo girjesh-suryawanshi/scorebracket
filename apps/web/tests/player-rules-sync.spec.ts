@@ -54,12 +54,16 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
     await page.getByRole('button', { name: /^\+ Add$/ }).click();
     await expect(page.getByText('Veterans Mixed Doubles (Age 45+)').first()).toBeVisible();
 
-    // Advance to Step 5 (Registration Config) and enable Max 1 Category rule right in wizard
+    // Advance to Step 5 (Registration Config), set Default Max = 2 and add Female (Max 3) + Veterans > 45 (Unlimited) exceptions!
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await expect(page.getByRole('heading', { name: /Step 4:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await expect(page.getByRole('heading', { name: /Step 5:/i })).toBeVisible();
-    await page.locator('#wz-max-cats').selectOption({ index: 1 }); // Maximum 1 Category per player
+    await page.locator('#wz-max-cats').selectOption({ index: 2 }); // Maximum 2 Categories per player default
+    await page.getByRole('button', { name: /\+ Female Players \(Max 3\)/i }).click();
+    await page.getByRole('button', { name: /\+ Veterans > 45 \(Unlimited\)/i }).click();
+    await expect(page.getByText('Female Players Bonus Slot')).toBeVisible();
+    await expect(page.getByText('Veterans (Age > 45) Extended Entry')).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
     await expect(page.getByRole('heading', { name: /Step 6:/i })).toBeVisible();
@@ -104,7 +108,7 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
     await page.getByRole('button', { name: /Add Athlete & Register/i }).click();
     await expect(page.getByText('Ramesh Kulkarni').first()).toBeVisible();
 
-    // 5. Open Auto-Generated Public Registration Link & verify duplicate employee_number blocked cleanly on mobile viewport
+    // 5. Open Auto-Generated Public Registration Link & verify live pre-check shows instant rule & duplicate feedback on Employee Number input!
     await page.goto(`/app/tournaments/${tid}/registrations`);
     await expect(page.getByRole('link', { name: /Open Form/i })).toBeVisible({ timeout: 10000 });
     const linkHref = await page.getByRole('link', { name: /Open Form/i }).getAttribute('href');
@@ -113,14 +117,15 @@ test.describe('Player Sync, Unique ID Rules, Category Limits & Weight-Run Double
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(linkHref!);
     await expect(page.getByRole('button', { name: /Veterans \(45\+\)/i })).toBeVisible();
+    await expect(page.getByText('Female Players Bonus Slot: Max 3', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await page.locator('#tok-name').fill('Ramesh Clone');
     await page.locator('#tok-email').fill(`clone.${unique}@arena.test`);
     await page.locator('#tok-phone').fill('+91 9822200333');
     await page.getByLabel(/Employee Number/i).fill(`emp-${unique}`);
     await page.getByLabel(/Department Name/i).selectOption('Engineering');
     await page.getByLabel(/Place of Posting/i).fill('Indore Plant');
-    await page.getByRole('button', { name: /Complete Registration/i }).click();
-    await expect(page.getByText(/Duplicate registration prevented/i)).toBeVisible();
+    await expect(page.getByText(/Already registered in Men's Singles/i).first()).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: `${SCRATCH}/public-dup-blocked-390.png`, fullPage: true });
 
     // 6. Verify Safe Category Archive in Categories page

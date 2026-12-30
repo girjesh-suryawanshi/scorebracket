@@ -102,6 +102,9 @@ class TournamentEntity {
     @Column(name = "separation_config_json", columnDefinition = "TEXT")
     private String separationConfigJson;
 
+    @Column(name = "club_options_json", columnDefinition = "TEXT")
+    private String clubOptionsJson;
+
     @Column(name = "banner_asset_id")
     private UUID bannerAssetId;
 
@@ -218,6 +221,7 @@ class TournamentEntity {
     boolean isPublicTournament() { return publicTournament; }
     boolean isCheckInEnabled() { return checkInEnabled; }
     String getSeparationConfigJson() { return separationConfigJson; }
+    String getClubOptionsJson() { return clubOptionsJson; }
     UUID getBannerAssetId() { return bannerAssetId; }
     UUID getLogoAssetId() { return logoAssetId; }
     int getCurrentWizardStep() { return currentWizardStep; }
@@ -254,6 +258,7 @@ class TournamentEntity {
     void setPublicTournament(boolean publicTournament) { this.publicTournament = publicTournament; }
     void setCheckInEnabled(boolean checkInEnabled) { this.checkInEnabled = checkInEnabled; }
     void setSeparationConfigJson(String separationConfigJson) { this.separationConfigJson = separationConfigJson; }
+    void setClubOptionsJson(String clubOptionsJson) { this.clubOptionsJson = clubOptionsJson; }
     void setBannerAssetId(UUID bannerAssetId) { this.bannerAssetId = bannerAssetId; }
     void setLogoAssetId(UUID logoAssetId) { this.logoAssetId = logoAssetId; }
     void setCurrentWizardStep(int currentWizardStep) { this.currentWizardStep = currentWizardStep; }

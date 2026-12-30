@@ -6,6 +6,7 @@ import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
   CategoryLimitRuleConfig,
   DynamicFormFieldDto,
+  ParticipationOverrideRuleConfig,
   PlayerRegistrationService,
   RuleImpactPreviewDto,
   TournamentRulesOverviewDto,
@@ -363,6 +364,71 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         }
                       </div>
                     }
+
+                    <!-- Segment Exception Overrides (Female, Veterans 45+, Custom) -->
+                    <div class="space-y-2.5 border-t border-[#E2E8F0] pt-3">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-semibold text-[#0F172A]">Special Participation Exceptions (Female, Veterans &gt; 45 &amp; Custom Segments)</p>
+                          <p class="text-[11px] text-[#64748B]">Override the default limit for specific athletes (e.g. Female max 3, Veterans 45+ unlimited).</p>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button type="button" class="rounded-full bg-white border border-teal-300 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] cursor-pointer" (click)="addPresetSegment('FEMALE')">
+                            + Female (Max 3)
+                          </button>
+                          <button type="button" class="rounded-full bg-white border border-amber-300 px-2.5 py-1 text-[11px] font-semibold text-[#B45309] cursor-pointer" (click)="addPresetSegment('VETERANS')">
+                            + Veterans &gt; 45 (Unlimited)
+                          </button>
+                        </div>
+                      </div>
+                      <div class="grid gap-2 sm:grid-cols-5 items-end bg-white rounded-lg border border-[#E2E8F0] p-2.5">
+                        <div class="sm:col-span-2">
+                          <label for="rl-ov-label" class="block text-[11px] font-semibold text-[#334155] mb-1">Exception Name</label>
+                          <input id="rl-ov-label" type="text" class="tos-input" [(ngModel)]="segmentDraft.label" placeholder="e.g. Female Players Bonus" />
+                        </div>
+                        <div>
+                          <label for="rl-ov-gender" class="block text-[11px] font-semibold text-[#334155] mb-1">Gender</label>
+                          <select id="rl-ov-gender" class="tos-input" [(ngModel)]="segmentDraft.gender">
+                            <option value="ANY">Any</option>
+                            <option value="FEMALE">Female Only</option>
+                            <option value="MALE">Male Only</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label for="rl-ov-age" class="block text-[11px] font-semibold text-[#334155] mb-1">Min Age</label>
+                          <input id="rl-ov-age" type="number" min="10" max="90" class="tos-input" [(ngModel)]="segmentDraft.minAge" placeholder="e.g. 46" />
+                        </div>
+                        <div>
+                          <label for="rl-ov-max" class="block text-[11px] font-semibold text-[#334155] mb-1">Allowed Limit</label>
+                          <select id="rl-ov-max" class="tos-input" [(ngModel)]="segmentDraft.maxMode">
+                            <option value="3">Max 3</option>
+                            <option value="4">Max 4</option>
+                            <option value="5">Max 5</option>
+                            <option value="UNLIMITED">Unlimited</option>
+                          </select>
+                        </div>
+                        <div class="sm:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <label class="inline-flex items-center gap-2 text-[11px] font-medium text-[#334155] cursor-pointer">
+                            <input type="checkbox" [(ngModel)]="segmentDraft.matchVeteranCategory" />
+                            <span>Match Veterans (&gt; 45) / Weight-Runner categories</span>
+                          </label>
+                          <button type="button" class="tos-btn-secondary !min-h-[32px] px-3 text-xs cursor-pointer" (click)="addSegmentRule()">+ Add Exception</button>
+                        </div>
+                      </div>
+                      @if ((limitRule.segmentOverrides?.length ?? 0) > 0) {
+                        <ul class="space-y-1.5">
+                          @for (so of limitRule.segmentOverrides ?? []; track so.id; let si = $index) {
+                            <li class="rounded-lg bg-white border border-teal-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <strong>{{ so.label }}</strong> ({{ so.gender }}@if (so.minAge) {, Age {{ so.minAge }}+}@if (so.matchVeteranCategory) {, Veterans 45+})
+                                → <strong class="text-[#0F766E]">{{ so.allowUnlimited ? 'Unlimited' : 'Max ' + so.maxCategoriesPerPlayer }}</strong>
+                              </span>
+                              <button type="button" class="text-red-600 font-bold hover:underline cursor-pointer" (click)="removeSegmentRule(si)">Remove</button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
                   }
                 </div>
 
@@ -542,6 +608,15 @@ export class TournamentStaffRulesPage implements OnInit {
     groupMaxLimits: {},
     eligibleCategoryIds: [],
     restrictedCombinations: [],
+    segmentOverrides: [],
+  };
+
+  protected segmentDraft = {
+    label: '',
+    gender: 'FEMALE' as 'ANY' | 'FEMALE' | 'MALE',
+    minAge: null as number | null,
+    matchVeteranCategory: false,
+    maxMode: '3' as '3' | '4' | '5' | 'UNLIMITED',
   };
 
   protected groupLimitsForm: Record<string, number | null> = {
@@ -624,6 +699,7 @@ export class TournamentStaffRulesPage implements OnInit {
             allowedAdditionalCategoryIds: [...(pr.allowedAdditionalCategoryIds ?? [])],
             restrictedCategoryIds: [...(pr.restrictedCategoryIds ?? [])],
           })),
+          segmentOverrides: (ov.categoryLimitRule.segmentOverrides ?? []).map((so) => ({ ...so })),
         };
         if (!this.matrixDraft.sourceCategoryId && (this.detail()?.categories?.length ?? 0) > 0) {
           this.matrixDraft.sourceCategoryId = this.detail()!.categories[0].id;
@@ -759,6 +835,64 @@ export class TournamentStaffRulesPage implements OnInit {
     this.limitRule.perCategoryRules = (this.limitRule.perCategoryRules ?? []).filter((_, i) => i !== idx);
   }
 
+  protected addPresetSegment(preset: 'FEMALE' | 'VETERANS'): void {
+    const cur = this.limitRule.segmentOverrides ?? [];
+    const next: ParticipationOverrideRuleConfig =
+      preset === 'FEMALE'
+        ? {
+            id: 'ov_female_' + Date.now(),
+            label: 'Female Players Bonus Slot',
+            gender: 'FEMALE',
+            minAge: null,
+            maxAge: null,
+            matchVeteranCategory: false,
+            customFieldKey: null,
+            customFieldValue: null,
+            maxCategoriesPerPlayer: 3,
+            allowUnlimited: false,
+            allowedCategoryIds: [],
+          }
+        : {
+            id: 'ov_vet_' + Date.now(),
+            label: 'Veterans (Age > 45) Extended Entry',
+            gender: 'ANY',
+            minAge: 46,
+            maxAge: null,
+            matchVeteranCategory: true,
+            customFieldKey: null,
+            customFieldValue: null,
+            maxCategoriesPerPlayer: null,
+            allowUnlimited: true,
+            allowedCategoryIds: [],
+          };
+    this.limitRule.segmentOverrides = [...cur, next];
+    this.limitRule.enabled = true;
+  }
+
+  protected addSegmentRule(): void {
+    const unlimited = this.segmentDraft.maxMode === 'UNLIMITED';
+    const next: ParticipationOverrideRuleConfig = {
+      id: 'ov_' + Date.now(),
+      label: this.segmentDraft.label.trim() || `${this.segmentDraft.gender} Exception`,
+      gender: this.segmentDraft.gender,
+      minAge: this.segmentDraft.minAge ? Number(this.segmentDraft.minAge) : null,
+      maxAge: null,
+      matchVeteranCategory: this.segmentDraft.matchVeteranCategory,
+      customFieldKey: null,
+      customFieldValue: null,
+      maxCategoriesPerPlayer: unlimited ? null : Number(this.segmentDraft.maxMode),
+      allowUnlimited: unlimited,
+      allowedCategoryIds: [],
+    };
+    this.limitRule.segmentOverrides = [...(this.limitRule.segmentOverrides ?? []), next];
+    this.limitRule.enabled = true;
+    this.segmentDraft.label = '';
+  }
+
+  protected removeSegmentRule(idx: number): void {
+    this.limitRule.segmentOverrides = (this.limitRule.segmentOverrides ?? []).filter((_, i) => i !== idx);
+  }
+
   protected joinCatNames(ids: string[]): string {
     return ids.map((id) => this.categoryName(id)).join(', ');
   }
@@ -784,6 +918,7 @@ export class TournamentStaffRulesPage implements OnInit {
       maxCategoriesPerPlayer: this.limitRule.maxCategoriesPerPlayer ? Number(this.limitRule.maxCategoriesPerPlayer) : null,
       groupMaxLimits: this.limitRule.limitScope === 'CATEGORY_GROUP' ? cleanedGroups : {},
       perCategoryRules: this.limitRule.perCategoryRules ?? [],
+      segmentOverrides: this.limitRule.segmentOverrides ?? [],
     };
   }
 

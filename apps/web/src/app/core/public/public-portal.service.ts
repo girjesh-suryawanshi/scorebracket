@@ -4,6 +4,7 @@ import {
   CategoryLimitRuleConfig,
   CustomValueInput,
   DynamicFormFieldDto,
+  EligibilityPreCheckResponse,
   UniqueIdentityRuleConfig,
   UploadedAssetDto,
 } from '../players/player-registration.service';
@@ -49,6 +50,7 @@ export interface PublicTournamentDetailDto {
   categoryLimitRule?: CategoryLimitRuleConfig;
   ruleSummaryText?: string;
   checkInEnabled?: boolean;
+  clubOptions?: string[];
 }
 
 export interface PublicTournamentSummaryDto {
@@ -153,6 +155,7 @@ export interface PublicRegistrationRequestPayload {
   partnerNotes?: string;
   teamName?: string;
   partnerCustomValues?: CustomValueInput[];
+  partnerClubName?: string;
 }
 
 export interface CategoryPartnerEntryPayload {
@@ -167,6 +170,7 @@ export interface CategoryPartnerEntryPayload {
   teamName?: string;
   customValues?: CustomValueInput[];
   partnerCustomValues?: CustomValueInput[];
+  partnerClubName?: string;
 }
 
 export interface MultiCategoryPublicRegistrationPayload {
@@ -299,6 +303,64 @@ export class PublicPortalApiService {
 
   getResults(slug: string) {
     return this.http.get<PublicStandingDto[]>(`/api/v1/public/tournaments/${slug}/results`);
+  }
+
+  uploadSlugFile(slug: string, file: File, maxFileMb?: number | null) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const params: Record<string, string> = {};
+    if (maxFileMb != null) params['maxFileMb'] = String(maxFileMb);
+    return this.http.post<UploadedAssetDto>(`/api/v1/public/tournaments/${slug}/upload`, fd, { params });
+  }
+
+  checkSlugEligibility(
+    slug: string,
+    payload: {
+      selectedCategoryIds: string[];
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      gender?: string;
+      dateOfBirth?: string | null;
+      clubName?: string;
+      customValues?: CustomValueInput[];
+      partner?: {
+        fullName?: string;
+        email?: string;
+        phone?: string;
+        gender?: string;
+        dateOfBirth?: string | null;
+        partnerWanted?: boolean;
+        customValues?: CustomValueInput[];
+      };
+    },
+  ) {
+    return this.http.post<EligibilityPreCheckResponse>(`/api/v1/public/tournaments/${slug}/check-eligibility`, payload);
+  }
+
+  checkTokenizedEligibility(
+    token: string,
+    payload: {
+      selectedCategoryIds: string[];
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      gender?: string;
+      dateOfBirth?: string | null;
+      clubName?: string;
+      customValues?: CustomValueInput[];
+      partner?: {
+        fullName?: string;
+        email?: string;
+        phone?: string;
+        gender?: string;
+        dateOfBirth?: string | null;
+        partnerWanted?: boolean;
+        customValues?: CustomValueInput[];
+      };
+    },
+  ) {
+    return this.http.post<EligibilityPreCheckResponse>(`/api/v1/public/links/registration/${token}/check-eligibility`, payload);
   }
 
   registerPlayer(slug: string, payload: PublicRegistrationRequestPayload) {

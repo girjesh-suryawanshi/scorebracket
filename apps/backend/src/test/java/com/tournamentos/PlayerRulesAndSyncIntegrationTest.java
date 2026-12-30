@@ -320,6 +320,189 @@ class PlayerRulesAndSyncIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ARCHIVED"));
     }
 
+    @Test
+    void verifiesSegmentOverrideRulesAndLiveEligibilityPreCheck() throws Exception {
+        var session = registerOrg("segments@matcharena.test", "Malwa Veterans Club");
+
+        MvcResult tRes = mockMvc.perform(post("/api/v1/organizations/" + session.orgId() + "/tournaments")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name":"Employee & Veterans Championship",
+                                  "level":"CORPORATE",
+                                  "tournamentType":"INTERNAL_EVENT",
+                                  "venueName":"Bhopal Hall",
+                                  "city":"Bhopal",
+                                  "startDate":"2026-12-20",
+                                  "endDate":"2026-12-22"
+                                }"""))
+                .andExpect(status().isCreated()).andReturn();
+        String tid = objectMapper.readTree(tRes.getResponse().getContentAsString()).get("id").asText();
+
+        String msId = createCategory(session, tid, "Men's Singles", "MS", "SINGLES", "MALE", "OPEN");
+        String mdId = createCategory(session, tid, "Men's Doubles", "MD", "DOUBLES", "MALE", "OPEN");
+        String wsId = createCategory(session, tid, "Women's Singles", "WS", "SINGLES", "FEMALE", "OPEN");
+        String wdId = createCategory(session, tid, "Women's Doubles", "WD", "DOUBLES", "FEMALE", "OPEN");
+        String xdId = createCategory(session, tid, "Mixed Doubles", "XD", "DOUBLES", "MIXED", "OPEN");
+        String wrId = createCategory(session, tid, "Veterans Singles (45+)", "WR", "SINGLES", "MIXED", "WEIGHT_RUNNER");
+        String wrdId = createCategory(session, tid, "Veterans Doubles (45+)", "WRD", "DOUBLES", "MIXED", "WEIGHT_RUNNER");
+
+        mockMvc.perform(post("/api/v1/organizations/" + session.orgId() + "/tournaments/" + tid + "/registrations/form-fields/apply-template")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "level":"CORPORATE", "tournamentType":"INTERNAL_EVENT", "mode":"MERGE" }"""))
+                .andExpect(status().isOk());
+
+        // Default max = 2; Female exception = 3; Veterans (>45) = Unlimited; Unique ID = employee_number
+        mockMvc.perform(put("/api/v1/organizations/" + session.orgId() + "/tournaments/" + tid + "/registration-rules")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "uniqueIdentityRule":{"enabled":true,"mode":"SIMPLE","attributeKeys":["employee_number"],"scope":"TOURNAMENT","mandatoryOnRegistration":true},
+                                  "categoryLimitRule":{
+                                    "enabled":true,
+                                    "maxCategoriesPerPlayer":2,
+                                    "limitScope":"TOURNAMENT",
+                                    "segmentOverrides":[
+                                      {"id":"ov_f","label":"Female Players Bonus","gender":"FEMALE","maxCategoriesPerPlayer":3,"allowUnlimited":false},
+                                      {"id":"ov_v","label":"Veterans Age 45+ Bonus","gender":"ANY","minAge":46,"matchVeteranCategory":true,"allowUnlimited":true}
+                                    ]
+                                  },
+                                  "confirmApply":true,
+                                  "resolutionPolicy":"FUTURE_ONLY"
+                                }"""))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/organizations/" + session.orgId() + "/tournaments/" + tid + "/transition")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "targetStatus": "PUBLISHED" }""")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/organizations/" + session.orgId() + "/tournaments/" + tid + "/transition")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "targetStatus": "REGISTRATION_OPEN" }""")).andExpect(status().isOk());
+
+        MvcResult linkRes = mockMvc.perform(post("/api/v1/organizations/" + session.orgId() + "/tournaments/" + tid + "/public-links/REGISTRATION/regenerate")
+                        .cookie(session.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":true}"))
+                .andExpect(status().isOk()).andReturn();
+        String token = objectMapper.readTree(linkRes.getResponse().getContentAsString()).get("token").asText();
+
+        // 1. Standard Male (age 30, EMP-1001) enters MS + MD (2 categories) -> OK; trying XD (#3) fails with Default Limit!
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/submit-multi")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName":"Arjun Mehta",
+                                  "email":"arjun@corp.test",
+                                  "phone":"+91 9810000001",
+                                  "gender":"MALE",
+                                  "dateOfBirth":"1996-04-01",
+                                  "customValues":[
+                                    {"fieldKey":"employee_number","valueText":"EMP-1001"},
+                                    {"fieldKey":"department_name","valueText":"Engineering"},
+                                    {"fieldKey":"place_of_posting","valueText":"Bhopal HQ"}
+                                  ],
+                                  "categoryEntries":[
+                                    {"categoryId":"%s"},
+                                    {"categoryId":"%s","partnerWanted":true}
+                                  ]
+                                }""".formatted(msId, mdId)))
+                .andExpect(status().isOk());
+
+        // Pre-check when EMP-1001 tries to add XD (#3): immediately detects 2/2 used under Default Limit -> eligible=false
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/check-eligibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "selectedCategoryIds":["%s"],
+                                  "fullName":"Arjun Mehta",
+                                  "email":"arjun.other@corp.test",
+                                  "gender":"MALE",
+                                  "dateOfBirth":"1996-04-01",
+                                  "customValues":[{"fieldKey":"employee_number","valueText":"EMP-1001"}]
+                                }""".formatted(xdId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(false))
+                .andExpect(jsonPath("$.existingCategoryCount").value(2))
+                .andExpect(jsonPath("$.remainingSlots").value(0))
+                .andExpect(jsonPath("$.issues[0].title").value("Category limit exceeded (3 total vs max 2)"));
+
+        // 2. Female player (age 28, EMP-2001) enters WS + WD + XD (3 categories!) -> pre-check eligible=true & submit succeeds!
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/check-eligibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "selectedCategoryIds":["%s","%s","%s"],
+                                  "gender":"FEMALE",
+                                  "dateOfBirth":"1998-06-15",
+                                  "customValues":[{"fieldKey":"employee_number","valueText":"EMP-2001"}]
+                                }""".formatted(wsId, wdId, xdId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(true))
+                .andExpect(jsonPath("$.allowedMaxCategories").value(3));
+
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/submit-multi")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName":"Neha Joshi",
+                                  "email":"neha@corp.test",
+                                  "phone":"+91 9810000002",
+                                  "gender":"FEMALE",
+                                  "dateOfBirth":"1998-06-15",
+                                  "customValues":[
+                                    {"fieldKey":"employee_number","valueText":"EMP-2001"},
+                                    {"fieldKey":"department_name","valueText":"Engineering"},
+                                    {"fieldKey":"place_of_posting","valueText":"Bhopal HQ"}
+                                  ],
+                                  "categoryEntries":[
+                                    {"categoryId":"%s"},
+                                    {"categoryId":"%s","partnerWanted":true},
+                                    {"categoryId":"%s","partnerWanted":true}
+                                  ]
+                                }""".formatted(wsId, wdId, xdId)))
+                .andExpect(status().isOk());
+
+        // 3. Veteran Male (age 49, EMP-3001) enters MS + MD + WR + WRD (4 categories!) -> unlimited under Veterans rule!
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/submit-multi")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName":"Rajesh Kulkarni",
+                                  "email":"rajesh@corp.test",
+                                  "phone":"+91 9810000003",
+                                  "gender":"MALE",
+                                  "dateOfBirth":"1977-02-10",
+                                  "customValues":[
+                                    {"fieldKey":"employee_number","valueText":"EMP-3001"},
+                                    {"fieldKey":"department_name","valueText":"Operations"},
+                                    {"fieldKey":"place_of_posting","valueText":"Indore Plant"}
+                                  ],
+                                  "categoryEntries":[
+                                    {"categoryId":"%s"},
+                                    {"categoryId":"%s","partnerWanted":true},
+                                    {"categoryId":"%s"},
+                                    {"categoryId":"%s","partnerWanted":true}
+                                  ]
+                                }""".formatted(msId, mdId, wrId, wrdId)))
+                .andExpect(status().isOk());
+
+        // 4. Pre-check catches age <= 45 attempting Veterans category
+        mockMvc.perform(post("/api/v1/public/links/registration/" + token + "/check-eligibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "selectedCategoryIds":["%s"],
+                                  "gender":"MALE",
+                                  "dateOfBirth":"1992-01-01",
+                                  "customValues":[{"fieldKey":"employee_number","valueText":"EMP-4001"}]
+                                }""".formatted(wrId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(false))
+                .andExpect(jsonPath("$.issues[0].title").value("Age requirement not met for Veterans Singles (45+)"));
+    }
+
     private String createCategory(OrgSession s, String tid, String name, String disc, String format, String gender, String ageGroup) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/categories")
                         .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)

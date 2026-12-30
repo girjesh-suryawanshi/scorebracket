@@ -79,8 +79,25 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await page.getByText(/Club Rapid/i).first().click();
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
-    // Step 5: Disable QR Check-In (Optional Check-In) cleanly right in wizard
+    // Step 5: Drag-and-Drop Form Studio (add Jersey / T-Shirt Size from Field Library) + Disable QR Check-In
     await expect(page.getByRole('heading', { name: /Step 5:/i })).toBeVisible();
+    await expect(page.getByText(/Player Registration Form Designer/i)).toBeVisible();
+    const jerseyRow = page.locator('#ma-field-palette > div').filter({ hasText: 'Jersey / T-Shirt Size' });
+    await expect(jerseyRow).toBeVisible({ timeout: 10_000 });
+    await jerseyRow.getByRole('button', { name: '+ Add' }).click();
+    await expect(page.locator('#ma-form-canvas')).toContainText('Jersey / T-Shirt Size');
+    const photoRow = page.locator('#ma-field-palette > div').filter({ hasText: 'Player Photograph' });
+    await expect(photoRow).toBeVisible({ timeout: 10_000 });
+    const addPhotoBtn = photoRow.getByRole('button', { name: '+ Add' });
+    if ((await addPhotoBtn.count()) > 0) {
+      await addPhotoBtn.click();
+    }
+    await expect(page.locator('#ma-form-canvas')).toContainText('Player Photograph');
+    await expect(page.getByText(/Draw & Fixture Engine.*separate players/i)).toBeVisible();
+    await page.locator('#w-club-opt-input').fill('Indore Region, Bhopal Region');
+    await page.getByRole('button', { name: /\+ Add Dropdown Option\(s\)/i }).click();
+    await expect(page.getByText('DROPDOWN ACTIVE')).toBeVisible();
+    await page.screenshot({ path: `${SCRATCH}/wf-wizard-step5-studio-1440.png`, fullPage: true });
     await page.getByLabel(/Enable optional QR Code Player Check-In/i).uncheck();
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
@@ -154,17 +171,44 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await msBox.check();
     await mdBox.check();
     await expect(page.getByText(/2 selected/i)).toBeVisible();
+    await page.screenshot({ path: `${SCRATCH}/wf-public-step1-categories-1440.png`, fullPage: true });
+    await page.getByRole('button', { name: /Next: Player 1 Details/i }).click();
+
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
     await page.locator('#tok-name').fill('Rohan Verma');
     await page.locator('#tok-email').fill(`rohan.${ts}@indore.test`);
     await page.locator('#tok-phone').fill('+91 9826000001');
+    await page.locator('select#tok-club').selectOption('Indore Region');
     await page.locator('input[id^="pubdyn_region"]').fill('Indore');
+    await page.locator('#pubdyn_player_photograph').setInputFiles({
+      name: 'player1-photo.png',
+      mimeType: 'image/png',
+      buffer: tinyPng,
+    });
+    await expect(page.getByText(/Uploaded: player1-photo\.png/i)).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: `${SCRATCH}/wf-public-step2-player1-1440.png`, fullPage: true });
+    await page.getByRole('button', { name: /Next: Partner Details/i }).click();
+
     await page.locator('input[id^="pname-"]').fill('Kabir Rao');
     await page.locator('input[id^="pemail-"]').fill(`kabir.${ts}@indore.test`);
     await page.locator('input[id^="pphone-"]').fill('+91 9826000002');
-    await page.locator('input[id^="pemp-"]').fill('EMP-2045');
-    await page.locator('input[id^="pdesig-"]').fill('Senior Engineer');
-    await page.locator('input[id^="ppost-"]').fill('Bhopal Unit');
-    await page.screenshot({ path: `${SCRATCH}/wf-public-multi-reg-1440.png`, fullPage: true });
+    await page.locator('input[id^="pdob-"]').fill('1994-08-18');
+    await page.locator('select[id^="pclub-"]').selectOption('Bhopal Region');
+    await page.locator('input[id^="pdyn_"][id$="_region"]').fill('Ujjain');
+    await page.locator('select[id^="pdyn_"][id$="_tshirt_size"]').selectOption('L');
+    await page.locator('input[id^="pdyn_"][id$="_company_work_email"]').fill('kabir.work@malwa.test');
+    await page.locator('input[id^="pdyn_"][id$="_player_photograph"]').setInputFiles({
+      name: 'partner-photo.png',
+      mimeType: 'image/png',
+      buffer: tinyPng,
+    });
+    await expect(page.getByText(/Uploaded: partner-photo\.png/i)).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: `${SCRATCH}/wf-public-step3-partner-1440.png`, fullPage: true });
+    await page.getByRole('button', { name: /Next: Review & Submit/i }).click();
+    await page.screenshot({ path: `${SCRATCH}/wf-public-step4-review-1440.png`, fullPage: true });
     await page.getByRole('button', { name: /Register for 2 Categories/i }).click();
     await expect(page.getByText(/Multi-Category Registration Submitted/i)).toBeVisible({ timeout: 15_000 });
 
@@ -172,18 +216,24 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await page.goto(linkHref!);
     await msBox.uncheck();
     await mdBox.check();
+    await page.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await page.locator('#tok-name').fill('Siddharth Patel');
     await page.locator('#tok-email').fill(`sid.${ts}@ujjain.test`);
     await page.locator('#tok-phone').fill('+91 9826000003');
+    await page.locator('select#tok-club').selectOption('Bhopal Region');
+    await page.getByRole('button', { name: /Next: Partner Details/i }).click();
     await page.locator('input[id^="pname-"]').fill('Kabir Clone');
     await page.locator('input[id^="pemail-"]').fill(`kabir.${ts}@indore.test`);
+    await page.getByRole('button', { name: /Next: Review & Submit/i }).click();
     await page.getByRole('button', { name: /Complete Registration/i }).click();
     await expect(page.getByText(/Your details are already included in a Doubles registration with another player/i)).toBeVisible();
 
-    // 8. Bulk Approval UI check + verify Partner Employee Details persisted
+    // 8. Bulk Approval UI check + verify Partner Photo & Custom Fields persisted (unified with Player 1)
     await page.goto(`/app/tournaments/${tid}/registrations`);
-    await expect(page.getByText('EMP-2045').first()).toBeVisible();
-    await expect(page.getByText('Bhopal Unit').first()).toBeVisible();
+    await expect(page.getByText('Ujjain').first()).toBeVisible();
+    await expect(page.getByText('kabir.work@malwa.test').first()).toBeVisible();
+    await expect(page.getByText('partner-photo.png').first()).toBeVisible();
+    await expect(page.getByText('player1-photo.png').first()).toBeVisible();
     await expect(page.getByText(/Select All Visible/i)).toBeVisible();
     await page.getByRole('checkbox', { name: 'Select All Visible', exact: true }).check();
     await expect(page.getByText(/2 selected/i)).toBeVisible();
@@ -191,6 +241,10 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await page.getByRole('button', { name: /Confirm Bulk Approve/i }).click();
     await expect(page.getByText(/registrations approved/i).first()).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/wf-bulk-registrations-1440.png` });
+
+    // Verify Partner's club_name ('Bhopal Region') persisted on the organization's Players directory
+    await page.goto('/app/players');
+    await expect(page.getByText('Bhopal Region').first()).toBeVisible({ timeout: 10_000 });
 
     expect(consoleErrors).toEqual([]);
   });

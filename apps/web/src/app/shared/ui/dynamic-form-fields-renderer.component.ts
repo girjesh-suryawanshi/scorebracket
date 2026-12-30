@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CustomValueInput, DynamicFormFieldDto } from '../../core/players/player-registration.service';
 
@@ -68,19 +68,30 @@ export interface DynamicFileSelection {
                 />
               }
               @case ('IMAGE') {
-                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-1.5">
-                  <input
-                    [id]="idPrefix + f.fieldKey"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    (change)="onFileInput($event, f)"
-                    class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
-                  />
-                  @if (uploadingFieldKey === f.fieldKey) {
-                    <p class="text-[11px] font-semibold text-[#0755FF]">Uploading image…</p>
-                  } @else if (getAssetId(f.fieldKey)) {
-                    <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'Image attached' }}</p>
-                  }
+                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2">
+                  <div class="flex items-center gap-3">
+                    @if (previewUrl(f.fieldKey); as imgSrc) {
+                      <img
+                        [src]="imgSrc"
+                        [alt]="f.label + ' preview'"
+                        class="w-12 h-12 rounded-lg object-cover border border-[#CBD5E1] bg-white shrink-0"
+                      />
+                    }
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <input
+                        [id]="idPrefix + f.fieldKey"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        (change)="onFileInput($event, f)"
+                        class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
+                      />
+                      @if (uploadingFieldKey === f.fieldKey) {
+                        <p class="text-[11px] font-semibold text-[#0755FF]">Uploading image…</p>
+                      } @else if (getAssetId(f.fieldKey)) {
+                        <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'Image attached' }}</p>
+                      }
+                    </div>
+                  </div>
                 </div>
               }
               @case ('DATE') {
@@ -139,19 +150,30 @@ export interface DynamicFileSelection {
                 </label>
               }
               @case ('FILE') {
-                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-1.5">
-                  <input
-                    [id]="idPrefix + f.fieldKey"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,application/pdf"
-                    (change)="onFileInput($event, f)"
-                    class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
-                  />
-                  @if (uploadingFieldKey === f.fieldKey) {
-                    <p class="text-[11px] font-semibold text-[#0755FF]">Uploading file…</p>
-                  } @else if (getAssetId(f.fieldKey)) {
-                    <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'File attached' }}</p>
-                  }
+                <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2">
+                  <div class="flex items-center gap-3">
+                    @if (previewUrl(f.fieldKey); as imgSrc) {
+                      <img
+                        [src]="imgSrc"
+                        [alt]="f.label + ' preview'"
+                        class="w-12 h-12 rounded-lg object-cover border border-[#CBD5E1] bg-white shrink-0"
+                      />
+                    }
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <input
+                        [id]="idPrefix + f.fieldKey"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                        (change)="onFileInput($event, f)"
+                        class="block w-full text-xs text-[#475569] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0755FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white cursor-pointer"
+                      />
+                      @if (uploadingFieldKey === f.fieldKey) {
+                        <p class="text-[11px] font-semibold text-[#0755FF]">Uploading file…</p>
+                      } @else if (getAssetId(f.fieldKey)) {
+                        <p class="text-[11px] font-semibold text-[#16A34A]">Uploaded: {{ getValue(f.fieldKey) || 'File attached' }}</p>
+                      }
+                    </div>
+                  </div>
                 </div>
               }
               @default {
@@ -175,13 +197,26 @@ export interface DynamicFileSelection {
     }
   `,
 })
-export class DynamicFormFieldsRendererComponent {
+export class DynamicFormFieldsRendererComponent implements OnDestroy {
   @Input() fields: DynamicFormFieldDto[] = [];
   @Input() values: Record<string, CustomValueInput> = {};
   @Input() idPrefix = 'dyn_';
   @Input() uploadingFieldKey: string | null = null;
   @Input() previewOnly = false;
   @Input() gridLayout = false;
+
+  private readonly localPreviews = new Map<string, string>();
+
+  ngOnDestroy(): void {
+    for (const url of this.localPreviews.values()) {
+      URL.revokeObjectURL(url);
+    }
+    this.localPreviews.clear();
+  }
+
+  protected previewUrl(fieldKey: string): string | null {
+    return this.localPreviews.get(fieldKey) ?? null;
+  }
 
   protected isWideField(f: DynamicFormFieldDto): boolean {
     return (
@@ -216,6 +251,11 @@ export class DynamicFormFieldsRendererComponent {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    if ((f.fieldType === 'IMAGE' || file.type.startsWith('image/')) && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const prevUrl = this.localPreviews.get(f.fieldKey);
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+      this.localPreviews.set(f.fieldKey, URL.createObjectURL(file));
+    }
     if (this.previewOnly) {
       this.valuesChange.emit({
         ...this.values,

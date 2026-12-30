@@ -3,6 +3,7 @@ package com.tournamentos.publicportal;
 import com.tournamentos.payments.PaymentService;
 import com.tournamentos.registrations.CheckInService;
 import com.tournamentos.registrations.RegistrationService;
+import com.tournamentos.registrations.TournamentRegistrationRuleService;
 import com.tournamentos.shared.AuthenticatedPrincipal;
 import com.tournamentos.shared.PublicFileAssetHelper;
 import com.tournamentos.shared.PublicLinkSupport;
@@ -109,6 +110,30 @@ public class PublicTournamentController {
         return portalService.getPublicResults(slug);
     }
 
+    @PostMapping(value = "/tournaments/{slug}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload player or partner photo / document for public registration via tournament slug")
+    public PublicFileAssetHelper.UploadedAssetDto uploadSlugFile(
+            @PathVariable String slug,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(name = "maxFileMb", required = false) Integer maxFileMb,
+            HttpServletRequest httpRequest
+    ) throws IOException {
+        rateLimiter.checkOrThrow("pub:slug:reg:up:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
+        return portalService.uploadSlugRegistrationFile(
+                slug, maxFileMb, file.getOriginalFilename(), file.getContentType(), file.getBytes());
+    }
+
+    @PostMapping("/tournaments/{slug}/check-eligibility")
+    @Operation(summary = "PII-safe real-time player eligibility & participation limit check by configured unique ID")
+    public TournamentRegistrationRuleService.EligibilityPreCheckResponse checkSlugEligibility(
+            @PathVariable String slug,
+            @RequestBody TournamentRegistrationRuleService.EligibilityPreCheckRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:slug:chk:" + clientIp(httpRequest), 60, Duration.ofMinutes(1));
+        return portalService.checkSlugRegistrationEligibility(slug, request);
+    }
+
     @PostMapping("/tournaments/{slug}/register")
     @Operation(summary = "Self-register player (or doubles pair) publicly with optional entry-fee payment order")
     public PublicTournamentService.PublicRegistrationResponse registerPlayer(
@@ -172,6 +197,17 @@ public class PublicTournamentController {
         rateLimiter.checkOrThrow("pub:tok:reg:up:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
         return portalService.uploadTokenizedRegistrationFile(
                 token, maxFileMb, file.getOriginalFilename(), file.getContentType(), file.getBytes());
+    }
+
+    @PostMapping("/links/registration/{token}/check-eligibility")
+    @Operation(summary = "PII-safe real-time player eligibility & participation limit check for tokenized registration link")
+    public TournamentRegistrationRuleService.EligibilityPreCheckResponse checkTokenizedEligibility(
+            @PathVariable String token,
+            @RequestBody TournamentRegistrationRuleService.EligibilityPreCheckRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:tok:chk:" + clientIp(httpRequest), 60, Duration.ofMinutes(1));
+        return portalService.checkTokenizedRegistrationEligibility(token, request);
     }
 
     @PostMapping("/links/registration/{token}/submit")

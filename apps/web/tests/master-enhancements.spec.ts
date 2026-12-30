@@ -155,17 +155,21 @@ test.describe('Master Enhancements: Mixed Doubles, Intelligent CSV, Draw Guidanc
     const pubCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const pubPage = await pubCtx.newPage();
     await pubPage.goto(`/p/register/${setup.regToken}`);
-    await expect(pubPage.getByText(/Mixed Doubles Pair \(1 Male \+ 1 Female Required\)/i)).toBeVisible({ timeout: 10000 });
+    await pubPage.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await pubPage.locator('#tok-gender').selectOption('MALE');
-    await pubPage.locator('#tok-pgender').selectOption('MALE');
-    await expect(pubPage.getByText(/Mixed Doubles requires 1 Male and 1 Female player/i)).toBeVisible();
-    await pubPage.locator('#tok-pgender').selectOption('FEMALE');
-    await pubPage.locator('#tok-teamname').fill('Public Strikers');
     await pubPage.locator('#tok-name').fill('Karan Public');
     await pubPage.locator('#tok-email').fill(`karan.pub.${ts}@club.test`);
     await pubPage.locator('#tok-phone').fill('+919826200001');
-    await pubPage.locator('#tok-pname').fill('Meera Public');
-    await pubPage.locator('#tok-pemail').fill(`meera.pub.${ts}@club.test`);
+    await pubPage.getByRole('button', { name: /Next: Partner Details/i }).click();
+    await expect(pubPage.getByText(/Mixed Doubles Partner Details/i)).toBeVisible({ timeout: 10000 });
+    await pubPage.locator('select[id^="pgender-"]').selectOption('MALE');
+    await pubPage.getByRole('button', { name: /Next: Review & Submit/i }).click();
+    await expect(pubPage.getByText(/Mixed Doubles.*requires 1 Male and 1 Female player/i)).toBeVisible();
+    await pubPage.locator('select[id^="pgender-"]').selectOption('FEMALE');
+    await pubPage.locator('input[id^="tname-"]').fill('Public Strikers');
+    await pubPage.locator('input[id^="pname-"]').fill('Meera Public');
+    await pubPage.locator('input[id^="pemail-"]').fill(`meera.pub.${ts}@club.test`);
+    await pubPage.getByRole('button', { name: /Next: Review & Submit/i }).click();
     await pubPage.getByRole('button', { name: /Complete Registration/i }).click();
     await expect(pubPage.getByText('Registration Submitted!')).toBeVisible({ timeout: 10000 });
 

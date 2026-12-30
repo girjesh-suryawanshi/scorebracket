@@ -125,6 +125,7 @@ export interface TournamentDetailDto {
   staff: StaffMemberDto[];
   statusHistory: StatusHistoryDto[];
   readiness: ReadinessDto;
+  clubOptions?: string[];
 }
 
 export interface CreateCategoryPayload {

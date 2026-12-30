@@ -11,6 +11,7 @@ import {
 import { CategoryDto, TournamentApiService, TournamentDetailDto } from '../../core/tournaments/tournament.service';
 import { AdminLayoutComponent } from '../../shared/layouts/admin-layout.component';
 import { DynamicFormFieldsRendererComponent } from '../../shared/ui/dynamic-form-fields-renderer.component';
+import { MaDragDropFormStudioComponent } from '../../shared/ui/ma-drag-drop-form-studio.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 import { TosToastService } from '../../shared/ui/tos-toast.component';
 
@@ -22,6 +23,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
     RouterLink,
     AdminLayoutComponent,
     DynamicFormFieldsRendererComponent,
+    MaDragDropFormStudioComponent,
     TosStatusBadgeComponent,
   ],
   template: `
@@ -91,6 +93,19 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               </button>
             </div>
           </div>
+
+          @if (!previewMode()) {
+            <app-ma-drag-drop-form-studio
+              [orgId]="t.organizationId"
+              [tournamentId]="t.id"
+              [categoryId]="scopeCategoryId || null"
+              [level]="t.level"
+              [tournamentType]="t.tournamentType"
+              [fields]="fields()"
+              [showPreviewToggle]="false"
+              (fieldsChange)="loadFields()"
+            />
+          }
 
           @if (previewMode()) {
             <section class="tos-card p-6 max-w-2xl mx-auto space-y-4">

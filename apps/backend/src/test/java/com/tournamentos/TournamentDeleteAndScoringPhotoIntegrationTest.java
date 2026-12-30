@@ -135,10 +135,10 @@ class TournamentDeleteAndScoringPhotoIntegrationTest {
                 .andExpect(status().isOk());
 
         // Create 4 players (3 adults + 1 minor) and upload portraits for all 4
-        String p1 = createPlayerWithPhoto(org, "Rohan Verma", "rohan@test.local", "1996-03-15");
-        String p2 = createPlayerWithPhoto(org, "Kabir Mehta", "kabir@test.local", "1997-04-12");
-        String p3 = createPlayerWithPhoto(org, "Aarav Joshi", "aarav@test.local", "1995-07-01");
-        String p4Minor = createPlayerWithPhoto(org, "Devansh Rao", "devansh@test.local", "2012-06-10");
+        String p1 = createPlayerWithPhoto(org, "Rohan Verma", "rohan@test.local", "+919800010001", "1996-03-15");
+        String p2 = createPlayerWithPhoto(org, "Kabir Mehta", "kabir@test.local", "+919800010002", "1997-04-12");
+        String p3 = createPlayerWithPhoto(org, "Aarav Joshi", "aarav@test.local", "+919800010003", "1995-07-01");
+        String p4Minor = createPlayerWithPhoto(org, "Devansh Rao", "devansh@test.local", "+919800010004", "2012-06-10");
 
         // Record consent for minor player p4
         mockMvc.perform(post("/api/v1/organizations/" + org.orgId() + "/players/" + p4Minor + "/consent")
@@ -240,17 +240,17 @@ class TournamentDeleteAndScoringPhotoIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
-    private String createPlayerWithPhoto(OrgActor org, String name, String email, String dob) throws Exception {
+    private String createPlayerWithPhoto(OrgActor org, String name, String email, String phone, String dob) throws Exception {
         MvcResult pRes = mockMvc.perform(post("/api/v1/organizations/" + org.orgId() + "/players")
                         .cookie(org.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "fullName": "%s",
                                   "email": "%s",
-                                  "phone": "+919800010001",
+                                  "phone": "%s",
                                   "gender": "MALE",
                                   "dateOfBirth": "%s"
-                                }""".formatted(name, email, dob)))
+                                }""".formatted(name, email, phone, dob)))
                 .andExpect(status().isCreated()).andReturn();
         String pid = objectMapper.readTree(pRes.getResponse().getContentAsString()).get("id").asText();
 

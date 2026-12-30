@@ -102,6 +102,7 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
 
     await pubPage.goto(regOpenHref!);
     await expect(pubPage.getByText('Player Registration Form')).toBeVisible({ timeout: 15000 });
+    await pubPage.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await pubPage.locator('#tok-name').fill('Rohan Deshmukh');
     await pubPage.locator('#tok-email').fill(`rohan-${ts}@corp.test`);
     await pubPage.locator('#tok-phone').fill('+919822334455');
@@ -117,6 +118,7 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
     await expect(pubPage.getByText(/Uploaded: employee-photo\.png/i)).toBeVisible({ timeout: 10000 });
     await pubPage.screenshot({ path: `${SCRATCH}/dyn-public-reg-mobile-390.png` });
 
+    await pubPage.getByRole('button', { name: /Next: Review & Submit/i }).click();
     await pubPage.getByRole('button', { name: /Complete Registration/i }).click();
     await expect(pubPage.getByText('Registration Submitted!')).toBeVisible({ timeout: 10000 });
     await expect(pubPage.getByText('APPROVED').first()).toBeVisible();

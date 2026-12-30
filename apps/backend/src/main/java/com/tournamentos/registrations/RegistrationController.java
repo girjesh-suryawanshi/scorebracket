@@ -116,6 +116,17 @@ public class RegistrationController {
         return templateService.suggestForTournament(orgId, tournamentId, level, tournamentType);
     }
 
+    @GetMapping("/form-fields/library")
+    @Operation(summary = "List curated drag-and-drop registration field library presets with validation defaults")
+    public List<RegistrationFormTemplateService.LibraryFieldDto> listFieldLibrary(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireTenantMembership(principal, orgId);
+        return templateService.getMasterFieldLibrary();
+    }
+
     @PostMapping("/form-fields/apply-template")
     @Operation(summary = "Apply suggested registration form template (MERGE keeps custom fields; REPLACE replaces after confirmation)")
     public RegistrationFormTemplateService.ApplyTemplateResultDto applyTemplate(

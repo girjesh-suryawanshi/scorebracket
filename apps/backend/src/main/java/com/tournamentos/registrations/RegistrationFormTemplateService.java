@@ -64,6 +64,20 @@ public class RegistrationFormTemplateService {
             List<DynamicRegistrationFormService.FormFieldDto> fields
     ) {}
 
+    public record LibraryFieldDto(
+            String group,
+            String groupLabel,
+            String fieldKey,
+            String label,
+            String fieldType,
+            String placeholder,
+            String helpText,
+            boolean defaultRequired,
+            String optionsJson,
+            String validationJson,
+            boolean partnerApplicable
+    ) {}
+
     private final DynamicRegistrationFormService dynamicFormService;
     private final JdbcTemplate jdbcTemplate;
     private final AuditService auditService;
@@ -193,6 +207,11 @@ public class RegistrationFormTemplateService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public List<LibraryFieldDto> getMasterFieldLibrary() {
+        return MASTER_LIBRARY;
+    }
+
     private TemplateDefinition resolveTemplate(String level, String type) {
         if ("CORPORATE".equals(level) || "INTERNAL_EVENT".equals(type)) {
             return CORPORATE_TEMPLATE;
@@ -220,6 +239,40 @@ public class RegistrationFormTemplateService {
 
     private static final String PHONE_VALIDATION = "{\"pattern\":\"^[0-9+\\\\-\\\\s]{8,16}$\",\"patternMessage\":\"Enter a valid 8-15 digit contact number.\"}";
     private static final String PHOTO_VALIDATION = "{\"maxFileMb\":5}";
+
+    private static final List<LibraryFieldDto> MASTER_LIBRARY = List.of(
+            // Corporate / Employee Event Fields
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "employee_number", "Employee Number / Employee ID", "TEXT", "e.g. EMP-1042", "Official corporate employee code", true, null, "{\"minLength\":2,\"maxLength\":40}", true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "department_name", "Department Name", "DROPDOWN", null, "Used for department separation in draws", true, "[\"Engineering\",\"Operations\",\"Finance\",\"Sales\",\"Human Resources\",\"Administration\",\"Other\"]", null, true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "designation", "Designation", "TEXT", "e.g. Senior Engineer", "Current role / title", false, null, null, true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "place_of_posting", "Place of Posting", "TEXT", "e.g. Mumbai HQ / Indore Plant", "Office / unit location", true, null, null, true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "work_email", "Official Work Email", "EMAIL", "name@company.com", "Corporate domain verification email", false, null, null, false),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "reporting_office", "Division / Circle / Branch", "TEXT", "e.g. Indore Region", "Regional unit or branch office", false, null, null, true),
+
+            // School & College Fields
+            new LibraryFieldDto("ACADEMIC", "School & College", "admission_number", "Admission Number / Student ID", "TEXT", "e.g. SCH-2026-412", "School roll / admission ID", true, null, "{\"minLength\":2,\"maxLength\":40}", false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "enrollment_number", "Enrollment Number / University ID", "TEXT", "e.g. UNIV-2026-8812", "Official college/university registration ID", true, null, "{\"minLength\":2,\"maxLength\":48}", false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "school_name", "School Name", "TEXT", "e.g. Delhi Public School", "Used for school separation in Round 1", true, null, null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "college_name", "College / University Name", "TEXT", "e.g. COEP Technological University", "Institution represented", true, null, null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "class_grade", "Class", "DROPDOWN", null, "Current academic standard", true, "[\"Class 4\",\"Class 5\",\"Class 6\",\"Class 7\",\"Class 8\",\"Class 9\",\"Class 10\",\"Class 11\",\"Class 12\"]", null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "section", "Section", "TEXT", "e.g. A", "Class section (optional)", false, null, "{\"maxLength\":16}", false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "course", "Course", "TEXT", "e.g. B.Tech / MBA / B.Sc", "Degree or academic program", true, null, null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "year_semester", "Year / Semester", "DROPDOWN", null, "Current year or semester", true, "[\"1st Year\",\"2nd Year\",\"3rd Year\",\"4th Year\",\"5th Year\",\"Postgraduate\"]", null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "department", "Academic Department", "TEXT", "e.g. Computer Science", "Academic department (used for draw separation)", true, null, null, false),
+            new LibraryFieldDto("ACADEMIC", "School & College", "guardian_contact", "Parent / Guardian Contact Number", "PHONE", "e.g. +91 9876543210", "Required emergency parent contact", true, null, PHONE_VALIDATION, false),
+
+            // Sports, Location & Verification Fields
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "player_photograph", "Player Photograph", "IMAGE", null, "Passport-size photo for ID pass (max 5 MB)", false, null, PHOTO_VALIDATION, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "city", "City", "TEXT", "e.g. Pune", "Player city", false, null, null, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "state", "State", "TEXT", "e.g. Maharashtra", "Player state", false, null, null, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "club_academy", "Club / Academy Name", "TEXT", "e.g. Prakash Padukone Academy", "Used for optional same-club draw separation", false, null, null, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "bai_id", "BAI / State Association ID", "TEXT", "e.g. BAI-MP-1042", "Official federation player ID", false, null, "{\"minLength\":3,\"maxLength\":32}", false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "tshirt_size", "Jersey / T-Shirt Size", "DROPDOWN", null, "Tournament kit apparel size", false, "[\"XS\",\"S\",\"M\",\"L\",\"XL\",\"XXL\"]", null, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "emergency_contact", "Emergency Contact Number", "PHONE", "+91 98XXXXXXXX", "On-site medical emergency phone", false, null, PHONE_VALIDATION, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "id_proof_upload", "Employee / Govt ID Document", "FILE", null, "PDF or photo ID verification (max 5 MB)", false, null, PHOTO_VALIDATION, false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "medical_note", "Medical / Allergy Note", "TEXTAREA", "Any medical conditions organizers should know", "Optional court safety disclosure", false, null, "{\"maxLength\":400}", false),
+            new LibraryFieldDto("SPORTS", "Sports, ID & Apparel", "rules_consent", "I confirm all entered details are accurate & agree to tournament rules", "CHECKBOX", null, "Fair-play declaration", true, null, null, false)
+    );
 
     private static final List<CoreFieldSummary> STANDARD_CORE_FIELDS = List.of(
             new CoreFieldSummary("Full Name (Employee / Student / Player Name)", "TEXT", true, "Primary player identity on draws & certificates"),

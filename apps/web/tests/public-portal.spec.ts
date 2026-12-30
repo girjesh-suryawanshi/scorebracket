@@ -86,8 +86,10 @@ test.describe('Phase 16 Public Tournament Portal & Player Self-Service', () => {
     await pubPage.screenshot({ path: `${SCRATCH}/phase16-public-home-1440.png`, fullPage: true });
 
     await pubPage.goto(`http://localhost:4201/t/${slug}/register`);
+    await pubPage.getByRole('button', { name: /Next/i }).click();
     await pubPage.getByLabel('Player Full Name').fill('Public Entrant');
     await pubPage.getByLabel('Email').fill(`pubentrant.${unique}@club.test`);
+    await pubPage.getByRole('button', { name: /Next/i }).click();
     await pubPage.getByRole('button', { name: 'Submit Entry' }).click();
     await expect(pubPage.getByText('Registration Code:')).toBeVisible();
 

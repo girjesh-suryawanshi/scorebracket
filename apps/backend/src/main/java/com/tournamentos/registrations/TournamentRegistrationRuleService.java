@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +97,21 @@ public class TournamentRegistrationRuleService {
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ParticipationOverrideRuleConfig(
+            String id,
+            String label,
+            String gender,
+            Integer minAge,
+            Integer maxAge,
+            Boolean matchVeteranCategory,
+            String customFieldKey,
+            String customFieldValue,
+            Integer maxCategoriesPerPlayer,
+            boolean allowUnlimited,
+            List<UUID> allowedCategoryIds
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record CategoryLimitRuleConfig(
             boolean enabled,
             Integer maxCategoriesPerPlayer,
@@ -103,7 +119,8 @@ public class TournamentRegistrationRuleService {
             Map<String, Integer> groupMaxLimits,
             List<UUID> eligibleCategoryIds,
             List<RestrictedCombinationConfig> restrictedCombinations,
-            List<PerCategoryParticipationRuleConfig> perCategoryRules
+            List<PerCategoryParticipationRuleConfig> perCategoryRules,
+            List<ParticipationOverrideRuleConfig> segmentOverrides
     ) {
         public CategoryLimitRuleConfig(
                 boolean enabled,
@@ -113,13 +130,75 @@ public class TournamentRegistrationRuleService {
                 List<UUID> eligibleCategoryIds,
                 List<RestrictedCombinationConfig> restrictedCombinations
         ) {
-            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, List.of());
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, List.of(), List.of());
+        }
+
+        public CategoryLimitRuleConfig(
+                boolean enabled,
+                Integer maxCategoriesPerPlayer,
+                String limitScope,
+                Map<String, Integer> groupMaxLimits,
+                List<UUID> eligibleCategoryIds,
+                List<RestrictedCombinationConfig> restrictedCombinations,
+                List<PerCategoryParticipationRuleConfig> perCategoryRules
+        ) {
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, perCategoryRules, List.of());
         }
 
         public static CategoryLimitRuleConfig unlimitedDefault() {
-            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of(), List.of());
+            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of(), List.of(), List.of());
         }
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PartnerEligibilityCheckInput(
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            Boolean partnerWanted,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record EligibilityPreCheckRequest(
+            List<UUID> selectedCategoryIds,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            PartnerEligibilityCheckInput partner
+    ) {}
+
+    public record EligibilityIssueDto(
+            String severity,
+            String scope,
+            UUID categoryId,
+            String fieldKey,
+            String title,
+            String message
+    ) {}
+
+    public record EligibilityPreCheckResponse(
+            boolean eligible,
+            boolean identityRuleActive,
+            List<String> identityAttributeKeys,
+            List<String> identityAttributeLabels,
+            boolean identityProvided,
+            String appliedRuleLabel,
+            Integer allowedMaxCategories,
+            boolean unlimitedCategories,
+            int existingCategoryCount,
+            List<String> existingCategoryNames,
+            int selectedNewCategoryCount,
+            Integer remainingSlots,
+            List<EligibilityIssueDto> issues,
+            String summaryBanner
+    ) {}
 
     public record IdentifiableAttributeOptionDto(
             String key,
@@ -518,12 +597,18 @@ public class TournamentRegistrationRuleService {
             }
         }
 
-        if (lRule.maxCategoriesPerPlayer() != null && existingCatIds.size() >= lRule.maxCategoriesPerPlayer()) {
-            int remaining = Math.max(0, lRule.maxCategoriesPerPlayer() - existingCatIds.size());
+        EffectiveLimitPolicy policy = resolveEffectivePolicyForPlayerId(orgId, playerId, lRule, Set.of(targetCategoryId));
+        if (!policy.unlimited && policy.maxCategories != null && existingCatIds.size() >= policy.maxCategories) {
+            int remaining = Math.max(0, policy.maxCategories - existingCatIds.size());
             String catsList = maskPrivateInfo ? existingCatIds.size() + " categories" : String.join(", ", existingCatNames);
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    subjectLabel + " has reached the tournament limit of maximum " + lRule.maxCategoriesPerPlayer()
-                            + " categories per player (currently registered in " + catsList + "; " + remaining + " slots remaining).");
+                    subjectLabel + " has reached the limit under " + policy.ruleLabel + " (max " + policy.maxCategories
+                            + " categories; currently registered in " + catsList + "; " + remaining + " slots remaining).");
+        }
+        if (policy.allowedCategoryIds != null && !policy.allowedCategoryIds.isEmpty()
+                && !policy.allowedCategoryIds.contains(targetCategoryId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    subjectLabel + ": Selected category is not permitted under " + policy.ruleLabel + ".");
         }
 
         if (lRule.groupMaxLimits() != null && !lRule.groupMaxLimits().isEmpty()) {
@@ -626,9 +711,18 @@ public class TournamentRegistrationRuleService {
             }
             combinedIds.add(cand);
         }
-        if (lRule.maxCategoriesPerPlayer() != null && combinedIds.size() > lRule.maxCategoriesPerPlayer()) {
-            String msg = subjectLabel + " can register in at most " + lRule.maxCategoriesPerPlayer()
-                    + " categories (" + combinedIds.size() + " selected"
+        EffectiveLimitPolicy policy = resolveEffectivePolicyForPlayerId(orgId, playerId, lRule, combinedIds);
+        if (policy.allowedCategoryIds != null && !policy.allowedCategoryIds.isEmpty()) {
+            for (UUID cid : combinedIds) {
+                if (!policy.allowedCategoryIds.contains(cid)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            subjectLabel + ": One or more selected categories are not permitted under " + policy.ruleLabel + ".");
+                }
+            }
+        }
+        if (!policy.unlimited && policy.maxCategories != null && combinedIds.size() > policy.maxCategories) {
+            String msg = subjectLabel + " can register in at most " + policy.maxCategories
+                    + " categories under " + policy.ruleLabel + " (" + combinedIds.size() + " selected"
                     + (maskPrivateInfo ? ")." : " including existing entries).");
             throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
         }
@@ -799,6 +893,16 @@ public class TournamentRegistrationRuleService {
                     }
                 }
             }
+            if (lRule.segmentOverrides() != null) {
+                for (var so : lRule.segmentOverrides()) {
+                    if (so.minAge() != null && so.maxAge() != null && so.minAge() > so.maxAge()) {
+                        errors.add("Segment rule '" + (so.label() != null ? so.label() : "Override") + "' cannot have Min Age greater than Max Age.");
+                    }
+                    if (!so.allowUnlimited() && so.maxCategoriesPerPlayer() != null && so.maxCategoriesPerPlayer() < 1) {
+                        errors.add("Segment rule max categories must be at least 1 (or Unlimited).");
+                    }
+                }
+            }
         }
         return errors;
     }
@@ -913,10 +1017,11 @@ public class TournamentRegistrationRuleService {
             UUID pid = entry.getKey();
             String name = playerNames.get(pid);
             List<String> catNames = new ArrayList<>(entry.getValue().values());
-            if (lRule.maxCategoriesPerPlayer() != null && entry.getValue().size() > lRule.maxCategoriesPerPlayer()) {
+            EffectiveLimitPolicy policy = resolveEffectivePolicyForPlayerId(orgId, pid, lRule, entry.getValue().keySet());
+            if (!policy.unlimited && policy.maxCategories != null && entry.getValue().size() > policy.maxCategories) {
                 conflicts.add(new CategoryLimitConflictDto(
-                        pid, name, entry.getValue().size(), lRule.maxCategoriesPerPlayer(), catNames,
-                        name + " is currently in " + entry.getValue().size() + " categories (limit " + lRule.maxCategoriesPerPlayer() + ")."
+                        pid, name, entry.getValue().size(), policy.maxCategories, catNames,
+                        name + " is currently in " + entry.getValue().size() + " categories (limit " + policy.maxCategories + " under " + policy.ruleLabel + ")."
                 ));
                 continue;
             }
@@ -1258,8 +1363,511 @@ public class TournamentRegistrationRuleService {
         }
         String limitDesc = !lRule.enabled() || lRule.maxCategoriesPerPlayer() == null
                 ? "Categories per Player: Unlimited"
-                : "Max " + lRule.maxCategoriesPerPlayer() + " categories per player";
+                : "Default Max " + lRule.maxCategoriesPerPlayer() + " categories";
+        if (lRule.enabled() && lRule.segmentOverrides() != null && !lRule.segmentOverrides().isEmpty()) {
+            List<String> segParts = new ArrayList<>();
+            for (var so : lRule.segmentOverrides()) {
+                String lbl = (so.label() != null && !so.label().isBlank()) ? so.label().trim() : describeSegmentCondition(so);
+                String cap = so.allowUnlimited() ? "Unlimited" : ("Max " + (so.maxCategoriesPerPlayer() != null ? so.maxCategoriesPerPlayer() : "Unlimited"));
+                segParts.add(lbl + ": " + cap);
+            }
+            limitDesc = limitDesc + " · Exceptions: " + String.join(" | ", segParts);
+        }
         return idDesc + " · " + limitDesc;
+    }
+
+    private String describeSegmentCondition(ParticipationOverrideRuleConfig so) {
+        List<String> parts = new ArrayList<>();
+        if (so.gender() != null && !"ANY".equalsIgnoreCase(so.gender()) && !so.gender().isBlank()) {
+            parts.add(so.gender().trim().toUpperCase(Locale.ROOT));
+        }
+        if (so.minAge() != null) {
+            parts.add("Age " + so.minAge() + "+");
+        }
+        if (Boolean.TRUE.equals(so.matchVeteranCategory())) {
+            parts.add("Veterans");
+        }
+        return parts.isEmpty() ? "Special Rule" : String.join(" ", parts);
+    }
+
+    private record EffectiveLimitPolicy(boolean unlimited, Integer maxCategories, String ruleLabel, List<UUID> allowedCategoryIds) {}
+
+    private EffectiveLimitPolicy resolveEffectivePolicyForPlayerId(
+            UUID orgId,
+            UUID playerId,
+            CategoryLimitRuleConfig lRule,
+            Set<UUID> candidateOrActiveCategoryIds
+    ) {
+        String gender = null;
+        LocalDate dob = null;
+        Map<String, String> customAttrs = new HashMap<>();
+        if (playerId != null) {
+            try {
+                var p = playerService.getPlayer(orgId, playerId);
+                gender = p.gender();
+                dob = p.dateOfBirth();
+                mergeJsonAttributes(customAttrs, p.customAttributesJson());
+            } catch (Exception ignored) {
+            }
+        }
+        return resolveEffectivePolicyForAttributes(lRule, gender, dob, customAttrs, candidateOrActiveCategoryIds);
+    }
+
+    private EffectiveLimitPolicy resolveEffectivePolicyForAttributes(
+            CategoryLimitRuleConfig lRule,
+            String gender,
+            LocalDate dob,
+            Map<String, String> customAttrs,
+            Set<UUID> candidateOrActiveCategoryIds
+    ) {
+        if (!lRule.enabled()) {
+            return new EffectiveLimitPolicy(true, null, "Unlimited Participation", List.of());
+        }
+        Integer baseMax = lRule.maxCategoriesPerPlayer();
+        boolean baseUnlimited = (baseMax == null);
+        String bestLabel = baseUnlimited ? "Unlimited Participation" : ("Default Limit (Max " + baseMax + ")");
+        Integer bestMax = baseMax;
+        boolean bestUnlimited = baseUnlimited;
+        List<UUID> bestAllowedCats = List.of();
+
+        if (lRule.segmentOverrides() == null || lRule.segmentOverrides().isEmpty()) {
+            return new EffectiveLimitPolicy(bestUnlimited, bestMax, bestLabel, bestAllowedCats);
+        }
+
+        String normGender = gender != null ? gender.trim().toUpperCase(Locale.ROOT) : "";
+        Integer ageYears = dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
+        boolean hasVetCategory = false;
+        if (candidateOrActiveCategoryIds != null && !candidateOrActiveCategoryIds.isEmpty()) {
+            for (UUID cid : candidateOrActiveCategoryIds) {
+                if (cid == null) continue;
+                List<String> discs = jdbcTemplate.queryForList(
+                        "SELECT COALESCE(discipline, '') || ' ' || COALESCE(age_group, '') FROM tournament_categories WHERE id = ?",
+                        String.class, cid
+                );
+                if (!discs.isEmpty()) {
+                    String tag = discs.get(0).toUpperCase(Locale.ROOT);
+                    if (tag.contains("WR") || tag.contains("WEIGHT") || tag.contains("VETERAN") || tag.contains("45")) {
+                        hasVetCategory = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        List<String> matchedLabels = new ArrayList<>();
+        for (ParticipationOverrideRuleConfig ov : lRule.segmentOverrides()) {
+            if (ov == null) continue;
+            String reqG = ov.gender() != null ? ov.gender().trim().toUpperCase(Locale.ROOT) : "ANY";
+            if (!"ANY".equals(reqG) && !reqG.isEmpty() && !reqG.equals(normGender)) {
+                continue;
+            }
+            boolean vetMatch = Boolean.TRUE.equals(ov.matchVeteranCategory())
+                    && ((ageYears != null && ageYears > 45) || (ageYears == null && hasVetCategory));
+            if (ov.minAge() != null) {
+                if (ageYears != null) {
+                    if (ageYears < ov.minAge() && !vetMatch) continue;
+                } else if (!vetMatch) {
+                    continue;
+                }
+            }
+            if (ov.maxAge() != null) {
+                if (ageYears == null || ageYears > ov.maxAge()) continue;
+            }
+            if (ov.customFieldKey() != null && !ov.customFieldKey().isBlank()) {
+                String expectedVal = ov.customFieldValue() != null ? ov.customFieldValue().trim().toLowerCase(Locale.ROOT) : "";
+                String actualVal = customAttrs.getOrDefault(ov.customFieldKey().trim().toLowerCase(Locale.ROOT), "").trim().toLowerCase(Locale.ROOT);
+                if (!expectedVal.equals(actualVal)) continue;
+            }
+
+            String ovLabel = (ov.label() != null && !ov.label().isBlank()) ? ov.label().trim() : describeSegmentCondition(ov);
+            matchedLabels.add(ovLabel);
+            boolean ovUnlimited = ov.allowUnlimited() || ov.maxCategoriesPerPlayer() == null;
+            if (ovUnlimited) {
+                bestUnlimited = true;
+                bestMax = null;
+                bestLabel = ovLabel + " (Unlimited)";
+                bestAllowedCats = ov.allowedCategoryIds() != null ? ov.allowedCategoryIds() : List.of();
+            } else if (!bestUnlimited && (bestMax == null || ov.maxCategoriesPerPlayer() > bestMax)) {
+                bestMax = ov.maxCategoriesPerPlayer();
+                bestLabel = ovLabel + " (Max " + bestMax + ")";
+                bestAllowedCats = ov.allowedCategoryIds() != null ? ov.allowedCategoryIds() : List.of();
+            }
+        }
+        if (matchedLabels.size() > 1 && !bestUnlimited) {
+            bestLabel = String.join(" + ", matchedLabels) + " (Max " + bestMax + ")";
+        }
+        return new EffectiveLimitPolicy(bestUnlimited, bestMax, bestLabel, bestAllowedCats);
+    }
+
+    /**
+     * Resolves an existing player ID in this tournament/organization using the configured Unique Identification Rule.
+     */
+    @Transactional(readOnly = true)
+    public UUID findPlayerIdByConfiguredIdentity(
+            UUID orgId,
+            UUID tournamentId,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dob,
+            String clubName,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
+    ) {
+        Map<String, Object> t = requireTournament(orgId, tournamentId);
+        UniqueIdentityRuleConfig uRule = parseUniqueRule(asString(t.get("unique_identity_rule_json")), asString(t.get("duplicate_rule")));
+        if (!uRule.enabled() || "LEGACY".equals(uRule.mode()) || uRule.attributeKeys() == null || uRule.attributeKeys().isEmpty()) {
+            return null;
+        }
+        Map<String, String> vals = buildSubmittedValueMap(orgId, fullName, email, phone, gender, dob, clubName, customValues);
+        List<String> normalizedParts = new ArrayList<>();
+        for (String rawKey : uRule.attributeKeys()) {
+            String key = rawKey.trim().toLowerCase(Locale.ROOT);
+            String norm = normalizeValueForKey(key, vals.get(key));
+            if (norm == null || norm.isBlank()) {
+                return null;
+            }
+            normalizedParts.add(key + "=" + norm);
+        }
+        String hash = TokenHashUtil.sha256Hex(String.join("|", normalizedParts));
+        List<UUID> found = "ORGANIZATION".equals(uRule.scope())
+                ? jdbcTemplate.queryForList("""
+                        SELECT player_id FROM registration_identity_keys
+                        WHERE organization_id = ? AND scope_type = 'ORGANIZATION' AND identity_key_hash = ? AND active_flag = TRUE
+                        ORDER BY created_at DESC LIMIT 1
+                        """, UUID.class, orgId, hash)
+                : jdbcTemplate.queryForList("""
+                        SELECT player_id FROM registration_identity_keys
+                        WHERE tournament_id = ? AND identity_key_hash = ? AND active_flag = TRUE
+                        ORDER BY created_at DESC LIMIT 1
+                        """, UUID.class, tournamentId, hash);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /**
+     * PII-safe real-time eligibility and rule validation check for registration wizards.
+     */
+    @Transactional(readOnly = true)
+    public EligibilityPreCheckResponse evaluatePublicEligibility(
+            UUID orgId,
+            UUID tournamentId,
+            EligibilityPreCheckRequest req
+    ) {
+        Map<String, Object> t = requireTournament(orgId, tournamentId);
+        UniqueIdentityRuleConfig uRule = parseUniqueRule(asString(t.get("unique_identity_rule_json")), asString(t.get("duplicate_rule")));
+        CategoryLimitRuleConfig lRule = parseLimitRule(asString(t.get("category_limit_rule_json")));
+        List<IdentifiableAttributeOptionDto> attrs = listAvailableAttributes(orgId, tournamentId);
+        Map<String, String> attrLabelMap = new LinkedHashMap<>();
+        for (var a : attrs) attrLabelMap.put(a.key(), a.label());
+
+        boolean idRuleActive = uRule.enabled() && !"LEGACY".equals(uRule.mode()) && uRule.attributeKeys() != null && !uRule.attributeKeys().isEmpty();
+        List<String> idKeys = idRuleActive ? uRule.attributeKeys() : List.of("email");
+        List<String> idLabels = idKeys.stream().map(k -> attrLabelMap.getOrDefault(k, k)).toList();
+
+        Map<String, String> p1Vals = buildSubmittedValueMap(
+                orgId, req.fullName(), req.email(), req.phone(), req.gender(), req.dateOfBirth(), req.clubName(), req.customValues()
+        );
+        boolean identityProvided = idKeys.stream().allMatch(k -> {
+            String v = normalizeValueForKey(k.toLowerCase(Locale.ROOT), p1Vals.get(k.toLowerCase(Locale.ROOT)));
+            return v != null && !v.isBlank();
+        });
+
+        UUID matchedPlayerId = null;
+        if (idRuleActive) {
+            matchedPlayerId = findPlayerIdByConfiguredIdentity(
+                    orgId, tournamentId, req.fullName(), req.email(), req.phone(), req.gender(), req.dateOfBirth(), req.clubName(), req.customValues()
+            );
+        } else if (req.email() != null && !req.email().isBlank()) {
+            List<UUID> byEmail = jdbcTemplate.queryForList(
+                    "SELECT id FROM players WHERE organization_id = ? AND LOWER(email) = LOWER(?) LIMIT 1",
+                    UUID.class, orgId, req.email().trim()
+            );
+            if (!byEmail.isEmpty()) matchedPlayerId = byEmail.get(0);
+        }
+
+        List<Map<String, Object>> existingCatRows = matchedPlayerId != null
+                ? loadPlayerActiveCategories(tournamentId, matchedPlayerId, null)
+                : List.of();
+        Set<UUID> existingCatIds = new LinkedHashSet<>();
+        List<String> existingCatNames = new ArrayList<>();
+        for (var row : existingCatRows) {
+            UUID cid = (UUID) row.get("category_id");
+            if (existingCatIds.add(cid)) {
+                existingCatNames.add(String.valueOf(row.get("name")));
+            }
+        }
+
+        List<UUID> selectedIds = req.selectedCategoryIds() != null
+                ? req.selectedCategoryIds().stream().filter(Objects::nonNull).distinct().toList()
+                : List.of();
+
+        Set<UUID> combinedIds = new LinkedHashSet<>(existingCatIds);
+        combinedIds.addAll(selectedIds);
+
+        String effectiveGender = (req.gender() != null && !req.gender().isBlank())
+                ? req.gender()
+                : (matchedPlayerId != null ? safePlayerGender(orgId, matchedPlayerId) : null);
+        LocalDate effectiveDob = req.dateOfBirth() != null
+                ? req.dateOfBirth()
+                : (matchedPlayerId != null ? safePlayerDob(orgId, matchedPlayerId) : null);
+
+        EffectiveLimitPolicy policy = resolveEffectivePolicyForAttributes(lRule, effectiveGender, effectiveDob, p1Vals, combinedIds);
+
+        List<EligibilityIssueDto> issues = new ArrayList<>();
+        Map<UUID, CategoryService.CategoryDto> catMap = new LinkedHashMap<>();
+        for (var c : categoryService.listForTournament(orgId, tournamentId)) catMap.put(c.id(), c);
+
+        // Check duplicate category & single-player eligibility (gender + Veterans age > 45 + matrix + limit)
+        for (UUID cid : selectedIds) {
+            CategoryService.CategoryDto cat = catMap.get(cid);
+            if (cat == null) continue;
+            if (existingCatIds.contains(cid)) {
+                issues.add(new EligibilityIssueDto(
+                        "ERROR", "PLAYER", cid, idKeys.get(0),
+                        "Already registered in " + cat.name(),
+                        "Entered " + String.join(" + ", idLabels) + " already has an active registration in " + cat.name() + "."
+                ));
+            }
+            if (lRule.enabled() && lRule.eligibleCategoryIds() != null && !lRule.eligibleCategoryIds().isEmpty()
+                    && !lRule.eligibleCategoryIds().contains(cid)) {
+                issues.add(new EligibilityIssueDto(
+                        "ERROR", "PLAYER", cid, null,
+                        cat.name() + " excluded by tournament rules",
+                        cat.name() + " is not included in the eligible categories configured by the organizer."
+                ));
+            }
+            // Gender & Age eligibility for Player 1
+            String gNorm = effectiveGender != null ? effectiveGender.trim().toUpperCase(Locale.ROOT) : "";
+            boolean isMixedCat = "DOUBLES".equalsIgnoreCase(cat.matchFormat())
+                    && ("XD".equalsIgnoreCase(cat.discipline()) || "WRXD".equalsIgnoreCase(cat.discipline())
+                    || cat.name().toLowerCase(Locale.ROOT).contains("mixed"));
+            if (!isMixedCat && !gNorm.isEmpty()) {
+                if ("MALE".equalsIgnoreCase(cat.gender()) && !"MALE".equals(gNorm)) {
+                    issues.add(new EligibilityIssueDto(
+                            "ERROR", "PLAYER", cid, "gender",
+                            cat.name() + " requires Male player",
+                            "Selected category " + cat.name() + " is restricted to Male players."
+                    ));
+                } else if ("FEMALE".equalsIgnoreCase(cat.gender()) && !"FEMALE".equals(gNorm)) {
+                    issues.add(new EligibilityIssueDto(
+                            "ERROR", "PLAYER", cid, "gender",
+                            cat.name() + " requires Female player",
+                            "Selected category " + cat.name() + " is restricted to Female players."
+                    ));
+                }
+            }
+            if (isVeteranCategory(cat.ageGroup(), cat.discipline()) && effectiveDob != null) {
+                int age = Period.between(effectiveDob, LocalDate.now()).getYears();
+                if (age <= 45) {
+                    issues.add(new EligibilityIssueDto(
+                            "ERROR", "PLAYER", cid, "date_of_birth",
+                            "Age requirement not met for " + cat.name(),
+                            "Veterans (45+) categories require participant age strictly greater than 45 (entered Date of Birth gives age " + age + ")."
+                    ));
+                }
+            }
+            if (policy.allowedCategoryIds() != null && !policy.allowedCategoryIds().isEmpty()
+                    && !policy.allowedCategoryIds().contains(cid)) {
+                issues.add(new EligibilityIssueDto(
+                        "ERROR", "PLAYER", cid, null,
+                        cat.name() + " not allowed under " + policy.ruleLabel(),
+                        cat.name() + " is outside the permitted categories for " + policy.ruleLabel() + "."
+                ));
+            }
+        }
+
+        if (lRule.enabled() && !policy.unlimited() && policy.maxCategories() != null && combinedIds.size() > policy.maxCategories()) {
+            int rem = Math.max(0, policy.maxCategories() - existingCatIds.size());
+            String existingText = existingCatNames.isEmpty()
+                    ? "0 active categories"
+                    : existingCatIds.size() + " existing (" + String.join(", ", existingCatNames) + ")";
+            issues.add(new EligibilityIssueDto(
+                    "ERROR", "PLAYER", null, idKeys.get(0),
+                    "Category limit exceeded (" + combinedIds.size() + " total vs max " + policy.maxCategories + ")",
+                    String.join(" + ", idLabels) + " currently has " + existingText + " and you selected "
+                            + selectedIds.size() + " category(s). Under " + policy.ruleLabel() + ", maximum is "
+                            + policy.maxCategories + " (" + rem + " new slot(s) remaining)."
+            ));
+        }
+
+        // Check Per-Category Matrix & Restricted Combinations
+        if (lRule.enabled() && selectedIds.size() + existingCatIds.size() > 1) {
+            Set<UUID> running = new LinkedHashSet<>(existingCatIds);
+            for (UUID cid : selectedIds) {
+                CategoryService.CategoryDto cat = catMap.get(cid);
+                if (cat == null) continue;
+                try {
+                    if (lRule.restrictedCombinations() != null) {
+                        for (RestrictedCombinationConfig rc : lRule.restrictedCombinations()) {
+                            if (rc.categoryIdA() != null && rc.categoryIdB() != null
+                                    && ((cid.equals(rc.categoryIdA()) && running.contains(rc.categoryIdB()))
+                                    || (cid.equals(rc.categoryIdB()) && running.contains(rc.categoryIdA())))) {
+                                String why = rc.reason() != null && !rc.reason().isBlank()
+                                        ? rc.reason()
+                                        : "Selected categories cannot be combined under tournament rules.";
+                                issues.add(new EligibilityIssueDto("ERROR", "PLAYER", cid, null, "Restricted category combination", why));
+                            }
+                        }
+                    }
+                    if (lRule.perCategoryRules() != null && !lRule.perCategoryRules().isEmpty()) {
+                        enforcePerCategoryMatrix(lRule.perCategoryRules(), cid, running, "Player");
+                    }
+                } catch (ResponseStatusException rse) {
+                    issues.add(new EligibilityIssueDto(
+                            "ERROR", "PLAYER", cid, null,
+                            "Category combination restricted",
+                            rse.getReason() != null ? rse.getReason() : "Selected categories conflict under per-category rules."
+                    ));
+                }
+                running.add(cid);
+            }
+        }
+
+        // Optional Partner pre-check when partner details are provided
+        if (req.partner() != null && !Boolean.TRUE.equals(req.partner().partnerWanted())
+                && ((req.partner().email() != null && !req.partner().email().isBlank())
+                || (req.partner().customValues() != null && !req.partner().customValues().isEmpty()))) {
+            var partner = req.partner();
+            Map<String, String> p2Vals = buildSubmittedValueMap(
+                    orgId, partner.fullName(), partner.email(), partner.phone(), partner.gender(), partner.dateOfBirth(), req.clubName(), partner.customValues()
+            );
+            UUID partnerPlayerId = idRuleActive
+                    ? findPlayerIdByConfiguredIdentity(orgId, tournamentId, partner.fullName(), partner.email(), partner.phone(), partner.gender(), partner.dateOfBirth(), req.clubName(), partner.customValues())
+                    : null;
+            if (partnerPlayerId == null && partner.email() != null && !partner.email().isBlank()) {
+                List<UUID> p2ByEmail = jdbcTemplate.queryForList(
+                        "SELECT id FROM players WHERE organization_id = ? AND LOWER(email) = LOWER(?) LIMIT 1",
+                        UUID.class, orgId, partner.email().trim()
+                );
+                if (!p2ByEmail.isEmpty()) partnerPlayerId = p2ByEmail.get(0);
+            }
+            List<Map<String, Object>> p2ExistingRows = partnerPlayerId != null
+                    ? loadPlayerActiveCategories(tournamentId, partnerPlayerId, null)
+                    : List.of();
+            Set<UUID> p2ExistingIds = new LinkedHashSet<>();
+            List<String> p2ExistingNames = new ArrayList<>();
+            for (var r : p2ExistingRows) {
+                UUID cid = (UUID) r.get("category_id");
+                if (p2ExistingIds.add(cid)) p2ExistingNames.add(String.valueOf(r.get("name")));
+            }
+            List<UUID> doublesSelectedIds = selectedIds.stream()
+                    .filter(cid -> catMap.get(cid) != null && "DOUBLES".equalsIgnoreCase(catMap.get(cid).matchFormat()))
+                    .toList();
+            Set<UUID> p2Combined = new LinkedHashSet<>(p2ExistingIds);
+            p2Combined.addAll(doublesSelectedIds);
+            EffectiveLimitPolicy p2Policy = resolveEffectivePolicyForAttributes(lRule, partner.gender(), partner.dateOfBirth(), p2Vals, p2Combined);
+
+            for (UUID dCid : doublesSelectedIds) {
+                CategoryService.CategoryDto dCat = catMap.get(dCid);
+                if (p2ExistingIds.contains(dCid)) {
+                    issues.add(new EligibilityIssueDto(
+                            "ERROR", "PARTNER", dCid, idKeys.get(0),
+                            "Partner already registered in " + dCat.name(),
+                            "Your Doubles partner is already registered in " + dCat.name() + "."
+                    ));
+                }
+                if (isVeteranCategory(dCat.ageGroup(), dCat.discipline()) && partner.dateOfBirth() != null) {
+                    int p2Age = Period.between(partner.dateOfBirth(), LocalDate.now()).getYears();
+                    if (p2Age <= 45) {
+                        issues.add(new EligibilityIssueDto(
+                                "ERROR", "PARTNER", dCid, "date_of_birth",
+                                "Partner age requirement not met for " + dCat.name(),
+                                "Veterans (45+) categories require Partner age > 45 (entered DOB gives age " + p2Age + ")."
+                        ));
+                    }
+                }
+            }
+            if (lRule.enabled() && !p2Policy.unlimited() && p2Policy.maxCategories() != null && p2Combined.size() > p2Policy.maxCategories()) {
+                issues.add(new EligibilityIssueDto(
+                        "ERROR", "PARTNER", null, idKeys.get(0),
+                        "Partner exceeds category limit (max " + p2Policy.maxCategories + ")",
+                        "Your partner has " + p2ExistingIds.size() + " existing entry(s) (" + String.join(", ", p2ExistingNames)
+                                + "). Under " + p2Policy.ruleLabel() + ", maximum is " + p2Policy.maxCategories + "."
+                ));
+            }
+        }
+
+        boolean hasErrors = issues.stream().anyMatch(i -> "ERROR".equalsIgnoreCase(i.severity()));
+        Integer remainingSlots = (policy.unlimited() || policy.maxCategories() == null)
+                ? null
+                : Math.max(0, policy.maxCategories() - existingCatIds.size());
+        String banner;
+        if (hasErrors) {
+            banner = issues.get(0).title() + " — " + issues.get(0).message();
+        } else if (policy.unlimited() || policy.maxCategories() == null) {
+            banner = policy.ruleLabel() + " active · Currently " + existingCatIds.size() + " registered category(s).";
+        } else {
+            banner = policy.ruleLabel() + " · Registered: " + existingCatIds.size() + "/" + policy.maxCategories()
+                    + " (" + remainingSlots + " slot(s) remaining).";
+        }
+
+        return new EligibilityPreCheckResponse(
+                !hasErrors,
+                idRuleActive,
+                idKeys,
+                idLabels,
+                identityProvided,
+                policy.ruleLabel(),
+                policy.maxCategories(),
+                policy.unlimited(),
+                existingCatIds.size(),
+                existingCatNames,
+                selectedIds.size(),
+                remainingSlots,
+                issues,
+                banner
+        );
+    }
+
+    private boolean isVeteranCategory(String ageGroup, String discipline) {
+        String ag = ageGroup != null ? ageGroup.trim().toUpperCase(Locale.ROOT) : "";
+        String disc = discipline != null ? discipline.trim().toUpperCase(Locale.ROOT) : "";
+        return ag.contains("WEIGHT") || ag.contains("VETERAN") || ag.contains("45")
+                || "WR".equals(disc) || "WRD".equals(disc) || "WRXD".equals(disc);
+    }
+
+    private String safePlayerGender(UUID orgId, UUID playerId) {
+        try {
+            return playerService.getPlayer(orgId, playerId).gender();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private LocalDate safePlayerDob(UUID orgId, UUID playerId) {
+        try {
+            return playerService.getPlayer(orgId, playerId).dateOfBirth();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private Map<String, String> buildSubmittedValueMap(
+            UUID orgId,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dob,
+            String clubName,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues
+    ) {
+        Map<String, String> map = new HashMap<>();
+        putNameParts(map, fullName);
+        if (email != null) map.put("email", email);
+        if (phone != null) map.put("phone", phone);
+        if (dob != null) map.put("date_of_birth", dob.toString());
+        if (gender != null) map.put("gender", gender);
+        if (clubName != null) map.put("club_name", clubName);
+        map.put("organization_id", orgId.toString());
+        if (customValues != null) {
+            for (var cv : customValues) {
+                if (cv != null && cv.fieldKey() != null && cv.valueText() != null) {
+                    map.put(cv.fieldKey().trim().toLowerCase(Locale.ROOT), cv.valueText());
+                }
+            }
+        }
+        return map;
     }
 
     private UniqueIdentityRuleConfig parseUniqueRule(String json, String legacyDuplicateRule) {
@@ -1300,6 +1908,7 @@ public class TournamentRegistrationRuleService {
         if (raw == null) return CategoryLimitRuleConfig.unlimitedDefault();
         String scope = raw.limitScope() == null || raw.limitScope().isBlank() ? "TOURNAMENT" : raw.limitScope().trim().toUpperCase(Locale.ROOT);
         List<PerCategoryParticipationRuleConfig> perCat = raw.perCategoryRules() != null ? raw.perCategoryRules() : List.of();
+        List<ParticipationOverrideRuleConfig> segOverrides = raw.segmentOverrides() != null ? raw.segmentOverrides() : List.of();
         return new CategoryLimitRuleConfig(
                 raw.enabled(),
                 raw.maxCategoriesPerPlayer(),
@@ -1307,7 +1916,8 @@ public class TournamentRegistrationRuleService {
                 raw.groupMaxLimits() != null ? raw.groupMaxLimits() : Map.of(),
                 raw.eligibleCategoryIds() != null ? raw.eligibleCategoryIds() : List.of(),
                 raw.restrictedCombinations() != null ? raw.restrictedCombinations() : List.of(),
-                perCat
+                perCat,
+                segOverrides
         );
     }
 

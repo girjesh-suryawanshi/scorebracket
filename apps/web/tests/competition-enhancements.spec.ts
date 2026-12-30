@@ -31,7 +31,9 @@ test.describe('All-10 Competition Enhancements: Separation, Plate, Team Ties, QR
     const tName = `Bengaluru Masters ${ts}`;
     await page.getByLabel(/Tournament Name/i).fill(tName);
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 2:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 3:/i })).toBeVisible();
 
     await page.locator('#wc-disc').selectOption('MD');
     await page.locator('#wc-free').check();
@@ -39,13 +41,17 @@ test.describe('All-10 Competition Enhancements: Separation, Plate, Team Ties, QR
     await expect(page.getByText("Men's Doubles (Open)").first()).toBeVisible();
 
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 4:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 5:/i })).toBeVisible();
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 6:/i })).toBeVisible();
     await page.getByLabel(/Primary Venue Name/i).fill('Kanteerava Hall');
     await page.getByLabel(/City/i).fill('Bengaluru');
     await page.getByLabel(/Start Date/i).fill('2026-12-28');
     await page.getByLabel(/End Date/i).fill('2026-12-29');
     await page.getByRole('button', { name: /Save & Next/i }).click();
+    await expect(page.getByRole('heading', { name: /Step 7:/i })).toBeVisible();
 
     await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page).toHaveURL(/\/app\/tournaments\/[^/]+\/overview/);
@@ -74,20 +80,26 @@ test.describe('All-10 Competition Enhancements: Separation, Plate, Team Ties, QR
 
     // Submit 2 solo players into Doubles Open Partner Pool via public registration link
     await pubPage.goto(regHref!);
+    await pubPage.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await pubPage.locator('#tok-name').fill('Arjun PartnerOne');
     await pubPage.locator('#tok-email').fill(`arjun1-${ts}@club.test`);
     await pubPage.locator('#tok-phone').fill('+919911001100');
+    await pubPage.getByRole('button', { name: /Next: Partner Details/i }).click();
     await pubPage.getByLabel(/Need a partner/i).check();
-    await pubPage.locator('#tok-pnotes').fill('Front court');
+    await pubPage.locator('input[id^="pnotes-"]').fill('Front court');
+    await pubPage.getByRole('button', { name: /Next: Review & Submit/i }).click();
     await pubPage.getByRole('button', { name: /Complete Registration/i }).click();
     await expect(pubPage.getByText('Your Venue Check-In QR Pass')).toBeVisible({ timeout: 10000 });
     const code1 = (await pubPage.locator('strong.font-mono').first().innerText()).trim();
 
     await pubPage.goto(regHref!);
+    await pubPage.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await pubPage.locator('#tok-name').fill('Karan PartnerTwo');
     await pubPage.locator('#tok-email').fill(`karan2-${ts}@club.test`);
     await pubPage.locator('#tok-phone').fill('+919922002200');
+    await pubPage.getByRole('button', { name: /Next: Partner Details/i }).click();
     await pubPage.getByLabel(/Need a partner/i).check();
+    await pubPage.getByRole('button', { name: /Next: Review & Submit/i }).click();
     await pubPage.getByRole('button', { name: /Complete Registration/i }).click();
     await expect(pubPage.getByText('Registration Submitted!')).toBeVisible({ timeout: 10000 });
 

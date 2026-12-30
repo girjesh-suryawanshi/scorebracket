@@ -217,8 +217,26 @@ public class RegistrationService {
             Boolean partnerWanted,
             String partnerNotes,
             String couponCode,
-            List<DynamicRegistrationFormService.CustomValueInput> customValues
-    ) {}
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            String partnerClubName,
+            UUID partnerPhotoAssetId,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+    ) {
+        public ManualPlayerEnrollmentRequest(
+                UUID categoryId, UUID existingPlayerId, String fullName, String email, String phone,
+                String gender, LocalDate dateOfBirth, String clubName, String city, String country,
+                String guardianName, String guardianPhone, String guardianEmail, String playingHand, String baiId,
+                UUID photoAssetId, UUID existingPartnerPlayerId, String partnerFullName, String partnerEmail,
+                String partnerPhone, String partnerGender, LocalDate partnerDateOfBirth, String teamName,
+                Boolean partnerWanted, String partnerNotes, String couponCode,
+                List<DynamicRegistrationFormService.CustomValueInput> customValues
+        ) {
+            this(categoryId, existingPlayerId, fullName, email, phone, gender, dateOfBirth, clubName, city, country,
+                    guardianName, guardianPhone, guardianEmail, playingHand, baiId, photoAssetId, existingPartnerPlayerId,
+                    partnerFullName, partnerEmail, partnerPhone, partnerGender, partnerDateOfBirth, teamName,
+                    partnerWanted, partnerNotes, couponCode, customValues, null, null, null);
+        }
+    }
 
     public record UpdateDoublesTeamRequest(
             @NotNull UUID playerId,
@@ -509,13 +527,17 @@ public class RegistrationService {
             String p2Gender = (req.partnerGender() == null || req.partnerGender().isBlank())
                     ? (req.gender() != null ? req.gender() : "MALE")
                     : req.partnerGender().trim().toUpperCase(Locale.ROOT);
+            String p2Club = (req.partnerClubName() != null && !req.partnerClubName().isBlank())
+                    ? req.partnerClubName().trim()
+                    : req.clubName();
+            String p2CustomJson = serializeCustomValuesMap(req.partnerCustomValues());
             var createdPartner = playerService.create(orgId, actorUserId, new PlayerService.CreatePlayerRequest(
                     req.partnerFullName().trim(),
                     req.partnerEmail(),
                     req.partnerPhone(),
                     p2Gender,
                     req.partnerDateOfBirth(),
-                    req.clubName(),
+                    p2Club,
                     req.city(),
                     req.country() != null && !req.country().isBlank() ? req.country().trim() : "India",
                     null,
@@ -524,9 +546,15 @@ public class RegistrationService {
                     "RIGHT",
                     null,
                     0,
-                    true
+                    true,
+                    p2CustomJson,
+                    req.partnerPhotoAssetId()
             ));
             p2Id = createdPartner.id();
+        } else if (p2Id != null && (req.partnerPhotoAssetId() != null || (req.partnerCustomValues() != null && !req.partnerCustomValues().isEmpty()))) {
+            playerService.syncCustomAttributesAndPhoto(
+                    orgId, p2Id, serializeCustomValuesMap(req.partnerCustomValues()), req.partnerPhotoAssetId()
+            );
         }
 
         return register(orgId, tournamentId, actorUserId, new CreateRegistrationRequest(
@@ -538,7 +566,8 @@ public class RegistrationService {
                 req.customValues(),
                 req.partnerWanted(),
                 req.partnerNotes(),
-                req.teamName()
+                req.teamName(),
+                req.partnerCustomValues()
         ));
     }
 
@@ -1004,7 +1033,13 @@ public class RegistrationService {
         }
         UUID photoAssetId = null;
         for (var cv : customValues) {
-            if (cv.fileAssetId() != null && cv.fieldKey() != null && cv.fieldKey().toLowerCase(Locale.ROOT).contains("photo")) {
+            if (cv.fileAssetId() == null) {
+                continue;
+            }
+            String keyLow = cv.fieldKey() != null ? cv.fieldKey().toLowerCase(Locale.ROOT) : "";
+            String valLow = cv.valueText() != null ? cv.valueText().toLowerCase(Locale.ROOT) : "";
+            if (keyLow.contains("photo") || keyLow.contains("image") || keyLow.contains("avatar") || keyLow.contains("pic")
+                    || valLow.endsWith(".png") || valLow.endsWith(".jpg") || valLow.endsWith(".jpeg") || valLow.endsWith(".webp")) {
                 photoAssetId = cv.fileAssetId();
                 break;
             }
