@@ -63,7 +63,7 @@ export class FeaturesPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Features — TournamentOS',
+      title: 'Features — ScoreBracket',
       description: 'Explore badminton registration, draws, court scheduling, live scoring, and certificate management features.',
       path: '/features',
     });

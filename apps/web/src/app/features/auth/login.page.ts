@@ -72,7 +72,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
               Welcome Back
             </h1>
             <p class="mt-1 text-sm text-slate-500">
-              Login to your MatchArena account
+              Login to your ScoreBracket account
             </p>
           </div>
 
@@ -280,8 +280,8 @@ export class LoginPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Login — MatchArena Badminton Tournament Platform',
-      description: 'Sign in to your MatchArena organization workspace to manage badminton tournaments, draws, courts, and live scoring.',
+      title: 'Login — ScoreBracket Badminton Tournament Platform',
+      description: 'Sign in to your ScoreBracket organization workspace to manage badminton tournaments, draws, courts, and live scoring.',
       path: '/auth/login',
     });
     const params = this.route.snapshot.queryParamMap;

@@ -67,8 +67,13 @@ test.describe('Phase 15 Results, Standings & Certificates', () => {
         entryFeeMinor: 0,
       });
 
+      let idx = 1;
       for (const name of ['Vikram Joshi', 'Siddharth Rao']) {
-        const p = await postJson(`/api/v1/organizations/${orgId}/players`, { fullName: name, gender: 'MALE' });
+        const p = await postJson(`/api/v1/organizations/${orgId}/players`, {
+          fullName: name,
+          phone: `987654321${idx++}`,
+          gender: 'MALE',
+        });
         await postJson(`/api/v1/organizations/${orgId}/tournaments/${t.id}/registrations`, {
           categoryId: cat.id,
           playerId: p.id,
@@ -102,11 +107,37 @@ test.describe('Phase 15 Results, Standings & Certificates', () => {
 
     await page.getByRole('button', { name: /Issue Podium Certificates/ }).click();
     await expect(page.getByText('Issued Certificates (2)')).toBeVisible();
+    await expect(page.getByText('WhatsApp Shared: 0 / 2')).toBeVisible();
+
+    const firstRow = page.locator('tbody tr').first();
+    const waBtn = firstRow.getByRole('button', { name: /Share certificate via WhatsApp/i });
+    const waHref = await waBtn.getAttribute('data-whatsapp-url');
+    expect(waHref).toMatch(/^https:\/\/wa\.me\/91987654321[12]\?text=/);
+
+    await page.evaluate(() => {
+      window.open = () => null;
+    });
+    await waBtn.click();
+    await expect(firstRow.getByText(/Opened/i)).toBeVisible();
+    await page.getByRole('button', { name: /Mark Shared Successfully/i }).click();
+    await expect(page.getByText('WhatsApp Shared: 1 / 2')).toBeVisible();
+    await expect(firstRow.getByText(/✓ Shared/i).first()).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText('WhatsApp Shared: 1 / 2')).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/phase15-certificates-1440.png`, fullPage: true });
 
     const code = (await page.locator('tbody tr td').first().textContent())?.trim() ?? '';
     await page.goto(`/verify/${code}`);
     await expect(page.getByText('VERIFIED AUTHENTIC')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Download Official Certificate PDF/i })).toBeVisible();
+    const pdfStatus = await page.evaluate(async (c) => {
+      const res = await fetch(`/api/v1/public/certificates/verify/${encodeURIComponent(c)}/pdf`);
+      const text = await res.text();
+      return { status: res.status, header: text.slice(0, 5) };
+    }, code);
+    expect(pdfStatus.status).toBe(200);
+    expect(pdfStatus.header).toBe('%PDF-');
     await page.screenshot({ path: `${SCRATCH}/phase15-verify-1440.png`, fullPage: true });
 
     expect(errors).toEqual([]);

@@ -46,6 +46,26 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
               </p>
             }
 
+            @if (c.valid) {
+              <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                <a
+                  [href]="publicPdfUrl(c.verificationCode, true)"
+                  download
+                  class="tos-btn-primary text-xs inline-flex items-center gap-1.5"
+                >
+                  ⬇ Download Official Certificate PDF
+                </a>
+                <a
+                  [href]="publicPdfUrl(c.verificationCode, false)"
+                  target="_blank"
+                  rel="noopener"
+                  class="tos-btn-secondary text-xs"
+                >
+                  View PDF ↗
+                </a>
+              </div>
+            }
+
             <p class="text-[11px] text-[#64748B]">Issued timestamp: {{ c.issuedAt }}</p>
           </section>
         }
@@ -60,6 +80,10 @@ export class PublicVerifyCertificatePage implements OnInit {
   protected readonly code = signal('');
   protected readonly cert = signal<CertificateVerifyDto | null>(null);
   protected readonly error = signal(false);
+
+  protected publicPdfUrl(code: string, download = true): string {
+    return this.api.publicPdfUrl(code, download);
+  }
 
   ngOnInit(): void {
     const code = this.route.snapshot.paramMap.get('certCode') ?? '';

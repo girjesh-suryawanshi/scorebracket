@@ -228,6 +228,27 @@ class CertificateEntity {
     @Column(name = "rendered_spec_json", columnDefinition = "TEXT")
     private String renderedSpecJson;
 
+    @Column(name = "share_status", nullable = false, length = 32)
+    private String shareStatus = "NOT_SHARED";
+
+    @Column(name = "last_share_channel", length = 32)
+    private String lastShareChannel;
+
+    @Column(name = "shared_at")
+    private Instant sharedAt;
+
+    @Column(name = "share_opened_at")
+    private Instant shareOpenedAt;
+
+    @Column(name = "share_count", nullable = false)
+    private int shareCount = 0;
+
+    @Column(name = "shared_by_user_id")
+    private UUID sharedByUserId;
+
+    @Column(name = "last_shared_phone", length = 32)
+    private String lastSharedPhone;
+
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
@@ -262,4 +283,18 @@ class CertificateEntity {
     public Instant getIssuedAt() { return issuedAt; }
     public String getRenderedSpecJson() { return renderedSpecJson; }
     public void setRenderedSpecJson(String renderedSpecJson) { this.renderedSpecJson = renderedSpecJson; }
+    public String getShareStatus() { return shareStatus; }
+    public void setShareStatus(String shareStatus) { this.shareStatus = shareStatus; }
+    public String getLastShareChannel() { return lastShareChannel; }
+    public void setLastShareChannel(String lastShareChannel) { this.lastShareChannel = lastShareChannel; }
+    public Instant getSharedAt() { return sharedAt; }
+    public void setSharedAt(Instant sharedAt) { this.sharedAt = sharedAt; }
+    public Instant getShareOpenedAt() { return shareOpenedAt; }
+    public void setShareOpenedAt(Instant shareOpenedAt) { this.shareOpenedAt = shareOpenedAt; }
+    public int getShareCount() { return shareCount; }
+    public void setShareCount(int shareCount) { this.shareCount = shareCount; }
+    public UUID getSharedByUserId() { return sharedByUserId; }
+    public void setSharedByUserId(UUID sharedByUserId) { this.sharedByUserId = sharedByUserId; }
+    public String getLastSharedPhone() { return lastSharedPhone; }
+    public void setLastSharedPhone(String lastSharedPhone) { this.lastSharedPhone = lastSharedPhone; }
 }

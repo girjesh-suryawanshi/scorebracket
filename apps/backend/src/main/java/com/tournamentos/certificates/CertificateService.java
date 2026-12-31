@@ -111,6 +111,18 @@ public class CertificateService {
             String status
     ) {}
 
+    public record RecipientContactDto(
+            String fullName,
+            String phone,
+            String whatsappDigits
+    ) {}
+
+    public record ShareCertificateRequest(
+            String action,
+            String channel,
+            String phone
+    ) {}
+
     public record CertificateDto(
             UUID id,
             UUID categoryId,
@@ -125,7 +137,16 @@ public class CertificateService {
             String status,
             String revokedReason,
             Instant issuedAt,
-            Instant revokedAt
+            Instant revokedAt,
+            String recipientPhone,
+            String whatsappDigits,
+            List<RecipientContactDto> recipientContacts,
+            String shareStatus,
+            String lastShareChannel,
+            Instant sharedAt,
+            Instant shareOpenedAt,
+            int shareCount,
+            String lastSharedPhone
     ) {}
 
     public record CertificatesWorkspaceDto(
@@ -272,8 +293,11 @@ public class CertificateService {
                 .stream().map(this::toTemplateDto).toList();
         List<TemplateDto> reusableTemplates = templateRepo.findByOrganizationIdAndOrgReusableTrueOrderByUpdatedAtDesc(orgId)
                 .stream().map(this::toTemplateDto).toList();
-        List<CertificateDto> certs = certRepo.findByTournamentIdAndOrganizationIdOrderByIssuedAtDesc(tournamentId, orgId)
-                .stream().map(this::toCertDto).toList();
+        Map<UUID, List<RecipientContactDto>> contactsByReg = loadContactsByRegistration(orgId, tournamentId);
+        List<CertificateDto> certs = certRepo.findByTournamentIdAndOrganizationIdOrderByIssuedAtDescIdAsc(tournamentId, orgId)
+                .stream()
+                .map(c -> toCertDto(c, contactsByReg.getOrDefault(c.getRegistrationId(), List.of())))
+                .toList();
         int revoked = (int) certs.stream().filter(c -> "REVOKED".equals(c.status())).count();
         List<EligibleRecipientDto> eligible = loadEligibleRecipients(orgId, tournamentId, certs);
         return new CertificatesWorkspaceDto(
@@ -556,9 +580,70 @@ public class CertificateService {
     }
 
     @Transactional(readOnly = true)
+    public byte[] renderPublicPdf(String verificationCode) {
+        CertificateEntity cert = certRepo.findByVerificationCodeIgnoreCase(verificationCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate not found."));
+        if (!"ISSUED".equalsIgnoreCase(cert.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This certificate has been revoked and cannot be downloaded.");
+        }
+        TournamentMeta meta = requireTournamentMeta(cert.getOrganizationId(), cert.getTournamentId());
+        return buildPdfBytes(cert.getOrganizationId(), meta, cert);
+    }
+
+    @Transactional
+    public CertificatesWorkspaceDto recordShareEvent(
+            UUID orgId, UUID tournamentId, UUID certId, ShareCertificateRequest req, UUID actorUserId
+    ) {
+        requireTournamentMeta(orgId, tournamentId);
+        CertificateEntity cert = certRepo.findByIdAndOrganizationId(certId, orgId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Certificate not found."));
+        if (!"ISSUED".equalsIgnoreCase(cert.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only issued certificates can be shared.");
+        }
+        String action = req != null && req.action() != null && !req.action().isBlank()
+                ? req.action().trim().toUpperCase(Locale.ROOT) : "OPENED";
+        String channel = req != null && req.channel() != null && !req.channel().isBlank()
+                ? req.channel().trim().toUpperCase(Locale.ROOT) : "WHATSAPP_LINK";
+        String phone = req != null && req.phone() != null && !req.phone().isBlank()
+                ? req.phone().trim() : null;
+        Instant now = Instant.now();
+
+        switch (action) {
+            case "CONFIRMED" -> {
+                cert.setShareStatus("SHARED");
+                cert.setSharedAt(now);
+                if (cert.getShareOpenedAt() == null) {
+                    cert.setShareOpenedAt(now);
+                }
+                cert.setShareCount(cert.getShareCount() + 1);
+                cert.setSharedByUserId(actorUserId);
+                cert.setLastShareChannel(channel);
+                if (phone != null) {
+                    cert.setLastSharedPhone(phone);
+                }
+                auditService.record(orgId, actorUserId, "CERTIFICATE_SHARED", "Certificate", certId.toString(),
+                        "{\"code\":\"" + cert.getVerificationCode() + "\",\"channel\":\"" + channel + "\"}");
+            }
+            case "RESET" -> cert.setShareStatus("NOT_SHARED");
+            default -> {
+                if (!"SHARED".equalsIgnoreCase(cert.getShareStatus())) {
+                    cert.setShareStatus("WHATSAPP_OPENED");
+                }
+                cert.setShareOpenedAt(now);
+                cert.setLastShareChannel(channel);
+                if (phone != null) {
+                    cert.setLastSharedPhone(phone);
+                }
+            }
+        }
+        certRepo.saveAndFlush(cert);
+        return getWorkspace(orgId, tournamentId);
+    }
+
+    @Transactional(readOnly = true)
     public byte[] renderBulkZip(UUID orgId, UUID tournamentId) {
         TournamentMeta meta = requireTournamentMeta(orgId, tournamentId);
-        List<CertificateEntity> issued = certRepo.findByTournamentIdAndOrganizationIdOrderByIssuedAtDesc(tournamentId, orgId)
+        List<CertificateEntity> issued = certRepo.findByTournamentIdAndOrganizationIdOrderByIssuedAtDescIdAsc(tournamentId, orgId)
                 .stream().filter(c -> "ISSUED".equals(c.getStatus())).toList();
         if (issued.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No issued certificates available to download.");
@@ -935,12 +1020,63 @@ public class CertificateService {
         );
     }
 
-    private CertificateDto toCertDto(CertificateEntity c) {
+    private Map<UUID, List<RecipientContactDto>> loadContactsByRegistration(UUID orgId, UUID tournamentId) {
+        Map<UUID, List<RecipientContactDto>> map = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT r.id AS reg_id, p.full_name, p.phone, p.guardian_phone
+                FROM registrations r
+                JOIN registration_participants rp ON rp.registration_id = r.id
+                JOIN players p ON p.id = rp.player_id
+                WHERE r.tournament_id = ? AND r.organization_id = ?
+                ORDER BY rp.created_at ASC, p.full_name ASC
+                """, rs -> {
+            UUID regId = rs.getObject("reg_id", UUID.class);
+            String fullName = rs.getString("full_name");
+            String rawPhone = rs.getString("phone");
+            if (rawPhone == null || rawPhone.isBlank()) {
+                rawPhone = rs.getString("guardian_phone");
+            }
+            String cleanPhone = rawPhone != null && !rawPhone.isBlank() ? rawPhone.trim() : null;
+            String waDigits = normalizeWhatsappDigits(cleanPhone);
+            map.computeIfAbsent(regId, ignored -> new ArrayList<>())
+                    .add(new RecipientContactDto(fullName, cleanPhone, waDigits));
+        }, tournamentId, orgId);
+        return map;
+    }
+
+    static String normalizeWhatsappDigits(String phone) {
+        if (phone == null || phone.isBlank()) return null;
+        String digits = phone.replaceAll("[^0-9]", "");
+        if (digits.startsWith("00") && digits.length() > 10) {
+            digits = digits.substring(2);
+        }
+        if (digits.length() == 11 && digits.startsWith("0")) {
+            digits = "91" + digits.substring(1);
+        } else if (digits.length() == 10) {
+            digits = "91" + digits;
+        }
+        return (digits.length() >= 8 && digits.length() <= 15) ? digits : null;
+    }
+
+    private CertificateDto toCertDto(CertificateEntity c, List<RecipientContactDto> contacts) {
+        RecipientContactDto primary = contacts.stream()
+                .filter(ct -> ct.whatsappDigits() != null || ct.phone() != null)
+                .findFirst()
+                .orElse(null);
         return new CertificateDto(
                 c.getId(), c.getCategoryId(), c.getRegistrationId(), c.getTemplateId(),
                 c.getCertificateType(), c.getVerificationCode(), c.getRecipientName(),
                 c.getAwardTitle(), c.getCategoryName(), c.getPlayerPhotoAssetId(),
-                c.getStatus(), c.getRevokedReason(), c.getIssuedAt(), c.getRevokedAt()
+                c.getStatus(), c.getRevokedReason(), c.getIssuedAt(), c.getRevokedAt(),
+                primary != null ? primary.phone() : null,
+                primary != null ? primary.whatsappDigits() : null,
+                contacts,
+                c.getShareStatus(),
+                c.getLastShareChannel(),
+                c.getSharedAt(),
+                c.getShareOpenedAt(),
+                c.getShareCount(),
+                c.getLastSharedPhone()
         );
     }
 }

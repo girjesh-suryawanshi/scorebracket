@@ -168,6 +168,19 @@ public class CertificateController {
         return certService.revoke(orgId, tournamentId, certId, body != null ? body.get("reason") : null, principal.userId());
     }
 
+    @PostMapping("/api/v1/organizations/{orgId}/tournaments/{tournamentId}/certificates/{certId}/share")
+    @Operation(summary = "Record certificate WhatsApp/native share initiation or confirmation")
+    public CertificateService.CertificatesWorkspaceDto recordShare(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @PathVariable UUID certId,
+            @RequestBody(required = false) CertificateService.ShareCertificateRequest request,
+            @AuthenticationPrincipal AuthenticatedPrincipal principal
+    ) {
+        requireManage(principal, orgId);
+        return certService.recordShareEvent(orgId, tournamentId, certId, request, principal.userId());
+    }
+
     @GetMapping("/api/v1/organizations/{orgId}/tournaments/{tournamentId}/certificates/{certId}/pdf")
     @Operation(summary = "Download printable A4 PDF certificate with embedded ZXing QR code")
     public ResponseEntity<byte[]> downloadPdf(
@@ -203,6 +216,21 @@ public class CertificateController {
     @Operation(summary = "Verify certificate authenticity publicly by verification code")
     public CertificateService.CertificateVerifyDto verifyPublic(@PathVariable String code) {
         return certService.verifyPublic(code);
+    }
+
+    @GetMapping("/api/v1/public/certificates/verify/{code}/pdf")
+    @Operation(summary = "Download or view verified A4 PDF certificate publicly without login")
+    public ResponseEntity<byte[]> downloadPublicPdf(
+            @PathVariable String code,
+            @RequestParam(name = "download", defaultValue = "true") boolean download
+    ) {
+        byte[] pdf = certService.renderPublicPdf(code);
+        String disposition = (download ? "attachment" : "inline") + "; filename=\"certificate-" + code + ".pdf\"";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     private void requireTenant(AuthenticatedPrincipal principal, UUID orgId) {

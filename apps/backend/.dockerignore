@@ -1,0 +1,6 @@
+target/
+data/
+.git/
+.mvn/
+*.log
+.DS_Store

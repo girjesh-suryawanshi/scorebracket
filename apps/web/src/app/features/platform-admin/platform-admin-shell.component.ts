@@ -84,7 +84,7 @@ const ADMIN_NAV = [
             </button>
             <div>
               <p class="text-sm font-bold text-[#0F172A]">{{ title() }}</p>
-              <p class="text-xs text-[#64748B]">TournamentOS Global Operations</p>
+              <p class="text-xs text-[#64748B]">ScoreBracket Global Operations</p>
             </div>
           </div>
 

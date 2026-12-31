@@ -21,13 +21,14 @@ import {
   DynamicFormFieldsRendererComponent,
 } from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
+import { MaRegistrationCountdownBarComponent } from '../../shared/ui/ma-registration-countdown-bar.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-tournament-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent, MaPlayerAvatarGroupComponent],
+  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent, MaPlayerAvatarGroupComponent, MaRegistrationCountdownBarComponent],
   template: `
     <div class="min-h-dvh bg-[#F5F7FC] text-[#0F172A]">
       <!-- Top Bar -->
@@ -95,7 +96,12 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 
           <!-- SELF-REGISTRATION SECTION -->
           @if (section() === 'register') {
-            <section class="tos-card p-6 max-w-2xl space-y-4">
+            <section class="tos-card p-6 max-w-3xl space-y-4">
+              <app-ma-registration-countdown-bar
+                [tournamentClosesAt]="t.registrationClosesAt"
+                [tournamentStartDate]="t.startDate"
+                [tournamentName]="t.name"
+              />
               <div>
                 <h2 class="text-lg font-bold text-[#0F172A]">Player Self-Registration</h2>
                 @if (t.ruleSummaryText; as rs) {
@@ -770,7 +776,7 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     this.api.getTournament(slug).subscribe({
       next: (t) => {
         this.detail.set(t);
-        this.title.setTitle(`${t.name} — TournamentOS`);
+        this.title.setTitle(`${t.name} — ScoreBracket`);
         this.meta.updateTag({ property: 'og:title', content: t.name });
         this.meta.updateTag({ name: 'description', content: `${t.name} in ${t.city || 'India'}` });
         if (t.categories.length > 0 && !this.regForm.getRawValue().categoryId) {

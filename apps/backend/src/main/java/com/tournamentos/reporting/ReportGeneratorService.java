@@ -257,7 +257,7 @@ public class ReportGeneratorService {
     private ReportDataset extractDataset(UUID orgId, UUID tournamentId, String reportType) {
         String orgName = jdbcTemplate.query(
                 "SELECT name FROM organizations WHERE id = ?",
-                rs -> rs.next() ? rs.getString("name") : "MatchArena Organization",
+                rs -> rs.next() ? rs.getString("name") : "ScoreBracket Organization",
                 orgId
         );
         String scopeLabel = "Organization-Wide";
@@ -544,7 +544,7 @@ public class ReportGeneratorService {
             int sr = 0;
             Row r0 = summary.createRow(sr++);
             Cell c0 = r0.createCell(0);
-            c0.setCellValue("MatchArena · " + dataset.title());
+            c0.setCellValue("ScoreBracket · " + dataset.title());
             c0.setCellStyle(titleStyle);
 
             summary.createRow(sr++).createCell(0).setCellValue("Organization: " + dataset.orgName());
@@ -617,7 +617,7 @@ public class ReportGeneratorService {
                     cs.fill();
 
                     drawPdfText(cs, bold, 13.5f, Color.WHITE, margin + 12f, y - 20f,
-                            "MatchArena — " + sanitizeAscii(dataset.title()));
+                            "ScoreBracket — " + sanitizeAscii(dataset.title()));
                     drawPdfText(cs, regular, 8.5f, new Color(203, 213, 225), margin + 12f, y - 35f,
                             sanitizeAscii(dataset.orgName() + "  |  Scope: " + dataset.scopeLabel() + "  |  " + generatedText));
                     y -= 56f;
@@ -697,7 +697,7 @@ public class ReportGeneratorService {
 
                     // Page Footer
                     drawPdfText(cs, regular, 8f, new Color(100, 116, 139), margin, margin - 10f,
-                            "MatchArena Official Export  ·  Page " + pages.size());
+                            "ScoreBracket Official Export  ·  Page " + pages.size());
                 }
                 firstPage = false;
             } while (idx < rows.size());

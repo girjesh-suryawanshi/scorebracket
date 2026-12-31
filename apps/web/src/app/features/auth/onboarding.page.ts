@@ -19,7 +19,7 @@ const ONBOARDING_DRAFT_KEY = 'ma_org_onboarding_draft';
     <app-ma-auth-shell
       badgeText="Organization Onboarding"
       headline="Get Your Organization Ready on"
-      accentHeadline="MatchArena"
+      accentHeadline="ScoreBracket"
       description="A few quick steps to set up your organization, configure sports and start your first tournament."
       panelImage="/images/org-register-panel.webp"
     >
@@ -51,7 +51,7 @@ const ONBOARDING_DRAFT_KEY = 'ma_org_onboarding_draft';
               Set Up Your Organization
             </h1>
             <p class="text-xs sm:text-[13px] text-[#64748B] mt-0.5">
-              Complete a few simple steps to configure <strong class="text-[#172033]">{{ auth.activeOrganization()?.name }}</strong> on MatchArena.
+              Complete a few simple steps to configure <strong class="text-[#172033]">{{ auth.activeOrganization()?.name }}</strong> on ScoreBracket.
             </p>
           </div>
 

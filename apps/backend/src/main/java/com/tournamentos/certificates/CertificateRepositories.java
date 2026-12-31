@@ -13,7 +13,7 @@ interface CertificateTemplateRepository extends JpaRepository<CertificateTemplat
 }
 
 interface CertificateRepository extends JpaRepository<CertificateEntity, UUID> {
-    List<CertificateEntity> findByTournamentIdAndOrganizationIdOrderByIssuedAtDesc(UUID tournamentId, UUID organizationId);
+    List<CertificateEntity> findByTournamentIdAndOrganizationIdOrderByIssuedAtDescIdAsc(UUID tournamentId, UUID organizationId);
     Optional<CertificateEntity> findByIdAndOrganizationId(UUID id, UUID organizationId);
     Optional<CertificateEntity> findByVerificationCodeIgnoreCase(String verificationCode);
     boolean existsByTournamentIdAndRegistrationIdAndAwardTitle(UUID tournamentId, UUID registrationId, String awardTitle);

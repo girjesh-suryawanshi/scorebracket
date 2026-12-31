@@ -92,7 +92,7 @@ public final class DrawPdfGenerator {
                     drawText(cs, bold, 13, SLATE_DARK, 40, portrait.getHeight() - 180,
                             "No saved draws were found for the selected tournament/category scope.");
                     drawText(cs, regular, 10, SLATE_MUTED, 40, portrait.getHeight() - 200,
-                            "Generate a Knockout, Round Robin, or Group-to-Knockout draw in MatchArena first.");
+                            "Generate a Knockout, Round Robin, or Group-to-Knockout draw in ScoreBracket first.");
                 }
                 createdPages.add(emptyPage);
                 pageSubtitles.add(spec.tournamentName());
@@ -144,7 +144,7 @@ public final class DrawPdfGenerator {
                     cs.stroke();
                     drawText(cs, regular, 8, SLATE_MUTED, 32, 20,
                             sanitize(spec.organizationName()) + "  ·  " + sanitize(pageSubtitles.get(i))
-                                    + "  ·  Official MatchArena Draw Sheet (Generated " + generatedAt + ")");
+                                    + "  ·  Official ScoreBracket Draw Sheet (Generated " + generatedAt + ")");
                     drawRightText(cs, bold, 8, NAVY, w - 32, 20, "Page " + (i + 1) + " of " + totalPages);
                 }
             }

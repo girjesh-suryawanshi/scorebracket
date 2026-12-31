@@ -68,7 +68,9 @@ class AuthIntegrationTest {
                 .andReturn();
 
         Cookie sessionCookie = regResult.getResponse().getCookie("TOS_SESSION");
-        String verifyToken = regResult.getResponse().getHeader("X-Dev-Verification-Token");
+        if (regResult.getResponse().getHeader("X-Dev-Verification-Token") == null) {
+            throw new AssertionError("Expected X-Dev-Verification-Token header");
+        }
         JsonNode body = objectMapper.readTree(regResult.getResponse().getContentAsString());
         String orgId = body.get("activeOrganization").get("id").asText();
 
@@ -78,17 +80,26 @@ class AuthIntegrationTest {
                         .content(registerPayload))
                 .andExpect(status().isConflict());
 
-        // Single-use email verification
+        // Resend verification issues a fresh token for unverified accounts
+        MvcResult resendRes = mockMvc.perform(post("/api/v1/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"owner@pbadminton.test\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("SENT")))
+                .andReturn();
+        String resentToken = objectMapper.readTree(resendRes.getResponse().getContentAsString()).get("devToken").asText();
+
+        // Single-use email verification using resent token
         mockMvc.perform(post("/api/v1/auth/verify-email")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"" + verifyToken + "\"}"))
+                        .content("{\"token\":\"" + resentToken + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status", is("VERIFIED")));
 
         // Reusing verification token fails
         mockMvc.perform(post("/api/v1/auth/verify-email")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"" + verifyToken + "\"}"))
+                        .content("{\"token\":\"" + resentToken + "\"}"))
                 .andExpect(status().isBadRequest());
 
         // /me reflects verified status

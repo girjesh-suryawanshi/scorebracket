@@ -5,6 +5,7 @@ import com.tournamentos.organizations.OrganizationDto;
 import com.tournamentos.organizations.OrganizationService;
 import com.tournamentos.permissions.PermissionService;
 import com.tournamentos.shared.AuthenticatedPrincipal;
+import com.tournamentos.shared.EmailDeliveryService;
 import com.tournamentos.shared.SessionAuthenticationResolver;
 import com.tournamentos.shared.TokenHashUtil;
 import org.slf4j.Logger;
@@ -51,6 +52,7 @@ public class AuthService implements SessionAuthenticationResolver {
     private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate redisTemplate;
     private final Environment environment;
+    private final EmailDeliveryService emailDeliveryService;
     private final int authRateLimit;
     private final Map<String, Deque<Instant>> fallbackRateWindows = new ConcurrentHashMap<>();
 
@@ -65,6 +67,7 @@ public class AuthService implements SessionAuthenticationResolver {
             PasswordEncoder passwordEncoder,
             StringRedisTemplate redisTemplate,
             Environment environment,
+            EmailDeliveryService emailDeliveryService,
             @Value("${tournamentos.auth.rate-limit:10}") int authRateLimit
     ) {
         this.userRepository = userRepository;
@@ -77,6 +80,7 @@ public class AuthService implements SessionAuthenticationResolver {
         this.passwordEncoder = passwordEncoder;
         this.redisTemplate = redisTemplate;
         this.environment = environment;
+        this.emailDeliveryService = emailDeliveryService;
         this.authRateLimit = authRateLimit;
     }
 
@@ -123,6 +127,7 @@ public class AuthService implements SessionAuthenticationResolver {
         membershipRepository.save(new MembershipEntity(UUID.randomUUID(), org.id(), userId, ownerRole.id(), now));
 
         String rawVerifyToken = issueToken(userId, "EMAIL_VERIFY", EMAIL_VERIFY_TTL);
+        emailDeliveryService.sendVerificationEmail(email, user.getFullName(), org.name(), rawVerifyToken);
         String rawSessionToken = createSession(userId, org.id(), SESSION_DURATION, clientIp, userAgent);
 
         auditService.record(org.id(), userId, "USER_REGISTERED_ORGANIZATION", "USER", userId.toString(), null);
@@ -261,7 +266,15 @@ public class AuthService implements SessionAuthenticationResolver {
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
         String devToken = userRepository.findByEmailIgnoreCase(email)
                 .filter(u -> u.getEmailVerifiedAt() == null)
-                .map(u -> issueToken(u.getId(), "EMAIL_VERIFY", EMAIL_VERIFY_TTL))
+                .map(u -> {
+                    String tok = issueToken(u.getId(), "EMAIL_VERIFY", EMAIL_VERIFY_TTL);
+                    var ctx = resolvePrimaryMembership(u.getId());
+                    String orgName = ctx.organizationId() != null
+                            ? organizationService.getOrganization(ctx.organizationId()).name()
+                            : "ScoreBracket";
+                    emailDeliveryService.sendVerificationEmail(u.getEmail(), u.getFullName(), orgName, tok);
+                    return tok;
+                })
                 .orElse(null);
 
         return new AuthDtos.AuthActionResponse(
@@ -279,6 +292,7 @@ public class AuthService implements SessionAuthenticationResolver {
                 .map(u -> {
                     String tok = issueToken(u.getId(), "PASSWORD_RESET", PASSWORD_RESET_TTL);
                     auditService.record(null, u.getId(), "PASSWORD_RESET_REQUESTED", "USER", u.getId().toString(), null);
+                    emailDeliveryService.sendPasswordResetEmail(u.getEmail(), u.getFullName(), tok);
                     return tok;
                 })
                 .orElse(null);

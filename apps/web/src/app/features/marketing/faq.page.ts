@@ -30,7 +30,7 @@ export class FaqPage implements OnInit {
 
   protected readonly faqs = [
     {
-      q: 'Do players need a TournamentOS subscription to register?',
+      q: 'Do players need a ScoreBracket subscription to register?',
       a: 'No. Players can view published tournaments and submit entries without any organizer subscription.',
     },
     {
@@ -45,8 +45,8 @@ export class FaqPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'FAQ — TournamentOS',
-      description: 'Answers to common questions about TournamentOS badminton tournament management.',
+      title: 'FAQ — ScoreBracket',
+      description: 'Answers to common questions about ScoreBracket badminton tournament management.',
       path: '/faq',
     });
   }

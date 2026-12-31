@@ -18,6 +18,7 @@ import {
   DynamicFileSelection,
   DynamicFormFieldsRendererComponent,
 } from '../../shared/ui/dynamic-form-fields-renderer.component';
+import { MaRegistrationCountdownBarComponent } from '../../shared/ui/ma-registration-countdown-bar.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
@@ -31,6 +32,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
     TosBrandLogoComponent,
     TosStatusBadgeComponent,
     DynamicFormFieldsRendererComponent,
+    MaRegistrationCountdownBarComponent,
   ],
   template: `
     <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
@@ -87,6 +89,14 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                 }
               </div>
             </section>
+
+            <app-ma-registration-countdown-bar
+              [closesAt]="p.closesAt"
+              [expiresAt]="p.expiresAt"
+              [tournamentClosesAt]="p.tournament.registrationClosesAt"
+              [tournamentStartDate]="p.tournament.startDate"
+              [tournamentName]="p.tournament.name"
+            />
 
             @if (multiRegResult(); as mres) {
               <section class="tos-card p-6 space-y-4 border-emerald-200 bg-emerald-50/70">

@@ -16,7 +16,7 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
     <app-ma-auth-shell
       headline="Recover Access"
       accentHeadline="Safely."
-      description="Request a single-use password reset token to regain secure control of your MatchArena organization."
+      description="Request a single-use password reset token to regain secure control of your ScoreBracket organization."
     >
       <div class="w-full max-w-md rounded-2xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-100 space-y-5">
         <div class="text-center">
@@ -30,7 +30,13 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
             description="If an account matches that email, a single-use password reset link has been sent."
           />
           <div class="text-center space-y-2">
-            <a routerLink="/auth/reset-password" class="tos-btn-primary w-full justify-center">Enter Reset Token →</a>
+            @if (devToken(); as dt) {
+              <a routerLink="/auth/reset-password" [queryParams]="{ token: dt }" class="tos-btn-primary w-full justify-center">
+                Dev Mode: Reset Password Now →
+              </a>
+            } @else {
+              <a routerLink="/auth/reset-password" class="tos-btn-primary w-full justify-center">Enter Reset Token →</a>
+            }
             <a routerLink="/auth/login" class="block text-xs font-semibold text-[#2563EB] hover:underline pt-1">Back to Log in</a>
           </div>
         } @else {
@@ -75,6 +81,7 @@ export class ForgotPasswordPage {
   protected readonly sent = signal(false);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly devToken = signal<string | null>(null);
 
   protected readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -87,9 +94,11 @@ export class ForgotPasswordPage {
     }
     this.submitting.set(true);
     this.error.set(null);
+    this.devToken.set(null);
     this.auth.forgotPassword(this.form.controls.email.value).subscribe({
-      next: () => {
+      next: (res) => {
         this.submitting.set(false);
+        this.devToken.set(res.devToken ?? null);
         this.sent.set(true);
       },
       error: (err: HttpErrorResponse) => {

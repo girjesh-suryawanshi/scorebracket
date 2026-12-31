@@ -4,7 +4,7 @@ export type SupportedLocale = 'en-IN' | 'hi-IN';
 
 const DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
   'en-IN': {
-    'brand.name': 'TournamentOS',
+    'brand.name': 'ScoreBracket',
     'brand.tagline': 'Sports Tournament Management',
     'nav.dashboard': 'Dashboard',
     'nav.organizations': 'My Organizations',
@@ -32,7 +32,7 @@ const DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     'common.save': 'Save',
   },
   'hi-IN': {
-    'brand.name': 'TournamentOS',
+    'brand.name': 'ScoreBracket',
     'brand.tagline': 'खेल टूर्नामेंट प्रबंधन',
     'nav.dashboard': 'डैशबोर्ड',
     'nav.organizations': 'मेरे संगठन',

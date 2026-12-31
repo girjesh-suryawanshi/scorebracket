@@ -16,7 +16,7 @@ test.describe('Phase 03 Public Marketing Website', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Every Tournament\.\s*One Powerful Platform\./i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Ongoing & Upcoming Badminton Tournaments/i })).toBeVisible();
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://tournamentos.in/');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://scorebracket.com/');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /badminton tournaments/i);
 
     await page.screenshot({ path: 'test-results/phase03-landing-1440.png', fullPage: false });
@@ -54,6 +54,19 @@ test.describe('Phase 03 Public Marketing Website', () => {
     const sitemapRes = await request.get('/sitemap.xml');
     expect(sitemapRes.status()).toBe(200);
     expect(await sitemapRes.text()).toContain('<urlset');
+
+    for (const asset of [
+      '/favicon.svg',
+      '/favicon.ico',
+      '/favicon-32x32.png',
+      '/apple-touch-icon.png',
+      '/icons/icon-192.png',
+      '/icons/icon-512.png',
+      '/images/scorebracket-logo.svg',
+    ]) {
+      const res = await request.get(asset);
+      expect(res.status(), `Missing asset ${asset}`).toBe(200);
+    }
 
     expect(consoleErrors).toEqual([]);
   });

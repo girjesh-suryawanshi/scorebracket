@@ -53,7 +53,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
             <p class="text-xs text-[#64748B]">Tournaments &gt; Guided Tournament Creation Wizard</p>
             <h1 class="text-2xl font-bold text-[#06182F]">Create Tournament</h1>
             <p class="text-sm text-[#64748B]">
-              Follow 8 guided steps. MatchArena recommends registration forms, categories, and draw settings automatically.
+              Follow 8 guided steps. ScoreBracket recommends registration forms, categories, and draw settings automatically.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
@@ -240,7 +240,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <div>
                     <h2 class="text-lg font-bold text-[#0F172A]">Step 2: Competition Level &amp; Tournament Type</h2>
                     <p class="text-xs text-[#64748B]">
-                      MatchArena uses these two choices to automatically design your player registration form and recommend draw rules.
+                      ScoreBracket uses these two choices to automatically design your player registration form and recommend draw rules.
                     </p>
                   </div>
 
@@ -370,7 +370,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         You already have {{ existingFormFields().length }} custom registration field(s) configured.
                       </p>
                       <p class="text-xs text-amber-800">
-                        When changing Competition Level or Tournament Type, how should MatchArena update your registration form?
+                        When changing Competition Level or Tournament Type, how should ScoreBracket update your registration form?
                       </p>
                       <div class="flex flex-wrap gap-2">
                         <button type="button" class="tos-btn-primary text-xs px-3 py-1.5 cursor-pointer" (click)="applySuggestedForm('MERGE')">
@@ -632,7 +632,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                       </label>
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
                         <input type="checkbox" [(ngModel)]="form.publicTournament" (ngModelChange)="onDraftFieldChange()" />
-                        <span>List on public MatchArena directory when published</span>
+                        <span>List on public ScoreBracket directory when published</span>
                       </label>
                       <label class="inline-flex items-center gap-2 text-sm text-[#334155]">
                         <input type="checkbox" [(ngModel)]="form.checkInEnabled" (ngModelChange)="onDraftFieldChange()" />
@@ -960,7 +960,7 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                   <div>
                     <h2 class="text-lg font-bold text-[#0F172A]">Step 7: Draw &amp; Competition Format</h2>
                     <p class="text-xs text-[#64748B]">
-                      Choose how MatchArena generates draws automatically after registrations close. You always retain full manual drag-and-drop override.
+                      Choose how ScoreBracket generates draws automatically after registrations close. You always retain full manual drag-and-drop override.
                     </p>
                   </div>
 

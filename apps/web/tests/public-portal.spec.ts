@@ -47,6 +47,7 @@ test.describe('Phase 16 Public Tournament Portal & Player Self-Service', () => {
       const me = await (await fetch('/api/v1/auth/me', { credentials: 'include' })).json();
       const orgId = me.activeOrganization.id;
 
+      const closesAtIso = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
       const t = await postJson(`/api/v1/organizations/${orgId}/tournaments`, {
         name: 'Pune Public Shuttle Cup',
         level: 'DISTRICT',
@@ -54,6 +55,7 @@ test.describe('Phase 16 Public Tournament Portal & Player Self-Service', () => {
         city: 'Pune',
         startDate: '2026-12-10',
         endDate: '2026-12-12',
+        registrationClosesAt: closesAtIso,
       });
 
       await postJson(`/api/v1/organizations/${orgId}/tournaments/${t.id}/categories`, {
@@ -86,6 +88,10 @@ test.describe('Phase 16 Public Tournament Portal & Player Self-Service', () => {
     await pubPage.screenshot({ path: `${SCRATCH}/phase16-public-home-1440.png`, fullPage: true });
 
     await pubPage.goto(`http://localhost:4201/t/${slug}/register`);
+    await expect(pubPage.getByText('Live Player Registration Link')).toBeVisible();
+    await expect(pubPage.getByRole('timer')).toBeVisible();
+    await expect(pubPage.getByText('Days')).toBeVisible();
+    await expect(pubPage.getByText('Sec')).toBeVisible();
     await pubPage.getByRole('button', { name: /Next/i }).click();
     await pubPage.getByLabel('Player Full Name').fill('Public Entrant');
     await pubPage.getByLabel('Email').fill(`pubentrant.${unique}@club.test`);

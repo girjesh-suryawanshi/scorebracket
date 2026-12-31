@@ -21,8 +21,10 @@ export class SeoService {
     this.meta.updateTag({ property: 'og:title', content: config.title });
     this.meta.updateTag({ property: 'og:description', content: config.description });
     this.meta.updateTag({ property: 'og:type', content: config.ogType ?? 'website' });
+    this.meta.updateTag({ property: 'og:site_name', content: 'ScoreBracket' });
+    this.meta.updateTag({ property: 'og:image', content: 'https://scorebracket.com/icons/icon-512.png' });
 
-    const canonicalUrl = `https://tournamentos.in${config.path}`;
+    const canonicalUrl = `https://scorebracket.com${config.path}`;
     let linkEl = this.document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (!linkEl) {
       linkEl = this.document.createElement('link');

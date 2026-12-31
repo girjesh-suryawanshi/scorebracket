@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
@@ -58,6 +59,7 @@ function defaultLayout(): CertificateLayoutConfig {
   selector: 'app-certificates-page',
   standalone: true,
   imports: [
+    DatePipe,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -861,7 +863,77 @@ function defaultLayout(): CertificateLayoutConfig {
 
           <!-- Issued Certificates Table -->
           <section class="tos-card p-5 space-y-3 overflow-x-auto">
-            <h2 class="text-base font-bold text-[#14243A]">Issued Certificates ({{ w.certificates.length }})</h2>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="text-base font-bold text-[#14243A]">Issued Certificates ({{ w.certificates.length }})</h2>
+                @if (w.certificates.length > 0) {
+                  <span class="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    WhatsApp Shared: {{ sharedCertCount() }} / {{ w.certificates.length }}
+                  </span>
+                }
+              </div>
+              @if (w.certificates.length > 0) {
+                <div class="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 cursor-pointer transition-colors"
+                    [class]="shareFilter() === 'ALL' ? 'bg-white text-[#14243A] shadow-xs' : 'text-[#64748B] hover:text-[#14243A]'"
+                    (click)="shareFilter.set('ALL')"
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 cursor-pointer transition-colors"
+                    [class]="shareFilter() === 'NOT_SHARED' ? 'bg-white text-[#14243A] shadow-xs' : 'text-[#64748B] hover:text-[#14243A]'"
+                    (click)="shareFilter.set('NOT_SHARED')"
+                  >
+                    Not Shared
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 cursor-pointer transition-colors"
+                    [class]="shareFilter() === 'SHARED' ? 'bg-white text-[#14243A] shadow-xs' : 'text-[#64748B] hover:text-[#14243A]'"
+                    (click)="shareFilter.set('SHARED')"
+                  >
+                    Shared
+                  </button>
+                </div>
+              }
+            </div>
+
+            @if (pendingShareCert(); as ps) {
+              <div class="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="space-y-0.5">
+                  <p class="font-bold text-emerald-950">
+                    WhatsApp opened for {{ ps.recipientName }}
+                    @if (ps.recipientPhone) {
+                      <span class="font-mono font-semibold text-emerald-800">({{ ps.recipientPhone }})</span>
+                    }
+                  </p>
+                  <p class="text-[11px] text-emerald-800">
+                    Once you hit Send in WhatsApp, click Confirm below so the row is marked as Shared Successfully.
+                  </p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    class="rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white px-3 py-1.5 font-bold cursor-pointer shadow-xs"
+                    (click)="confirmWhatsappShared(ps, ps.lastSharedPhone || ps.recipientPhone || null)"
+                  >
+                    ✓ Mark Shared Successfully
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100 px-2.5 py-1.5 font-semibold cursor-pointer"
+                    (click)="pendingShareCertId.set(null)"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            }
+
             @if (w.certificates.length === 0) {
               <p class="text-xs text-[#64748B]">Click Issue Podium Certificates, Issue Participation Certificates, or select players above.</p>
             } @else {
@@ -873,11 +945,12 @@ function defaultLayout(): CertificateLayoutConfig {
                     <th class="py-2 pr-3">Recipient</th>
                     <th class="py-2 pr-3">Award / Event</th>
                     <th class="py-2 pr-3">Status</th>
+                    <th class="py-2 pr-3">WhatsApp &amp; Delivery</th>
                     <th class="py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[#F1F5F9]">
-                  @for (c of w.certificates; track c.id) {
+                  @for (c of filteredCertificates(); track c.id) {
                     <tr>
                       <td class="py-2.5 pr-3 font-mono font-bold text-[#2563EB]">{{ c.verificationCode }}</td>
                       <td class="py-2.5 pr-3">
@@ -890,21 +963,95 @@ function defaultLayout(): CertificateLayoutConfig {
                       <td class="py-2.5 pr-3">
                         <app-tos-status-badge [label]="c.status" [tone]="c.status === 'ISSUED' ? 'success' : 'danger'" />
                       </td>
-                      <td class="py-2.5 text-right space-x-2 whitespace-nowrap">
-                        <a [href]="pdfUrl(c)" target="_blank" rel="noopener" class="text-[#2563EB] font-semibold hover:underline">
-                          Download PDF
-                        </a>
-                        <a [routerLink]="['/verify', c.verificationCode]" class="text-emerald-700 font-semibold hover:underline">
-                          Verify
-                        </a>
-                        @if (c.status === 'ISSUED') {
-                          <button type="button" class="text-amber-700 font-semibold hover:underline cursor-pointer" (click)="regenerate(c)">
-                            Regenerate
-                          </button>
-                          <button type="button" class="text-red-600 font-semibold hover:underline cursor-pointer" (click)="revoke(c)">
-                            Revoke
-                          </button>
-                        }
+                      <td class="py-2.5 pr-3">
+                        <div class="space-y-1">
+                          @if (c.recipientPhone) {
+                            <p class="font-mono text-[11px] font-semibold text-[#334155]">{{ c.recipientPhone }}</p>
+                          } @else {
+                            <p class="text-[11px] italic text-[#94A3B8]">No phone on file</p>
+                          }
+                          @if (c.shareStatus === 'SHARED') {
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              ✓ Shared
+                              @if (c.sharedAt) {
+                                <span>· {{ c.sharedAt | date:'dd MMM, HH:mm' }}</span>
+                              }
+                              @if ((c.shareCount ?? 0) > 1) {
+                                <span>({{ c.shareCount }}×)</span>
+                              }
+                            </span>
+                          } @else if (c.shareStatus === 'WHATSAPP_OPENED') {
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                ⏳ Opened
+                              </span>
+                              @if (c.status === 'ISSUED') {
+                                <button
+                                  type="button"
+                                  class="rounded bg-[#16A34A] hover:bg-[#15803D] text-white px-2 py-0.5 text-[10px] font-bold cursor-pointer"
+                                  (click)="confirmWhatsappShared(c, c.lastSharedPhone || c.recipientPhone || null)"
+                                >
+                                  Confirm Sent ✓
+                                </button>
+                              }
+                            </div>
+                          } @else {
+                            <span class="text-[10px] font-medium text-[#64748B]">Not shared yet</span>
+                          }
+                        </div>
+                      </td>
+                      <td class="py-2.5 text-right whitespace-nowrap">
+                        <div class="inline-flex flex-wrap items-center justify-end gap-2">
+                          @if (c.status === 'ISSUED') {
+                            <button
+                              type="button"
+                              class="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#1EB956] text-white px-2.5 py-1 text-[11px] font-bold shadow-xs cursor-pointer transition-colors"
+                              [attr.aria-label]="'Share certificate via WhatsApp to ' + c.recipientName"
+                              [attr.data-whatsapp-url]="whatsappShareUrl(c)"
+                              [title]="c.recipientPhone ? 'Send directly to ' + c.recipientPhone + ' via WhatsApp' : 'Open WhatsApp to choose recipient'"
+                              (click)="shareViaWhatsapp(c)"
+                            >
+                              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true">
+                                <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2m5.82 14.01c-.24.68-1.41 1.3-1.95 1.38-.52.08-1.18.11-1.91-.12-.44-.14-1.01-.33-1.74-.64-3.06-1.32-5.06-4.41-5.21-4.62-.15-.21-1.24-1.65-1.24-3.15s.78-2.24 1.06-2.55c.28-.31.61-.39.81-.39.2 0 .41 0 .59.01.19.01.44-.07.69.53.26.62.88 2.15.96 2.31.08.16.13.35.02.56-.1.21-.15.34-.3.52-.15.18-.32.4-.46.54-.15.15-.31.32-.13.63.18.31.8 1.32 1.72 2.14 1.18 1.05 2.18 1.38 2.49 1.54.31.15.49.13.67-.08.18-.21.77-.9.98-1.21.21-.31.42-.26.7-.15.28.1 1.79.84 2.1.99.31.15.51.23.59.36.08.13.08.76-.16 1.44Z"/>
+                              </svg>
+                              <span>{{ c.shareStatus === 'SHARED' ? 'Resend' : 'WhatsApp' }}</span>
+                            </button>
+                            @if ((c.recipientContacts?.length ?? 0) > 1 && c.recipientContacts?.[1]?.whatsappDigits) {
+                              <button
+                                type="button"
+                                class="rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 px-2 py-1 text-[10px] font-bold cursor-pointer"
+                                [title]="'Share to partner: ' + c.recipientContacts![1].fullName + ' (' + c.recipientContacts![1].phone + ')'"
+                                (click)="shareViaWhatsapp(c, c.recipientContacts![1])"
+                              >
+                                Partner WA
+                              </button>
+                            }
+                            @if (supportsNativeFileShare()) {
+                              <button
+                                type="button"
+                                class="rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#14243A] px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                                title="Share PDF file directly using mobile/device share sheet"
+                                (click)="sharePdfFileNative(c)"
+                              >
+                                📤 Share PDF
+                              </button>
+                            }
+                          }
+                          <a [href]="pdfUrl(c)" target="_blank" rel="noopener" class="text-[#2563EB] font-semibold hover:underline">
+                            Download PDF
+                          </a>
+                          <a [routerLink]="['/verify', c.verificationCode]" class="text-emerald-700 font-semibold hover:underline">
+                            Verify
+                          </a>
+                          @if (c.status === 'ISSUED') {
+                            <button type="button" class="text-amber-700 font-semibold hover:underline cursor-pointer" (click)="regenerate(c)">
+                              Regenerate
+                            </button>
+                            <button type="button" class="text-red-600 font-semibold hover:underline cursor-pointer" (click)="revoke(c)">
+                              Revoke
+                            </button>
+                          }
+                        </div>
                       </td>
                     </tr>
                   }
@@ -930,6 +1077,23 @@ export class CertificatesPage implements OnInit {
   protected readonly photoOverrides = signal<Record<string, string>>({});
   protected readonly orgLogoName = signal<string>('');
   protected readonly tourneyLogoName = signal<string>('');
+  protected readonly pendingShareCertId = signal<string | null>(null);
+  protected readonly shareFilter = signal<'ALL' | 'NOT_SHARED' | 'SHARED'>('ALL');
+  protected readonly sharedCertCount = computed(() =>
+    (this.ws()?.certificates ?? []).filter((c) => c.status === 'ISSUED' && c.shareStatus === 'SHARED').length,
+  );
+  protected readonly pendingShareCert = computed(() => {
+    const pid = this.pendingShareCertId();
+    if (!pid) return null;
+    return (this.ws()?.certificates ?? []).find((c) => c.id === pid && c.shareStatus !== 'SHARED') ?? null;
+  });
+  protected readonly filteredCertificates = computed(() => {
+    const list = this.ws()?.certificates ?? [];
+    const f = this.shareFilter();
+    if (f === 'SHARED') return list.filter((c) => c.shareStatus === 'SHARED');
+    if (f === 'NOT_SHARED') return list.filter((c) => c.shareStatus !== 'SHARED');
+    return list;
+  });
 
   protected readonly studioTab = signal<StudioTab>('CONTENT');
   protected readonly studioTabs: { id: StudioTab; label: string }[] = [
@@ -1393,6 +1557,131 @@ export class CertificatesPage implements OnInit {
     return `/api/v1/organizations/${orgId}/tournaments/${tid}/certificates/${cert.id}/pdf`;
   }
 
+  protected supportsNativeFileShare(): boolean {
+    return typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function';
+  }
+
+  protected whatsappShareUrl(cert: CertificateDto, contact?: { fullName: string; phone: string | null; whatsappDigits: string | null }): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4201';
+    const w = this.ws();
+    const verifyUrl = `${origin}/verify/${cert.verificationCode}`;
+    const pdfDownloadUrl = `${origin}${this.api.publicPdfUrl(cert.verificationCode, true)}`;
+    const playerName = contact?.fullName ?? cert.recipientName;
+    const tourneyName = w?.tournamentName ?? 'the tournament';
+    const categoryText = cert.categoryName ? ` (${cert.categoryName})` : '';
+    const msg =
+      `Congratulations ${playerName}! 🏆\n\n` +
+      `Your official ScoreBracket certificate for ${cert.awardTitle}${categoryText} at ${tourneyName} has been issued.\n\n` +
+      `Certificate ID: ${cert.verificationCode}\n` +
+      `Verify & View: ${verifyUrl}\n` +
+      `Download Official PDF: ${pdfDownloadUrl}`;
+
+    const digits = contact?.whatsappDigits ?? cert.whatsappDigits;
+    return digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  }
+
+  @HostListener('window:focus')
+  protected onWindowFocusCheckShare(): void {
+    const ps = this.pendingShareCert();
+    if (ps) {
+      this.toast.show({
+        title: `Did you send ${ps.recipientName}'s certificate on WhatsApp? Click "Mark Shared Successfully" to log delivery.`,
+        tone: 'info',
+      });
+    }
+  }
+
+  protected shareViaWhatsapp(
+    cert: CertificateDto,
+    contact?: { fullName: string; phone: string | null; whatsappDigits: string | null },
+  ): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    if (!orgId || !tid) return;
+
+    const targetPhone = contact?.phone ?? cert.recipientPhone ?? null;
+    const url = this.whatsappShareUrl(cert, contact);
+    this.pendingShareCertId.set(cert.id);
+
+    if (typeof window !== 'undefined') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    this.api
+      .recordShare(orgId, tid, cert.id, {
+        action: 'OPENED',
+        channel: 'WHATSAPP_LINK',
+        phone: targetPhone,
+      })
+      .subscribe({
+        next: (updated) => this.ws.set(updated),
+        error: () => {
+          // Keep non-blocking; WhatsApp window was already triggered
+        },
+      });
+  }
+
+  protected confirmWhatsappShared(cert: CertificateDto, phone: string | null): void {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    if (!orgId || !tid) return;
+    this.api
+      .recordShare(orgId, tid, cert.id, {
+        action: 'CONFIRMED',
+        channel: 'WHATSAPP_LINK',
+        phone,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.ws.set(updated);
+          if (this.pendingShareCertId() === cert.id) {
+            this.pendingShareCertId.set(null);
+          }
+          this.toast.show({
+            title: `Certificate ${cert.verificationCode} marked as shared via WhatsApp.`,
+            tone: 'success',
+          });
+        },
+        error: (err) => this.toast.show({ title: err?.error?.detail ?? 'Could not record share status.', tone: 'error' }),
+      });
+  }
+
+  protected async sharePdfFileNative(cert: CertificateDto): Promise<void> {
+    const orgId = this.auth.activeOrganization()?.id;
+    const tid = this.ws()?.tournamentId;
+    if (!orgId || !tid || !this.supportsNativeFileShare()) return;
+    try {
+      const response = await fetch(this.api.publicPdfUrl(cert.verificationCode, true));
+      if (!response.ok) throw new Error('PDF fetch failed');
+      const blob = await response.blob();
+      const file = new File([blob], `certificate-${cert.verificationCode}.pdf`, { type: 'application/pdf' });
+      if (!navigator.canShare({ files: [file] })) {
+        this.shareViaWhatsapp(cert);
+        return;
+      }
+      await navigator.share({
+        title: `${cert.recipientName} — Official Certificate`,
+        text: `Congratulations ${cert.recipientName}! Official certificate (${cert.verificationCode}) for ${cert.awardTitle}.`,
+        files: [file],
+      });
+      this.api
+        .recordShare(orgId, tid, cert.id, {
+          action: 'CONFIRMED',
+          channel: 'NATIVE_PDF_SHARE',
+          phone: cert.recipientPhone ?? null,
+        })
+        .subscribe((updated) => {
+          this.ws.set(updated);
+          this.toast.show({ title: `PDF shared for ${cert.recipientName}.`, tone: 'success' });
+        });
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      this.shareViaWhatsapp(cert);
+    }
+  }
+
   protected zipUrl(): string {
     const orgId = this.auth.activeOrganization()?.id ?? '';
     const tid = this.ws()?.tournamentId ?? '';
@@ -1425,7 +1714,7 @@ export class CertificatesPage implements OnInit {
       .replaceAll('{{TOURNAMENT_NAME}}', w?.tournamentName ?? 'Tournament')
       .replaceAll('{{CATEGORY_NAME}}', 'Men’s Singles')
       .replaceAll('{{ACHIEVEMENT}}', this.previewAward())
-      .replaceAll('{{ORGANIZATION_NAME}}', w?.organizationName ?? this.auth.activeOrganization()?.name ?? 'MatchArena Club')
+      .replaceAll('{{ORGANIZATION_NAME}}', w?.organizationName ?? this.auth.activeOrganization()?.name ?? 'ScoreBracket Club')
       .replaceAll('{{TOURNAMENT_DATE}}', w?.tournamentDateText ?? '')
       .replaceAll('{{VENUE}}', w?.venueText ?? '')
       .replaceAll('{{CERTIFICATE_ID}}', this.previewCertCode())

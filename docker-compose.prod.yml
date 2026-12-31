@@ -1,0 +1,126 @@
+# ScoreBracket (scorebracket.com) — Production Docker Compose Stack
+# Designed for Hostinger VPS (srv1022252) alongside existing containers & host Nginx:
+# - Host Nginx proxies scorebracket.com -> 127.0.0.1:4205 (SSR) and 127.0.0.1:8090 (API/WS/SSE)
+# - Postgres & Redis stay strictly private inside the scorebracket-net bridge (no host ports)
+# - Hard memory limits keep the full stack capped under ~1.5 GiB RAM
+
+name: scorebracket
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: scorebracket-db
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 1.0
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tournamentos}
+      POSTGRES_USER: ${POSTGRES_USER:-tournamentos_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      TZ: UTC
+    volumes:
+      - scorebracket_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tournamentos_app} -d ${POSTGRES_DB:-tournamentos}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - scorebracket-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: scorebracket-redis
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - scorebracket_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - scorebracket-net
+
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    image: scorebracket-backend:latest
+    container_name: scorebracket-api
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 2.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8090}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m -XX:+UseG1GC -Djava.awt.headless=true -Duser.timezone=UTC"
+      DB_HOST: postgres
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-tournamentos}
+      POSTGRES_USER: ${POSTGRES_USER:-tournamentos_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://scorebracket.com}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://scorebracket.com,https://www.scorebracket.com}
+      TOURNAMENTOS_SEED_ENABLED: ${TOURNAMENTOS_SEED_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-ScoreBracket <noreply@scorebracket.com>}
+      TOURNAMENTOS_PAYMENTS_RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-rzp_test_dev_key_secret}
+      TOURNAMENTOS_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-rzp_test_dev_webhook_secret}
+      MOBILE_MIN_VERSION_CODE: ${MOBILE_MIN_VERSION_CODE:-1}
+      MOBILE_LATEST_VERSION_CODE: ${MOBILE_LATEST_VERSION_CODE:-1}
+      MOBILE_FORCE_UPDATE: ${MOBILE_FORCE_UPDATE:-false}
+      MOBILE_ANDROID_PACKAGE: ${MOBILE_ANDROID_PACKAGE:-com.scorebracket.app}
+      MOBILE_ANDROID_SHA256_CERTS: ${MOBILE_ANDROID_SHA256_CERTS:-}
+      MOBILE_ANDROID_STORE_URL: ${MOBILE_ANDROID_STORE_URL:-https://play.google.com/store/apps/details?id=com.scorebracket.app}
+    volumes:
+      # Persists uploaded athlete photos, org logos, and signatory signatures across redeploys
+      - scorebracket_storage:/app/data/storage
+    networks:
+      - scorebracket-net
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    image: scorebracket-web:latest
+    container_name: scorebracket-web
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 1.0
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-4205}:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      NG_ALLOWED_HOSTS: ${NG_ALLOWED_HOSTS:-scorebracket.com,www.scorebracket.com,localhost,127.0.0.1}
+    networks:
+      - scorebracket-net
+
+volumes:
+  scorebracket_pgdata:
+  scorebracket_redisdata:
+  scorebracket_storage:
+
+networks:
+  scorebracket-net:
+    driver: bridge

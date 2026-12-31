@@ -145,6 +145,12 @@ export interface CertificateLayoutConfig {
   photoWidth: number;
 }
 
+export interface RecipientContactDto {
+  fullName: string;
+  phone: string | null;
+  whatsappDigits: string | null;
+}
+
 export interface CertificateDto {
   id: string;
   categoryId: string | null;
@@ -160,6 +166,15 @@ export interface CertificateDto {
   revokedReason: string | null;
   issuedAt: string;
   revokedAt: string | null;
+  recipientPhone?: string | null;
+  whatsappDigits?: string | null;
+  recipientContacts?: RecipientContactDto[];
+  shareStatus?: 'NOT_SHARED' | 'WHATSAPP_OPENED' | 'SHARED' | string;
+  lastShareChannel?: string | null;
+  sharedAt?: string | null;
+  shareOpenedAt?: string | null;
+  shareCount?: number;
+  lastSharedPhone?: string | null;
 }
 
 export interface CertificatesWorkspaceDto {
@@ -379,6 +394,26 @@ export class ResultsCertificatesApiService {
 
   verifyPublic(code: string) {
     return this.http.get<CertificateVerifyDto>(`/api/v1/public/certificates/verify/${code}`);
+  }
+
+  publicPdfUrl(code: string, download = true): string {
+    return `/api/v1/public/certificates/verify/${encodeURIComponent(code)}/pdf?download=${download}`;
+  }
+
+  recordShare(
+    orgId: string,
+    tournamentId: string,
+    certId: string,
+    payload: { action: 'OPENED' | 'CONFIRMED' | 'RESET'; channel?: 'WHATSAPP_LINK' | 'NATIVE_PDF_SHARE'; phone?: string | null },
+  ) {
+    return this.auth.refreshCsrf().pipe(
+      switchMap(() =>
+        this.http.post<CertificatesWorkspaceDto>(
+          `/api/v1/organizations/${orgId}/tournaments/${tournamentId}/certificates/${certId}/share`,
+          payload,
+        ),
+      ),
+    );
   }
 
   applyEloForCategory(orgId: string, tournamentId: string, categoryId: string) {

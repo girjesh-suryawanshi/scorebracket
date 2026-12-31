@@ -30,10 +30,10 @@ test.describe('Master Enhancements: Mixed Doubles, Intelligent CSV, Draw Guidanc
     await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 15000 });
 
     // 2. Test Floating Contextual Help Assistant across admin workspace
-    const helpBtn = page.getByRole('button', { name: /Open MatchArena Contextual Help Assistant/i });
+    const helpBtn = page.getByRole('button', { name: /Open ScoreBracket Contextual Help Assistant/i });
     await expect(helpBtn).toBeVisible();
     await helpBtn.click();
-    await expect(page.getByText(/MatchArena Quick Start/i)).toBeVisible();
+    await expect(page.getByText(/ScoreBracket Quick Start/i)).toBeVisible();
     await page.getByRole('button', { name: /Close help drawer/i }).click();
 
     // 3. Seed Tournament + Mixed Doubles (XD) Category + Players + Public Links via authenticated API

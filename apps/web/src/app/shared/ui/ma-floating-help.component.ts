@@ -37,7 +37,7 @@ const DISMISSED_KEY = 'ma_help_dismissed_tips_v1';
         <aside
           class="w-[calc(100vw-1.5rem)] sm:w-[400px] max-h-[78dvh] sm:max-h-[80vh] flex flex-col rounded-2xl border border-[#CBD5E1] bg-white shadow-[0_24px_60px_-12px_rgba(20,36,58,0.28)] overflow-hidden ma-animate-enter"
           role="dialog"
-          aria-label="Contextual MatchArena Help Assistant"
+          aria-label="Contextual ScoreBracket Help Assistant"
         >
           <!-- Header -->
           <div class="bg-[#14243A] text-white px-4 py-3.5 flex items-center justify-between gap-3">
@@ -156,7 +156,7 @@ const DISMISSED_KEY = 'ma_help_dismissed_tips_v1';
         type="button"
         class="inline-flex h-11 w-11 sm:h-auto sm:w-auto items-center justify-center gap-2 rounded-full bg-[#14243A] hover:bg-[#2563EB] text-white sm:px-4 sm:py-2.5 text-xs font-extrabold shadow-[0_12px_28px_-6px_rgba(20,36,58,0.45)] border border-white/15 cursor-pointer transition-colors"
         [attr.aria-expanded]="open()"
-        aria-label="Open MatchArena Contextual Help Assistant"
+        aria-label="Open ScoreBracket Contextual Help Assistant"
         (click)="open.set(!open())"
       >
         <span class="inline-flex h-6 w-6 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-[#14B8A6] text-[#14243A] font-black">?</span>
@@ -348,7 +348,7 @@ export class MaFloatingHelpComponent implements OnInit {
     return {
       key: 'dashboard',
       badge: 'Organizer Assistant',
-      title: 'MatchArena Quick Start & Tournament Lifecycle',
+      title: 'ScoreBracket Quick Start & Tournament Lifecycle',
       summary: 'Follow the 14-stage guided workflow in your left sidebar to launch badminton tournaments effortlessly from creation through certificates.',
       steps: [
         'Click + Create Tournament to launch the 8-step guided tournament wizard.',

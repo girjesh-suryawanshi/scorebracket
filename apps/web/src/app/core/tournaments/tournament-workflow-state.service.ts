@@ -27,6 +27,9 @@ export class TournamentWorkflowStateService {
       this.activeOrgId = null;
       return;
     }
+    if (this.inflightOrgId === id) {
+      return;
+    }
     if (this.activeOrgId !== id || this.orgTournaments().length === 0) {
       this.refreshNow(id);
     }

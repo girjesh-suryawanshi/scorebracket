@@ -51,7 +51,7 @@ class MobilePhase0IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.minSupportedVersionCode", greaterThan(0)))
                 .andExpect(jsonPath("$.latestVersionCode", greaterThan(0)))
-                .andExpect(jsonPath("$.androidPackageName", is("com.matcharena.app")));
+                .andExpect(jsonPath("$.androidPackageName", is("com.scorebracket.app")));
 
         mockMvc.perform(get("/.well-known/assetlinks.json"))
                 .andExpect(status().isOk())

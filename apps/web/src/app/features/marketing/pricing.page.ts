@@ -44,7 +44,7 @@ export class PricingPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Pricing — MatchArena Badminton SaaS',
+      title: 'Pricing — ScoreBracket Badminton SaaS',
       description: 'Configurable organization plans and entitlements for badminton tournament organizers.',
       path: '/pricing',
     });

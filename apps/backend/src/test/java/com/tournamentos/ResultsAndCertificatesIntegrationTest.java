@@ -47,7 +47,7 @@ class ResultsAndCertificatesIntegrationTest {
         String tid = createTournament(s);
         String cat = createCategory(s, tid);
         for (int i = 1; i <= 2; i++) {
-            String pid = createPlayer(s, "Finalist " + i);
+            String pid = createPlayer(s, "Finalist " + i, "987654321" + i);
             register(s, tid, cat, pid);
         }
         JsonNode draw = generateDraw(s, tid, cat);
@@ -86,6 +86,22 @@ class ResultsAndCertificatesIntegrationTest {
         assertThat(ws.get("totalIssued").asInt()).isEqualTo(2);
         String certId = ws.get("certificates").get(0).get("id").asText();
         String code = ws.get("certificates").get(0).get("verificationCode").asText();
+        assertThat(ws.get("certificates").get(0).get("whatsappDigits").asText()).startsWith("91987654321");
+        assertThat(ws.get("certificates").get(0).get("shareStatus").asText()).isEqualTo("NOT_SHARED");
+
+        // Record WhatsApp link opened -> WHATSAPP_OPENED, then confirmed -> SHARED
+        mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/certificates/" + certId + "/share")
+                        .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"OPENED\",\"channel\":\"WHATSAPP_LINK\",\"phone\":\"9876543211\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.certificates[0].shareStatus").value("WHATSAPP_OPENED"));
+
+        mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/certificates/" + certId + "/share")
+                        .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"CONFIRMED\",\"channel\":\"WHATSAPP_LINK\",\"phone\":\"9876543211\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.certificates[0].shareStatus").value("SHARED"))
+                .andExpect(jsonPath("$.certificates[0].shareCount").value(1));
 
         // Download real PDFBox + ZXing PDF -> starts with %PDF-
         MvcResult pdfRes = mockMvc.perform(get("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/certificates/" + certId + "/pdf")
@@ -94,13 +110,18 @@ class ResultsAndCertificatesIntegrationTest {
         byte[] pdfBytes = pdfRes.getResponse().getContentAsByteArray();
         assertThat(new String(pdfBytes, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 
+        // Unauthenticated public PDF endpoint also returns %PDF- while ISSUED
+        MvcResult publicPdfRes = mockMvc.perform(get("/api/v1/public/certificates/verify/" + code + "/pdf"))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(new String(publicPdfRes.getResponse().getContentAsByteArray(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+
         // Public verification endpoint shows valid=true before revocation
         mockMvc.perform(get("/api/v1/public/certificates/verify/" + code))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(true))
                 .andExpect(jsonPath("$.verificationCode").value(code));
 
-        // Revoke certificate -> public endpoint shows valid=false & REVOKED
+        // Revoke certificate -> public verify shows valid=false, public PDF returns 409 Conflict, and share rejects 400
         mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/certificates/" + certId + "/revoke")
                         .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Duplicate test issuance\"}"))
@@ -110,6 +131,14 @@ class ResultsAndCertificatesIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(false))
                 .andExpect(jsonPath("$.status").value("REVOKED"));
+
+        mockMvc.perform(get("/api/v1/public/certificates/verify/" + code + "/pdf"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/tournaments/" + tid + "/certificates/" + certId + "/share")
+                        .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"CONFIRMED\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     private record Session(MockCookie cookie, String orgId) {}
@@ -142,10 +171,10 @@ class ResultsAndCertificatesIntegrationTest {
         return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asText();
     }
 
-    private String createPlayer(Session s, String name) throws Exception {
+    private String createPlayer(Session s, String name, String phone) throws Exception {
         MvcResult r = mockMvc.perform(post("/api/v1/organizations/" + s.orgId() + "/players")
                         .cookie(s.cookie()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"" + name + "\",\"gender\":\"MALE\"}"))
+                        .content("{\"fullName\":\"" + name + "\",\"phone\":\"" + phone + "\",\"gender\":\"MALE\"}"))
                 .andExpect(status().isCreated()).andReturn();
         return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asText();
     }

@@ -31,9 +31,9 @@ public class MobilePortalController {
             @Value("${tournamentos.mobile.min-supported-version-code:1}") int minSupportedVersionCode,
             @Value("${tournamentos.mobile.latest-version-code:1}") int latestVersionCode,
             @Value("${tournamentos.mobile.force-update:false}") boolean forceUpdate,
-            @Value("${tournamentos.mobile.android-package-name:com.matcharena.app}") String androidPackageName,
+            @Value("${tournamentos.mobile.android-package-name:com.scorebracket.app}") String androidPackageName,
             @Value("${tournamentos.mobile.android-sha256-cert-fingerprints:}") String sha256CertFingerprints,
-            @Value("${tournamentos.mobile.store-url:https://play.google.com/store/apps/details?id=com.matcharena.app}") String storeUrl
+            @Value("${tournamentos.mobile.store-url:https://play.google.com/store/apps/details?id=com.scorebracket.app}") String storeUrl
     ) {
         this.minSupportedVersionCode = minSupportedVersionCode;
         this.latestVersionCode = latestVersionCode;

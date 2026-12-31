@@ -21,7 +21,7 @@ interface ContactResponse {
       <section class="max-w-3xl mx-auto px-4 sm:px-6 py-14 space-y-6">
         <div class="space-y-2">
           <p class="text-xs font-semibold uppercase tracking-wider text-[#0755FF]">Contact</p>
-          <h1 class="text-3xl font-extrabold text-[#06182F]">Talk with the TournamentOS team</h1>
+          <h1 class="text-3xl font-extrabold text-[#06182F]">Talk with the ScoreBracket team</h1>
           <p class="text-sm text-[#64748B]">Questions about onboarding your club, academy, or association? Send us a message.</p>
         </div>
 
@@ -124,8 +124,8 @@ export class ContactPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'Contact — TournamentOS',
-      description: 'Contact the TournamentOS team for badminton tournament onboarding and support.',
+      title: 'Contact — ScoreBracket',
+      description: 'Contact the ScoreBracket team for badminton tournament onboarding and support.',
       path: '/contact',
     });
   }

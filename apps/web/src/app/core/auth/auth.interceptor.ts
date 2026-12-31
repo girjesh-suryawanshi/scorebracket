@@ -4,6 +4,12 @@ import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
+let intentionalLogout = false;
+
+export function setIntentionalLogout(active: boolean): void {
+  intentionalLogout = active;
+}
+
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') {
     return null;
@@ -34,8 +40,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(updatedReq).pipe(
     catchError((err: unknown) => {
       if (isPlatformBrowser(platformId) && err instanceof HttpErrorResponse) {
-        const isAuthMe = req.url.includes('/api/v1/auth/me') || req.url.includes('/api/v1/auth/login');
-        if (err.status === 401 && !isAuthMe && router.url.startsWith('/app')) {
+        const isAuthEndpoint = req.url.includes('/api/v1/auth/');
+        if (err.status === 401 && !isAuthEndpoint && !intentionalLogout && router.url.startsWith('/app')) {
           void router.navigateByUrl('/session-expired');
         }
       }

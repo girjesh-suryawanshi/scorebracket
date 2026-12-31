@@ -54,8 +54,8 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await page.getByRole('button', { name: /Save & Next/i }).click();
     await page.getByLabel(/Primary Venue Name/i).fill('Corporate Indoor Arena');
-    await page.getByLabel(/Start Date/i).fill('2026-12-26');
-    await page.getByLabel(/End Date/i).fill('2026-12-27');
+    await page.getByLabel(/Start Date/i).fill('2027-01-15');
+    await page.getByLabel(/End Date/i).fill('2027-01-16');
     await page.getByRole('button', { name: /Save & Next/i }).click();
 
     // Configure duplicate rule on Step 5 and navigate to Form Builder
@@ -102,6 +102,14 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
 
     await pubPage.goto(regOpenHref!);
     await expect(pubPage.getByText('Player Registration Form')).toBeVisible({ timeout: 15000 });
+    await expect(pubPage.getByText('Live Player Registration Link')).toBeVisible();
+    await expect(pubPage.getByRole('button', { name: 'Copy Link' })).toBeVisible();
+    await expect(pubPage.getByRole('timer')).toBeVisible();
+    await expect(pubPage.getByText('Days')).toBeVisible();
+    await expect(pubPage.getByText('Sec')).toBeVisible();
+    await pubPage.locator('section[aria-label="Registration Link & Closing Countdown"]').screenshot({
+      path: `${SCRATCH}/reg-countdown-mobile-390.png`,
+    });
     await pubPage.getByRole('button', { name: /Next: Player 1 Details/i }).click();
     await pubPage.locator('#tok-name').fill('Rohan Deshmukh');
     await pubPage.locator('#tok-email').fill(`rohan-${ts}@corp.test`);

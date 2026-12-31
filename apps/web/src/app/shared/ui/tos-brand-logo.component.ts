@@ -5,31 +5,14 @@ import { Component, input } from '@angular/core';
   standalone: true,
   template: `
     <div class="inline-flex items-center gap-2.5 select-none">
-      <svg
+      <img
+        src="/images/scorebracket-logo.svg"
         [attr.width]="size()"
         [attr.height]="size()"
-        viewBox="0 0 40 40"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
+        alt=""
         aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="maCrestBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-            <stop stop-color="#2563EB" />
-            <stop offset="1" stop-color="#14B8A6" />
-          </linearGradient>
-        </defs>
-        <rect width="40" height="40" rx="11" fill="url(#maCrestBg)" />
-        <!-- Clean geometric M-arena crest with subtle shuttlecock crown -->
-        <path
-          d="M9 28.5V14.5L15.5 22.5L20 15.5L24.5 22.5L31 14.5V28.5"
-          stroke="#FFFFFF"
-          stroke-width="2.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-        <circle cx="20" cy="10" r="2.2" fill="#FFFFFF" />
-      </svg>
+        class="shrink-0 object-contain drop-shadow-xs"
+      />
       @if (showWordmark()) {
         <div class="leading-tight">
           <div
@@ -37,7 +20,7 @@ import { Component, input } from '@angular/core';
             [class.text-white]="theme() === 'dark'"
             [class.text-[#14243A]]="theme() === 'light'"
           >
-            Match<span class="text-[#14B8A6]">Arena</span>
+            Score<span class="text-[#14B8A6]">Bracket</span>
           </div>
           @if (subtitle()) {
             <div

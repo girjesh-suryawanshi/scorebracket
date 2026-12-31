@@ -96,7 +96,7 @@ export class SolutionsPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: `Solutions for ${this.segment()} — TournamentOS`,
+      title: `Solutions for ${this.segment()} — ScoreBracket`,
       description: this.content().summary,
       path: `/solutions/${this.segment()}`,
     });

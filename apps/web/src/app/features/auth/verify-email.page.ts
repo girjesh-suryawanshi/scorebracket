@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { MaAuthShellComponent } from '../../shared/layouts/ma-auth-shell.component';
@@ -11,7 +11,7 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
 @Component({
   selector: 'app-verify-email-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
+  imports: [FormsModule, ReactiveFormsModule, RouterLink, MaAuthShellComponent, TosBrandLogoComponent, TosFormFieldComponent, TosStatePanelComponent],
   template: `
     <app-ma-auth-shell
       headline="Secure Account"
@@ -36,12 +36,27 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
           <form [formGroup]="form" (ngSubmit)="onVerify()" class="space-y-4">
             <div class="space-y-1">
               <h2 class="text-xl font-extrabold text-[#14243A]">Verify Your Email / OTP</h2>
-              <p class="text-xs text-[#64748B]">Paste your single-use verification token to activate full access.</p>
+              <p class="text-xs text-[#64748B]">Click the verification link sent to your inbox, or paste the verification token below.</p>
             </div>
 
             @if (error()) {
               <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#DC2626]" role="alert">
                 {{ error() }}
+              </div>
+            }
+
+            @if (resendSuccess()) {
+              <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-900 space-y-2">
+                <p>{{ resendSuccess() }}</p>
+                @if (devToken(); as dt) {
+                  <button
+                    type="button"
+                    class="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                    (click)="verifyWithDevToken(dt)"
+                  >
+                    Dev Mode: Auto-Fill &amp; Verify Now ✓
+                  </button>
+                }
               </div>
             }
 
@@ -57,6 +72,28 @@ import { TosStatePanelComponent } from '../../shared/ui/tos-state-panel.componen
                 <span>Verify Email</span>
               }
             </button>
+
+            <div class="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+              <p class="text-xs font-bold text-[#14243A]">Didn&apos;t receive the verification email?</p>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="email"
+                  class="tos-input !min-h-[38px] text-xs flex-1"
+                  [(ngModel)]="resendEmail"
+                  [ngModelOptions]="{ standalone: true }"
+                  placeholder="Enter your work email"
+                  aria-label="Work email for verification resend"
+                />
+                <button
+                  type="button"
+                  class="tos-btn-secondary !min-h-[38px] text-xs whitespace-nowrap cursor-pointer"
+                  [disabled]="resending() || !resendEmail.trim()"
+                  (click)="onResend()"
+                >
+                  {{ resending() ? 'Sending...' : 'Resend Email' }}
+                </button>
+              </div>
+            </div>
 
             <div class="text-center text-xs text-[#64748B] pt-2 border-t border-[#E2E8F0]">
               <a routerLink="/auth/login" class="font-semibold text-[#2563EB] hover:underline">Back to Log in</a>
@@ -74,18 +111,57 @@ export class VerifyEmailPage implements OnInit {
 
   protected readonly verified = signal(false);
   protected readonly submitting = signal(false);
+  protected readonly resending = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly resendSuccess = signal<string | null>(null);
+  protected readonly devToken = signal<string | null>(null);
+  protected resendEmail = '';
 
   protected readonly form = this.fb.nonNullable.group({
     token: ['', [Validators.required]],
   });
 
   ngOnInit(): void {
+    const userEmail = this.auth.user()?.email;
+    if (userEmail) {
+      this.resendEmail = userEmail;
+    }
     const token = this.route.snapshot.queryParamMap.get('token');
     if (token) {
       this.form.controls.token.setValue(token);
       this.onVerify();
     }
+  }
+
+  protected onResend(): void {
+    const email = this.resendEmail.trim();
+    if (!email || this.resending()) {
+      return;
+    }
+    this.resending.set(true);
+    this.error.set(null);
+    this.resendSuccess.set(null);
+    this.devToken.set(null);
+    this.auth.resendVerification(email).subscribe({
+      next: (res) => {
+        this.resending.set(false);
+        this.resendSuccess.set(
+          `Verification link issued for ${email}. Check your Inbox or Spam folder.`,
+        );
+        if (res.devToken) {
+          this.devToken.set(res.devToken);
+        }
+      },
+      error: (err: HttpErrorResponse) => {
+        this.resending.set(false);
+        this.error.set(err.error?.detail || 'Unable to resend verification email right now.');
+      },
+    });
+  }
+
+  protected verifyWithDevToken(token: string): void {
+    this.form.controls.token.setValue(token);
+    this.onVerify();
   }
 
   protected onVerify(): void {

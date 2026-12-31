@@ -13,4 +13,4 @@ Disallow: /auth/
 Disallow: /umpire/
 Disallow: /design-system
 
-Sitemap: https://tournamentos.in/sitemap.xml
+Sitemap: https://scorebracket.com/sitemap.xml

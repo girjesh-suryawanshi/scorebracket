@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { catchError, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
+import { catchError, finalize, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
+import { setIntentionalLogout } from './auth.interceptor';
 import {
   AuthActionResponse,
   AuthMeResponse,
@@ -59,6 +60,7 @@ export class AuthService {
   }
 
   registerOrganization(payload: RegisterOrganizationPayload) {
+    setIntentionalLogout(false);
     return this.http
       .post<AuthMeResponse>('/api/v1/auth/register-organization', payload)
       .pipe(
@@ -70,6 +72,7 @@ export class AuthService {
   }
 
   login(payload: LoginPayload) {
+    setIntentionalLogout(false);
     return this.http.post<AuthMeResponse>('/api/v1/auth/login', payload).pipe(
       tap((me) => {
         this._user.set(me);
@@ -79,11 +82,15 @@ export class AuthService {
   }
 
   logout() {
+    setIntentionalLogout(true);
     return this.refreshCsrf().pipe(
       switchMap(() => this.http.post<void>('/api/v1/auth/logout', {})),
       tap(() => {
         this._user.set(null);
         this._initialized.set(true);
+      }),
+      finalize(() => {
+        setTimeout(() => setIntentionalLogout(false), 1500);
       }),
     );
   }

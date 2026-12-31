@@ -37,10 +37,23 @@ test.describe('Phase 04 Authentication & Onboarding', () => {
     await page.getByLabel(/Organization Type/i).selectOption('ACADEMY');
     await page.getByRole('button', { name: /Complete Setup/i }).click();
 
-    // Lands on protected dashboard
+    // Lands on protected dashboard with email verification banner
     await expect(page).toHaveURL(/\/app\/dashboard/);
     await expect(page.getByText(/Welcome( back)?, Sneha Patil/i)).toBeVisible();
     await expect(page.getByText(/ACADEMY/i)).toBeVisible();
+    await expect(page.getByText(/Verify your work email to unlock outbound invitations and billing notices/i)).toBeVisible();
+
+    // Verify work email via Resend + Dev Mode verification helper, then banner disappears
+    await page.getByRole('link', { name: 'Verify Email' }).click();
+    await expect(page).toHaveURL(/\/auth\/verify-email/);
+    await page.getByRole('button', { name: 'Resend Email' }).click();
+    await expect(page.getByRole('button', { name: /Dev Mode: Auto-Fill & Verify Now/i })).toBeVisible();
+    await page.getByRole('button', { name: /Dev Mode: Auto-Fill & Verify Now/i }).click();
+    await expect(page.getByText('Email Verified', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: /Go to Dashboard/i }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+    await expect(page.getByText(/Command Center for/i)).toBeVisible();
+    await expect(page.getByText(/Verify your work email to unlock outbound invitations and billing notices/i)).toHaveCount(0);
 
     // Logout & re-login
     await page.getByRole('button', { name: 'Log out' }).click();

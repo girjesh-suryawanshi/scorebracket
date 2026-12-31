@@ -371,7 +371,7 @@ export class PublicShareLinksCardComponent implements OnChanges {
     const url = this.fullShareUrl(link);
     const nav = this.doc.defaultView?.navigator;
     if (nav && typeof nav.share === 'function') {
-      void nav.share({ title: 'MatchArena Link', url }).catch(() => this.copyUrl(link));
+      void nav.share({ title: 'ScoreBracket Link', url }).catch(() => this.copyUrl(link));
       return;
     }
     this.copyUrl(link);

@@ -143,7 +143,7 @@ public final class CertificatePdfGenerator {
     ) {
         return generatePdf(new CertificatePdfSpec(
                 "WINNER", "PREMIUM_GOLD", "LANDSCAPE", "ROYAL_BORDER", "HELVETICA", "MEDIUM", "CENTER",
-                titleText, subtitleText, tournamentName, "MatchArena Organizer",
+                titleText, subtitleText, tournamentName, "ScoreBracket Organizer",
                 recipientName, awardTitle, categoryName, "", "", "",
                 verificationCode, verifyUrl, primaryHex, accentHex,
                 directorLabel, "Organizer", refereeLabel, "Technical Official",

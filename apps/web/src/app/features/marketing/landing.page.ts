@@ -348,12 +348,12 @@ type DiscoveryTab = 'ALL' | 'LIVE' | 'REGISTRATION_OPEN' | 'UPCOMING' | 'COMPLET
         </div>
       </section>
 
-      <!-- 4. HOW MATCHARENA WORKS (5-Step Connected Flow matching Reference Bottom) -->
+      <!-- 4. HOW SCOREBRACKET WORKS (5-Step Connected Flow matching Reference Bottom) -->
       <section id="how-it-works" class="bg-white border-y border-slate-200/80 py-14 sm:py-16">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div class="text-center max-w-2xl mx-auto space-y-2 mb-12">
             <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#14243A]">
-              How MatchArena Works
+              How ScoreBracket Works
             </h2>
             <p class="text-sm text-slate-600">
               Create your tournament and go live in just a few easy steps.
@@ -421,7 +421,7 @@ type DiscoveryTab = 'ALL' | 'LIVE' | 'REGISTRATION_OPEN' | 'UPCOMING' | 'COMPLET
             Ready to Organize Your Next Tournament?
           </h2>
           <p class="mx-auto mt-3 max-w-xl text-sm text-slate-200/90">
-            Bring your tournament operations, players, courts, and live matches together with MatchArena.
+            Bring your tournament operations, players, courts, and live matches together with ScoreBracket.
           </p>
           <div class="mt-7 flex flex-wrap items-center justify-center gap-3.5">
             <a
@@ -528,7 +528,7 @@ export class LandingPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'MatchArena — Badminton Tournament Management SaaS',
+      title: 'ScoreBracket — Badminton Tournament Management SaaS',
       description:
         'Create, manage and experience badminton tournaments effortlessly with intelligent registration, automated draws, smart scheduling and real-time scoring.',
       path: '/',

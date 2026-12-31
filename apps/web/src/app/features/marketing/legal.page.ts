@@ -8,11 +8,11 @@ import { MarketingLayoutComponent } from '../../shared/layouts/marketing-layout.
 const LEGAL_DOCS: Record<string, { title: string; body: string }> = {
   terms: {
     title: 'Terms of Service (Draft — Pending Legal Review)',
-    body: 'These draft Terms of Service establish baseline platform usage rules for TournamentOS organizers and participants. Final legal sign-off is tracked as a pre-production release blocker.',
+    body: 'These draft Terms of Service establish baseline platform usage rules for ScoreBracket organizers and participants. Final legal sign-off is tracked as a pre-production release blocker.',
   },
   privacy: {
     title: 'Privacy Policy (Draft — Pending Legal Review)',
-    body: 'TournamentOS collects only necessary tournament registration and account details, protects minor data with guardian consent records, and restricts public PII visibility. Final DPDP legal review is required before launch.',
+    body: 'ScoreBracket collects only necessary tournament registration and account details, protects minor data with guardian consent records, and restricts public PII visibility. Final DPDP legal review is required before launch.',
   },
   refunds: {
     title: 'Refund & Cancellation Policy (Draft — Pending Legal Review)',
@@ -50,7 +50,7 @@ export class LegalPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: `${this.doc().title} — TournamentOS`,
+      title: `${this.doc().title} — ScoreBracket`,
       description: this.doc().body,
       path: `/legal/${this.docKey()}`,
     });

@@ -29,6 +29,16 @@ interface SvgMatchBox {
   width: number;
   height: number;
   connectorPath?: string;
+  highlighted?: boolean;
+  dimmed?: boolean;
+}
+
+interface SvgRoundHeader {
+  roundNumber: number;
+  roundName: string;
+  matchCount: number;
+  x: number;
+  width: number;
 }
 
 @Component({
@@ -53,15 +63,22 @@ interface SvgMatchBox {
       [userInitials]="(auth.user()?.fullName ?? 'TO').slice(0, 2).toUpperCase()"
     >
       @if (tournament(); as t) {
-        <div class="max-w-7xl mx-auto space-y-5">
-          <!-- Tournament Sub-Nav Banner matching 033-knockout-bracket-editor.png -->
-          <section class="rounded-2xl bg-gradient-to-r from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-5 space-y-3">
+        <div class="max-w-[1480px] mx-auto space-y-4">
+          <!-- Pro Bracket Studio Header & Horizontal Category Ribbon -->
+          <section class="rounded-2xl bg-gradient-to-r from-[#06182F] via-[#0B2D5B] to-[#0755FF] text-white p-5 space-y-3.5 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p class="text-xs text-[#00DCE5] font-semibold">{{ t.name }} · {{ t.status }}</p>
-                <h1 class="text-2xl font-bold">Draws &amp; Competition Bracket Engine</h1>
+                <h1 class="text-2xl font-bold tracking-tight">Draws &amp; Competition Bracket Engine</h1>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  class="rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  (click)="showAuditPanel.set(!showAuditPanel())"
+                >
+                  {{ showAuditPanel() ? 'Hide Stats & Hash ▲' : '📊 Stats & Hash ▾' }}
+                </button>
                 @if (selectedCategoryId(); as cid) {
                   <a
                     [href]="categoryDrawPdfUrl(t.organizationId, t.id, cid, 'A4')"
@@ -102,12 +119,31 @@ interface SvgMatchBox {
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/15 text-xs font-semibold">
+            <!-- Horizontal Category Pill Ribbon -->
+            @if (categories().length > 0) {
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/15">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-white/70 mr-1">Categories:</span>
+                @for (cat of categories(); track cat.id) {
+                  <button
+                    type="button"
+                    class="rounded-full px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
+                    [class]="selectedCategoryId() === cat.id ? 'bg-white text-[#06182F] shadow-sm ring-2 ring-[#14B8A6]/60' : 'bg-white/10 text-white hover:bg-white/20'"
+                    (click)="selectCategory(cat)"
+                  >
+                    <span>{{ cat.name }}</span>
+                    <span class="text-[10px] opacity-75">({{ cat.discipline }})</span>
+                  </button>
+                }
+              </div>
+            }
+
+            <!-- View Mode Segmented Navigation -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/15 text-xs font-semibold">
               @for (tab of tabs; track tab.key) {
                 <button
                   type="button"
                   class="rounded-lg px-3 py-1.5 cursor-pointer transition-colors"
-                  [class]="activeTab() === tab.key ? 'bg-white text-[#06182F]' : 'bg-white/10 text-white hover:bg-white/20'"
+                  [class]="activeTab() === tab.key ? 'bg-white text-[#06182F] shadow-xs' : 'bg-white/10 text-white hover:bg-white/20'"
                   (click)="activeTab.set(tab.key)"
                 >
                   {{ tab.label }}
@@ -116,11 +152,51 @@ interface SvgMatchBox {
             </div>
           </section>
 
-          <!-- 6-Step Guided Draw Workflow & Smart Readiness Advisor -->
-          <section class="tos-card p-4 space-y-3">
+          <!-- Collapsible Stats & Reproducibility Audit Strip -->
+          @if (showAuditPanel()) {
+            <section class="tos-card p-4 bg-[#F8FAFC] border border-[#CBD5E1] grid gap-4 md:grid-cols-2 items-center text-xs">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <p class="text-[10px] text-[#64748B]">Approved Entrants</p>
+                  <p class="text-sm font-extrabold text-[#0F172A]">{{ entrants().length }}</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <p class="text-[10px] text-[#64748B]">Bracket Slots</p>
+                  <p class="text-sm font-extrabold text-[#0F172A]">{{ draw()?.bracketSize ?? 0 }}</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <p class="text-[10px] text-[#64748B]">Total Matches</p>
+                  <p class="text-sm font-extrabold text-[#0F172A]">{{ draw()?.matches?.length ?? 0 }}</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <p class="text-[10px] text-[#64748B]">BYE Matches</p>
+                  <p class="text-sm font-extrabold text-[#2563EB]">{{ byeMatchCount() }}</p>
+                </div>
+              </div>
+              @if (draw(); as d) {
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                  <div class="space-y-0.5 text-[#334155]">
+                    <p class="font-semibold">
+                      v{{ d.versionNumber }}.0 · {{ d.validationPassed ? '✓ Validated (Zero duplicates)' : '✕ Validation Pending' }} ·
+                      {{ d.status === 'PUBLISHED' ? '✓ Published & Locked' : '🕒 Draft (Slot swap enabled)' }}
+                    </p>
+                    <p class="font-mono text-[11px] text-[#64748B]">
+                      Algo: {{ d.algorithmVersion }} · Seed: {{ d.randomSeed }} · Hash: {{ d.inputsHash.slice(0, 16) }}…
+                    </p>
+                  </div>
+                  <app-tos-status-badge [label]="d.status" [tone]="d.status === 'PUBLISHED' ? 'success' : 'warning'" />
+                </div>
+              } @else {
+                <p class="text-[#64748B]">No draw generated yet for this category. Click Generate Draw below.</p>
+              }
+            </section>
+          }
+
+          <!-- Compact 6-Step Guided Draw Workflow & Smart Readiness Advisor -->
+          <section class="tos-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">Guided Draw Workflow</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">Guided Draw Workflow</span>
                 <h2 class="text-sm font-bold text-[#14243A]">Step-by-Step Draw Creation &amp; Smart Readiness Check</h2>
               </div>
               <button
@@ -135,7 +211,7 @@ interface SvgMatchBox {
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
               @for (gs of guidedDrawSteps(); track gs.step) {
                 <div
-                  class="rounded-xl border px-3 py-2 flex items-center gap-2"
+                  class="rounded-xl border px-2.5 py-1.5 flex items-center gap-2"
                   [class]="gs.done ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950' : (gs.active ? 'border-[#2563EB] bg-[#EFF6FF] text-[#14243A]' : 'border-slate-200 bg-[#F8FAFC] text-[#64748B]')"
                 >
                   <span
@@ -170,31 +246,31 @@ interface SvgMatchBox {
             }
 
             @if (readiness(); as rd) {
-              <div class="grid gap-3 lg:grid-cols-12 items-start pt-1 border-t border-slate-100">
-                <div class="lg:col-span-5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+              <div class="grid gap-3 lg:grid-cols-12 items-center pt-1.5 border-t border-slate-100">
+                <div class="lg:col-span-4 grid grid-cols-4 gap-1.5 text-center text-xs">
+                  <div class="rounded-lg border border-slate-200 bg-white py-1.5 px-1">
                     <p class="text-[10px] text-[#64748B]">Approved</p>
                     <p class="text-sm font-extrabold text-[#16A34A]">{{ rd.approvedEligible }}</p>
                   </div>
-                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <div class="rounded-lg border border-slate-200 bg-white py-1.5 px-1">
                     <p class="text-[10px] text-[#64748B]">Pending</p>
                     <p class="text-sm font-extrabold text-[#F59E0B]">{{ rd.pendingRegistrations }}</p>
                   </div>
-                  <div class="rounded-lg border border-slate-200 bg-white p-2">
-                    <p class="text-[10px] text-[#64748B]">Incomplete Dbl</p>
+                  <div class="rounded-lg border border-slate-200 bg-white py-1.5 px-1">
+                    <p class="text-[10px] text-[#64748B]">Inc. Dbl</p>
                     <p class="text-sm font-extrabold text-[#DC2626]">{{ rd.incompleteDoublesCount }}</p>
                   </div>
-                  <div class="rounded-lg border border-slate-200 bg-white p-2">
+                  <div class="rounded-lg border border-slate-200 bg-white py-1.5 px-1">
                     <p class="text-[10px] text-[#64748B]">Auto BYEs</p>
                     <p class="text-sm font-extrabold text-[#2563EB]">{{ rd.requiredByes }}</p>
                   </div>
                 </div>
-                <div class="lg:col-span-7 space-y-1.5 text-xs">
+                <div class="lg:col-span-8 space-y-1 text-xs">
                   @for (msg of rd.guidanceMessages; track msg) {
-                    <p class="rounded-lg bg-[#EFF6FF] px-3 py-1.5 text-[#1E3A8A] font-medium">💡 {{ msg }}</p>
+                    <p class="rounded-lg bg-[#EFF6FF] px-3 py-1 text-[#1E3A8A] font-medium">💡 {{ msg }}</p>
                   }
                   @if (rd.incompleteEntries.length > 0) {
-                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-950">
                       <strong>Needs Partner Attention:</strong>
                       @for (inc of rd.incompleteEntries; track inc.registrationId; let last = $last) {
                         <span>{{ inc.participantName }} ({{ inc.registrationCode }}){{ last ? '' : ', ' }}</span>
@@ -207,58 +283,24 @@ interface SvgMatchBox {
             }
           </section>
 
-          <!-- Main 3-Column Bracket Workspace matching 033 -->
-          <div class="grid gap-4 lg:grid-cols-12 items-start">
-            <!-- Left: Category Selector & Reproducibility Draw Status (3 cols) -->
-            <aside class="min-w-0 lg:col-span-3 space-y-4">
-              <div class="tos-card p-4 space-y-2">
-                <h2 class="text-sm font-bold text-[#0F172A]">Categories</h2>
-                @for (cat of categories(); track cat.id) {
-                  <button
-                    type="button"
-                    class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
-                    [class]="selectedCategoryId() === cat.id ? 'bg-[#0755FF] text-white' : 'bg-[#F8FAFC] text-[#334155] hover:bg-slate-200'"
-                    (click)="selectCategory(cat)"
-                  >
-                    <span class="truncate">{{ cat.name }}</span>
-                    <span class="opacity-80">({{ cat.discipline }})</span>
-                  </button>
-                }
-              </div>
-
-              <div class="tos-card p-4 space-y-3 text-xs">
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-bold text-[#0F172A]">Draw Status</h2>
+          <!-- Full-Width Pro Bracket Studio Workspace -->
+          <section class="tos-card p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <div>
+                    <h2 class="text-base font-bold text-[#0F172A]">
+                      {{ selectedCategory()?.name ?? 'Select Category' }} — {{ drawFormat }} Draw
+                    </h2>
+                    <p class="text-xs text-[#64748B]">
+                      {{ entrants().length }} approved entrants ready
+                      @if (draw(); as d) {
+                        · {{ d.matches.length }} matches · Version {{ d.versionNumber }}.0
+                      }
+                    </p>
+                  </div>
                   @if (draw(); as d) {
                     <app-tos-status-badge [label]="d.status" [tone]="d.status === 'PUBLISHED' ? 'success' : 'warning'" />
                   }
-                </div>
-
-                @if (draw(); as d) {
-                  <ul class="space-y-1.5 text-[#334155]">
-                    <li>✓ Generated (Version {{ d.versionNumber }}.0)</li>
-                    <li>{{ d.validationPassed ? '✓ Validated (Zero duplicates)' : '✕ Validation Pending' }}</li>
-                    <li>{{ d.status === 'PUBLISHED' ? '✓ Published & Locked' : '🕒 Draft (Slot swap enabled)' }}</li>
-                  </ul>
-                  <div class="pt-2 border-t border-[#F1F5F9] space-y-1 font-mono text-[11px] text-[#64748B]">
-                    <p>Algo: {{ d.algorithmVersion }}</p>
-                    <p>Seed: {{ d.randomSeed }}</p>
-                    <p class="truncate">Hash: {{ d.inputsHash.slice(0, 16) }}…</p>
-                  </div>
-                } @else {
-                  <p class="text-[#64748B]">Select format and generate draw for this category.</p>
-                }
-              </div>
-            </aside>
-
-            <!-- Center: SVG Bracket / Group / Fixtures / Seeding (6 cols or 9 cols) -->
-            <section class="min-w-0 lg:col-span-6 tos-card p-5 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-base font-bold text-[#0F172A]">
-                    {{ selectedCategory()?.name ?? 'Select Category' }} — {{ drawFormat }} Draw
-                  </h2>
-                  <p class="text-xs text-[#64748B]">{{ entrants().length }} approved entrants ready</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -405,32 +447,94 @@ interface SvgMatchBox {
                       description="Ensure at least 2 approved registrations exist in this category, then click Generate Draw."
                     />
                   } @else if (draw()?.format === 'KNOCKOUT') {
-                    @if (draw()?.status === 'DRAFT') {
-                      <p class="text-xs text-[#0755FF] font-medium">
-                        {{ swapSelection() ? 'Click a second Round-1 slot to swap places (or click same slot to cancel).' : 'Draft mode: click any two Round-1 slots to swap bracket positions before publishing.' }}
-                      </p>
-                    }
+                    <!-- Pro Bracket Studio Canvas Toolbar (Search, Zoom, Fit, Fullscreen) -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                      <div class="flex flex-wrap items-center gap-2">
+                        @if (draw()?.status === 'DRAFT') {
+                          <span class="rounded-md bg-[#DBEAFE] px-2 py-1 text-[11px] font-semibold text-[#1E3A8A]">
+                            {{ swapSelection() ? 'Click a second Round-1 slot to swap places (or click same slot to cancel).' : 'Draft mode: click any two Round-1 slots to swap bracket positions before publishing.' }}
+                          </span>
+                        } @else {
+                          <span class="text-[11px] font-medium text-[#64748B]">Click a published match or highlight any player path below.</span>
+                        }
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-2">
+                        <div class="relative">
+                          <input
+                            type="search"
+                            class="tos-input !min-h-[32px] w-48 sm:w-56 pl-2.5 pr-7 text-xs"
+                            [ngModel]="bracketSearchQuery()"
+                            (ngModelChange)="bracketSearchQuery.set($event)"
+                            placeholder="Highlight player or seed path..."
+                            aria-label="Highlight player or seed in bracket"
+                          />
+                          @if (bracketSearchQuery().trim()) {
+                            <button
+                              type="button"
+                              class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                              aria-label="Clear highlight search"
+                              (click)="bracketSearchQuery.set('')"
+                            >
+                              ✕
+                            </button>
+                          }
+                        </div>
+                        @if (!viewport.isBelowMd()) {
+                          <div class="inline-flex items-center rounded-lg border border-[#CBD5E1] bg-white overflow-hidden">
+                            <button type="button" class="px-2 py-1 font-bold text-[#334155] hover:bg-slate-100 cursor-pointer" aria-label="Zoom out bracket" (click)="adjustZoom(-0.15)">−</button>
+                            <span class="px-2 py-1 font-mono text-[11px] font-semibold text-[#0F172A] border-x border-[#E2E8F0]">{{ Math.round(bracketZoom() * 100) }}%</span>
+                            <button type="button" class="px-2 py-1 font-bold text-[#334155] hover:bg-slate-100 cursor-pointer" aria-label="Zoom in bracket" (click)="adjustZoom(0.15)">+</button>
+                            <button type="button" class="px-2.5 py-1 font-semibold text-[#2563EB] hover:bg-[#EFF6FF] border-l border-[#E2E8F0] cursor-pointer" (click)="fitBracketToWidth()">Fit</button>
+                          </div>
+                          <button
+                            type="button"
+                            class="rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-100 px-2.5 py-1 font-semibold text-[#0F172A] cursor-pointer"
+                            (click)="fullscreenBracket.set(!fullscreenBracket())"
+                          >
+                            {{ fullscreenBracket() ? 'Exit Fullscreen' : '⛶ Fullscreen' }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+
                     @if (viewport.isBelowMd()) {
                       <!-- Mobile Round-by-Round Cards (< md) with touch tap-to-swap -->
                       <div class="space-y-3">
-                      @for (m of draw()?.matches ?? []; track m.id) {
+                      @for (m of filteredBracketMatches(); track m.id) {
                         <div class="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2.5 shadow-xs">
                           <div class="flex items-center justify-between gap-2 text-xs">
                             <span class="font-bold text-[#0755FF]">{{ m.roundName }} · {{ m.matchCode }}</span>
-                            <app-tos-status-badge [label]="m.status" [tone]="m.status === 'COMPLETED' ? 'success' : 'info'" />
+                            <div class="flex items-center gap-1.5">
+                              @if (m.scoreSummary) {
+                                <span class="rounded bg-[#F1F5F9] px-2 py-0.5 font-mono text-[10px] font-bold text-[#334155]">{{ m.scoreSummary }}</span>
+                              }
+                              <app-tos-status-badge [label]="m.status" [tone]="m.status === 'COMPLETED' ? 'success' : 'info'" />
+                            </div>
                           </div>
                           <div class="space-y-1.5">
                             @for (slot of m.participants; track slot.slotNumber) {
                               <button
                                 type="button"
                                 class="w-full min-h-[44px] rounded-lg border px-3 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                                [class]="isSwapSelected(m.id, slot.slotNumber) ? 'border-[#0755FF] bg-[#DBEAFE] text-[#06182F]' : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'"
+                                [class]="isSwapSelected(m.id, slot.slotNumber)
+                                  ? 'border-[#0755FF] bg-[#DBEAFE] text-[#06182F]'
+                                  : (m.winnerRegistrationId && m.winnerRegistrationId === slot.registrationId
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]')"
                                 (click)="onSlotClick(m, slot.slotNumber)"
                               >
-                                <span class="truncate" [class.italic]="slot.bye" [class.text-slate-400]="slot.bye">
-                                  {{ slot.displayName }}{{ slot.seedNumber ? ' (' + slot.seedNumber + ')' : '' }}
-                                </span>
-                                @if (draw()?.status === 'DRAFT' && m.roundNumber === 1) {
+                                <div class="flex items-center gap-2 min-w-0">
+                                  @if (slot.seedNumber) {
+                                    <span class="inline-flex items-center justify-center rounded bg-[#14243A] px-1.5 py-0.5 text-[10px] font-bold text-white shrink-0">#{{ slot.seedNumber }}</span>
+                                  }
+                                  <span class="truncate" [class.italic]="slot.bye" [class.text-slate-400]="slot.bye">
+                                    {{ slot.displayName }}
+                                  </span>
+                                </div>
+                                @if (m.winnerRegistrationId && m.winnerRegistrationId === slot.registrationId) {
+                                  <span class="text-xs font-bold text-[#16A34A] shrink-0">✓</span>
+                                } @else if (draw()?.status === 'DRAFT' && m.roundNumber === 1) {
                                   <span class="text-[10px] font-bold text-[#2563EB] shrink-0">
                                     {{ isSwapSelected(m.id, slot.slotNumber) ? 'Selected' : 'Tap to Swap' }}
                                   </span>
@@ -442,67 +546,163 @@ interface SvgMatchBox {
                       }
                       </div>
                     } @else {
-                      <!-- Desktop Visual SVG Bracket (>= md) -->
-                      <div class="overflow-x-auto border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] p-4">
-                      <svg
-                        [attr.width]="svgDimensions().width"
-                        [attr.height]="svgDimensions().height"
-                        class="select-none"
-                      >
-                        @for (box of svgBoxes(); track box.match.id) {
-                          @if (box.connectorPath) {
-                            <path
-                              [attr.d]="box.connectorPath"
-                              fill="none"
-                              stroke="#CBD5E1"
-                              stroke-width="2"
-                            />
-                          }
+                      <!-- Desktop Visual SVG Bracket (>= md) with Fullscreen & Zoom -->
+                      <div [class]="fullscreenBracket() ? 'fixed inset-0 z-50 bg-[#F8FAFC] p-5 flex flex-col gap-3' : ''">
+                        @if (fullscreenBracket()) {
+                          <div class="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E2E8F0] rounded-xl px-4 py-2.5 shadow-xs">
+                            <div>
+                              <p class="text-sm font-bold text-[#0F172A]">{{ selectedCategory()?.name }} — Fullscreen Bracket</p>
+                              <p class="text-xs text-[#64748B]">Search, zoom, or click Round-1 draft slots to adjust matchups.</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                              <div class="inline-flex items-center rounded-lg border border-[#CBD5E1] bg-white overflow-hidden text-xs">
+                                <button type="button" class="px-2.5 py-1 font-bold hover:bg-slate-100 cursor-pointer" (click)="adjustZoom(-0.15)">−</button>
+                                <span class="px-2.5 py-1 font-mono text-[11px] font-semibold border-x border-[#E2E8F0]">{{ Math.round(bracketZoom() * 100) }}%</span>
+                                <button type="button" class="px-2.5 py-1 font-bold hover:bg-slate-100 cursor-pointer" (click)="adjustZoom(0.15)">+</button>
+                                <button type="button" class="px-2.5 py-1 font-semibold text-[#2563EB] hover:bg-[#EFF6FF] border-l border-[#E2E8F0] cursor-pointer" (click)="fitBracketToWidth()">Fit</button>
+                              </div>
+                              <button type="button" class="tos-btn-primary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="fullscreenBracket.set(false)">
+                                Exit Fullscreen ✕
+                              </button>
+                            </div>
+                          </div>
                         }
+                        <div class="overflow-auto border border-[#E2E8F0] rounded-xl bg-[#F8FAFC] p-4 flex-1">
+                          <div
+                            class="origin-top-left transition-transform duration-150"
+                            [style.width.px]="svgDimensions().width * bracketZoom()"
+                            [style.height.px]="svgDimensions().height * bracketZoom()"
+                          >
+                            <svg
+                              [attr.width]="svgDimensions().width"
+                              [attr.height]="svgDimensions().height"
+                              [style.transform]="'scale(' + bracketZoom() + ')'"
+                              class="select-none origin-top-left"
+                            >
+                              <defs>
+                                <filter id="maMatchShadow" x="-4%" y="-6%" width="108%" height="118%">
+                                  <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06" />
+                                </filter>
+                              </defs>
 
-                        @for (box of svgBoxes(); track box.match.id) {
-                          <g [attr.transform]="'translate(' + box.x + ',' + box.y + ')'">
-                            <text x="0" y="-6" class="fill-[#64748B] text-[10px] font-semibold">
-                              {{ box.match.roundName }} · {{ box.match.matchCode }}
-                            </text>
-                            <rect
-                              x="0"
-                              y="0"
-                              [attr.width]="box.width"
-                              [attr.height]="box.height"
-                              rx="8"
-                              fill="#FFFFFF"
-                              stroke="#CBD5E1"
-                              stroke-width="1.2"
-                            />
-                            <line x1="0" [attr.y1]="box.height / 2" [attr.x2]="box.width" [attr.y2]="box.height / 2" stroke="#E2E8F0" />
+                              <!-- Aligned Round Column Header Pills -->
+                              @for (rh of svgRoundHeaders(); track rh.roundNumber) {
+                                <g [attr.transform]="'translate(' + rh.x + ', 8)'">
+                                  <rect x="0" y="0" [attr.width]="rh.width" height="26" rx="8" fill="#E2E8F0" />
+                                  <text x="12" y="17" class="fill-[#14243A] text-[11px] font-bold">
+                                    {{ rh.roundName }} ({{ rh.matchCount }})
+                                  </text>
+                                </g>
+                              }
 
-                            @for (slot of box.match.participants; track slot.slotNumber) {
-                              <g
-                                class="cursor-pointer"
-                                (click)="onSlotClick(box.match, slot.slotNumber)"
-                              >
-                                <rect
-                                  x="1"
-                                  [attr.y]="slot.slotNumber === 1 ? 1 : box.height / 2 + 1"
-                                  [attr.width]="box.width - 2"
-                                  [attr.height]="box.height / 2 - 2"
-                                  rx="6"
-                                  [attr.fill]="isSwapSelected(box.match.id, slot.slotNumber) ? '#DBEAFE' : 'transparent'"
-                                />
-                                <text
-                                  x="10"
-                                  [attr.y]="slot.slotNumber === 1 ? 19 : box.height / 2 + 19"
-                                  [attr.class]="slot.bye ? 'fill-[#94A3B8] text-[11px] italic' : 'fill-[#0F172A] text-[11px] font-semibold'"
+                              <!-- Orthogonal Match Connectors -->
+                              @for (box of svgBoxes(); track box.match.id) {
+                                @if (box.connectorPath) {
+                                  <path
+                                    [attr.d]="box.connectorPath"
+                                    fill="none"
+                                    [attr.stroke]="box.highlighted ? '#2563EB' : '#CBD5E1'"
+                                    [attr.stroke-width]="box.highlighted ? 2.5 : 2"
+                                    [attr.opacity]="box.dimmed ? 0.25 : 1"
+                                  />
+                                }
+                              }
+
+                              <!-- Match Cards -->
+                              @for (box of svgBoxes(); track box.match.id) {
+                                <g
+                                  [attr.transform]="'translate(' + box.x + ',' + box.y + ')'"
+                                  [attr.opacity]="box.dimmed ? 0.28 : 1"
                                 >
-                                  {{ slot.displayName }}{{ slot.seedNumber ? ' (' + slot.seedNumber + ')' : '' }}
-                                </text>
-                              </g>
-                            }
-                          </g>
-                        }
-                      </svg>
-                    </div>
+                                  <text x="0" y="-5" class="fill-[#64748B] text-[10px] font-semibold">
+                                    {{ box.match.matchCode }}
+                                  </text>
+                                  @if (box.match.scoreSummary) {
+                                    <text [attr.x]="box.width" y="-5" text-anchor="end" class="fill-[#16A34A] text-[10px] font-bold">
+                                      {{ box.match.scoreSummary }}
+                                    </text>
+                                  }
+                                  <rect
+                                    x="0"
+                                    y="0"
+                                    [attr.width]="box.width"
+                                    [attr.height]="box.height"
+                                    rx="10"
+                                    fill="#FFFFFF"
+                                    [attr.stroke]="box.highlighted ? '#2563EB' : '#CBD5E1'"
+                                    [attr.stroke-width]="box.highlighted ? 2 : 1.25"
+                                    filter="url(#maMatchShadow)"
+                                  />
+                                  <line x1="0" [attr.y1]="box.height / 2" [attr.x2]="box.width" [attr.y2]="box.height / 2" stroke="#E2E8F0" />
+
+                                  @for (slot of box.match.participants; track slot.slotNumber) {
+                                    <g
+                                      class="cursor-pointer"
+                                      (click)="onSlotClick(box.match, slot.slotNumber)"
+                                    >
+                                      <rect
+                                        x="1"
+                                        [attr.y]="slot.slotNumber === 1 ? 1 : box.height / 2 + 1"
+                                        [attr.width]="box.width - 2"
+                                        [attr.height]="box.height / 2 - 2"
+                                        rx="8"
+                                        [attr.fill]="isSwapSelected(box.match.id, slot.slotNumber)
+                                          ? '#DBEAFE'
+                                          : (box.match.winnerRegistrationId && box.match.winnerRegistrationId === slot.registrationId ? '#ECFDF5' : 'transparent')"
+                                      />
+                                      @if (box.match.winnerRegistrationId && box.match.winnerRegistrationId === slot.registrationId) {
+                                        <rect
+                                          x="1"
+                                          [attr.y]="slot.slotNumber === 1 ? 4 : box.height / 2 + 4"
+                                          width="4"
+                                          [attr.height]="box.height / 2 - 8"
+                                          rx="2"
+                                          fill="#16A34A"
+                                        />
+                                      }
+                                      @if (slot.seedNumber) {
+                                        <rect
+                                          x="8"
+                                          [attr.y]="slot.slotNumber === 1 ? 8 : box.height / 2 + 8"
+                                          width="20"
+                                          height="16"
+                                          rx="4"
+                                          fill="#14243A"
+                                        />
+                                        <text
+                                          x="18"
+                                          [attr.y]="slot.slotNumber === 1 ? 19 : box.height / 2 + 19"
+                                          text-anchor="middle"
+                                          class="fill-white text-[9px] font-bold"
+                                        >
+                                          #{{ slot.seedNumber }}
+                                        </text>
+                                      }
+                                      <text
+                                        [attr.x]="slot.seedNumber ? 33 : 10"
+                                        [attr.y]="slot.slotNumber === 1 ? 21 : box.height / 2 + 21"
+                                        [attr.class]="slot.bye ? 'fill-[#94A3B8] text-[11px] italic' : (box.match.winnerRegistrationId && box.match.winnerRegistrationId === slot.registrationId ? 'fill-[#065F46] text-[11.5px] font-bold' : 'fill-[#0F172A] text-[11.5px] font-semibold')"
+                                      >
+                                        {{ truncateLabel(slot.displayName, slot.seedNumber ? 22 : 25) }}
+                                      </text>
+                                      @if (box.match.winnerRegistrationId && box.match.winnerRegistrationId === slot.registrationId) {
+                                        <text
+                                          [attr.x]="box.width - 10"
+                                          [attr.y]="slot.slotNumber === 1 ? 21 : box.height / 2 + 21"
+                                          text-anchor="end"
+                                          class="fill-[#16A34A] text-[11px] font-bold"
+                                        >
+                                          ✓
+                                        </text>
+                                      }
+                                    </g>
+                                  }
+                                </g>
+                              }
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
                     }
                   } @else {
                     <div class="space-y-3">
@@ -526,7 +726,7 @@ interface SvgMatchBox {
                     <p class="text-xs text-[#64748B]">
                       Drag players between groups (or pick a target group) to rebalance group pools cleanly before matches start.
                     </p>
-                    <div class="grid gap-4 sm:grid-cols-2" cdkDropListGroup>
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" cdkDropListGroup>
                       @for (g of draw()?.groups ?? []; track g.id) {
                         <div
                           class="rounded-xl border border-[#E2E8F0] p-4 space-y-2.5 bg-[#F8FAFC] min-h-[140px]"
@@ -598,7 +798,7 @@ interface SvgMatchBox {
                         </div>
                       }
 
-                      <div class="space-y-3" cdkDropListGroup>
+                      <div class="grid gap-3 md:grid-cols-2" cdkDropListGroup>
                         @for (m of editableMatches(); track m.id) {
                           <div class="rounded-xl border border-[#CBD5E1] bg-white p-3.5 space-y-2.5">
                             <div class="flex items-center justify-between text-xs">
@@ -801,20 +1001,6 @@ interface SvgMatchBox {
                 }
               }
             </section>
-
-            <!-- Right: Quick Stats (3 cols) -->
-            <aside class="min-w-0 lg:col-span-3 space-y-4">
-              <div class="tos-card p-4 space-y-3">
-                <h2 class="text-sm font-bold text-[#0F172A]">Draw Quick Stats</h2>
-                <dl class="divide-y divide-[#F1F5F9] text-xs">
-                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Approved Entrants</dt><dd class="font-bold">{{ entrants().length }}</dd></div>
-                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Bracket Slots</dt><dd class="font-bold">{{ draw()?.bracketSize ?? 0 }}</dd></div>
-                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">Total Matches</dt><dd class="font-bold">{{ draw()?.matches?.length ?? 0 }}</dd></div>
-                  <div class="py-2 flex justify-between"><dt class="text-[#64748B]">BYE Matches</dt><dd class="font-bold">{{ byeMatchCount() }}</dd></div>
-                </dl>
-              </div>
-            </aside>
-          </div>
         </div>
       }
     </app-admin-layout>
@@ -874,6 +1060,11 @@ export class TournamentDrawsPage implements OnInit {
   protected readonly showSeparationConfig = signal(false);
   protected readonly separationPreview = signal<SeparationPreviewDto | null>(null);
   protected readonly swapSelection = signal<{ matchId: string; slotNumber: number } | null>(null);
+  protected readonly showAuditPanel = signal(false);
+  protected readonly bracketZoom = signal(1);
+  protected readonly fullscreenBracket = signal(false);
+  protected readonly bracketSearchQuery = signal('');
+  protected readonly Math = Math;
 
   protected readonly guidedDrawSteps = computed(() => {
     const rd = this.readiness();
@@ -943,17 +1134,54 @@ export class TournamentDrawsPage implements OnInit {
     () => (this.draw()?.matches ?? []).filter((m) => m.bye).length,
   );
 
+  protected readonly filteredBracketMatches = computed(() => {
+    const matches = this.draw()?.matches ?? [];
+    const q = this.bracketSearchQuery().trim().toLowerCase();
+    if (!q) return matches;
+    return matches.filter((m) =>
+      m.matchCode.toLowerCase().includes(q)
+      || m.participants.some((p) => p.displayName.toLowerCase().includes(q)),
+    );
+  });
+
+  protected readonly svgRoundHeaders = computed<SvgRoundHeader[]>(() => {
+    const d = this.draw();
+    const stage = this.bracketStageFilter();
+    const stageMatches = (d?.matches ?? []).filter((m) => (m.bracketStage || 'MAIN') === stage);
+    if (!d || d.format !== 'KNOCKOUT' || stageMatches.length === 0) return [];
+
+    const colWidth = 248;
+    const colGap = 48;
+    const boxW = 228;
+    const maxRound = Math.max(...stageMatches.map((m) => m.roundNumber));
+    const headers: SvgRoundHeader[] = [];
+    for (let r = 1; r <= maxRound; r++) {
+      const roundMatches = stageMatches.filter((m) => m.roundNumber === r);
+      if (roundMatches.length === 0) continue;
+      headers.push({
+        roundNumber: r,
+        roundName: roundMatches[0].roundName,
+        matchCount: roundMatches.length,
+        x: 16 + (r - 1) * (colWidth + colGap),
+        width: boxW,
+      });
+    }
+    return headers;
+  });
+
   protected readonly svgBoxes = computed<SvgMatchBox[]>(() => {
     const d = this.draw();
     const stage = this.bracketStageFilter();
     const stageMatches = (d?.matches ?? []).filter((m) => (m.bracketStage || 'MAIN') === stage);
     if (!d || d.format !== 'KNOCKOUT' || stageMatches.length === 0) return [];
 
-    const colWidth = 220;
-    const colGap = 44;
-    const boxW = 190;
-    const boxH = 56;
-    const baseGap = 86;
+    const colWidth = 248;
+    const colGap = 48;
+    const boxW = 228;
+    const boxH = 66;
+    const baseGap = 96;
+    const topOffset = 54;
+    const query = this.bracketSearchQuery().trim().toLowerCase();
 
     const maxRound = Math.max(...stageMatches.map((m) => m.roundNumber));
     const coords = new Map<string, { x: number; y: number }>();
@@ -963,7 +1191,7 @@ export class TournamentDrawsPage implements OnInit {
         .filter((m) => m.roundNumber === r)
         .sort((a, b) => a.matchOrder - b.matchOrder);
       const stepY = baseGap * Math.pow(2, r - 1);
-      const offsetY = 24 + (stepY - baseGap) / 2;
+      const offsetY = topOffset + (stepY - baseGap) / 2;
       const x = 16 + (r - 1) * (colWidth + colGap);
       roundMatches.forEach((m, idx) => {
         coords.set(m.id, { x, y: offsetY + idx * stepY });
@@ -982,7 +1210,20 @@ export class TournamentDrawsPage implements OnInit {
         const midX = (startX + endX) / 2;
         connectorPath = `M ${startX} ${startY} H ${midX} V ${endY} H ${endX}`;
       }
-      return { match: m, x: pos.x, y: pos.y, width: boxW, height: boxH, connectorPath };
+      const matchesQuery = query.length > 0 && (
+        m.matchCode.toLowerCase().includes(query)
+        || m.participants.some((p) => p.displayName.toLowerCase().includes(query) || (`#${p.seedNumber ?? ''}`).toLowerCase() === query)
+      );
+      return {
+        match: m,
+        x: pos.x,
+        y: pos.y,
+        width: boxW,
+        height: boxH,
+        connectorPath,
+        highlighted: matchesQuery,
+        dimmed: query.length > 0 && !matchesQuery,
+      };
     });
   });
 
@@ -993,6 +1234,23 @@ export class TournamentDrawsPage implements OnInit {
     const maxY = Math.max(...boxes.map((b) => b.y + b.height)) + 32;
     return { width: Math.max(640, maxX), height: Math.max(320, maxY) };
   });
+
+  protected adjustZoom(delta: number): void {
+    const next = Math.min(1.6, Math.max(0.55, Number((this.bracketZoom() + delta).toFixed(2))));
+    this.bracketZoom.set(next);
+  }
+
+  protected fitBracketToWidth(): void {
+    const width = this.svgDimensions().width;
+    const targetViewport = typeof window !== 'undefined' ? Math.min(1360, window.innerWidth - 120) : 1120;
+    const ratio = width > targetViewport ? Math.max(0.55, Number((targetViewport / width).toFixed(2))) : 1;
+    this.bracketZoom.set(ratio);
+  }
+
+  protected truncateLabel(text: string, maxLen: number): string {
+    if (!text) return '';
+    return text.length > maxLen ? text.slice(0, maxLen - 1) + '…' : text;
+  }
 
   ngOnInit(): void {
     const orgId = this.auth.activeOrganization()?.id;

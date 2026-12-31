@@ -19,13 +19,13 @@ test.describe('MatchArena UI/UX Modernization Verification', () => {
     await expect(page.getByRole('heading', { name: /Every Tournament\.\s*One Powerful Platform\./i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Ongoing & Upcoming Badminton Tournaments/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Built for Modern Badminton Operations/i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /How MatchArena Works/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /How ScoreBracket Works/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Ready to Organize Your Next Tournament\?/i })).toBeVisible();
     await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-landing-1440.png', fullPage: true });
 
     await page.goto('/auth/login');
     await expect(page.getByRole('heading', { name: /Welcome Back/i })).toBeVisible();
-    await expect(page.getByText(/Login to your MatchArena account/i)).toBeVisible();
+    await expect(page.getByText(/Login to your ScoreBracket account/i)).toBeVisible();
     await expect(page.getByText(/Secure & Safe/i)).toBeVisible();
     await page.screenshot({ path: 'C:/Users/MPPKVVCL/.gemini/antigravity/brain/af49e9c5-f482-4aaf-8b9e-f3c70dcc150a/scratch/redesign-login-1440.png', fullPage: false });
     await page.setViewportSize({ width: 390, height: 844 });

@@ -10,11 +10,11 @@ import { MarketingLayoutComponent } from '../../shared/layouts/marketing-layout.
   template: `
     <app-marketing-layout>
       <section class="max-w-4xl mx-auto px-4 sm:px-6 py-14 space-y-6">
-        <p class="text-xs font-semibold uppercase tracking-wider text-[#0755FF]">About TournamentOS</p>
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#0755FF]">About ScoreBracket</p>
         <h1 class="text-3xl font-extrabold text-[#06182F]">Purpose-built tournament operations software</h1>
         <div class="tos-card p-8 space-y-4 text-sm text-[#0F172A] leading-relaxed">
           <p>
-            TournamentOS replaces fragmented spreadsheets, manual draw sheets, and disconnected chat updates with a single multi-tenant SaaS platform engineered specifically for badminton organizers.
+            ScoreBracket replaces fragmented spreadsheets, manual draw sheets, and disconnected chat updates with a single multi-tenant SaaS platform engineered specifically for badminton organizers.
           </p>
           <p class="text-[#64748B]">
             Built with strict tenant isolation, authoritative server-side match scoring, reproducible draw algorithms, and verified payment workflows.
@@ -32,8 +32,8 @@ export class AboutPage implements OnInit {
 
   ngOnInit(): void {
     this.seo.update({
-      title: 'About — TournamentOS',
-      description: 'Learn about TournamentOS, our badminton-first tournament architecture, and engineering principles.',
+      title: 'About — ScoreBracket',
+      description: 'Learn about ScoreBracket, our badminton-first tournament architecture, and engineering principles.',
       path: '/about',
     });
   }

@@ -167,7 +167,7 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
                 <li><a routerLink="/auth/register" class="hover:text-white transition-colors">Get Started Free</a></li>
                 <li><a routerLink="/auth/login" class="hover:text-white transition-colors">Organizer Login</a></li>
                 <li><a routerLink="/faq" class="hover:text-white transition-colors">Resources &amp; FAQ</a></li>
-                <li><a routerLink="/about" class="hover:text-white transition-colors">About MatchArena</a></li>
+                <li><a routerLink="/about" class="hover:text-white transition-colors">About ScoreBracket</a></li>
               </ul>
             </div>
 
@@ -182,7 +182,7 @@ import { TosBrandLogoComponent } from '../ui/tos-brand-logo.component';
           </div>
 
           <div class="mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <p>© 2026 MatchArena. Built for modern badminton tournaments.</p>
+            <p>© 2026 ScoreBracket (scorebracket.com). Built for modern badminton tournaments.</p>
             <p>Web SaaS Platform • Real-Time Operations • Secure Tenant Isolation</p>
           </div>
         </div>

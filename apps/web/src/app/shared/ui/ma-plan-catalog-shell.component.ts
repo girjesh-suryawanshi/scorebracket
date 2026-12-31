@@ -30,7 +30,7 @@ import { CouponPreviewDto, PlanDto } from '../../core/billing/subscription.servi
 
           <div class="space-y-2.5">
             <h2 class="text-2xl sm:text-[26px] font-extrabold leading-tight tracking-tight">
-              Power Your Tournaments with <span class="text-[#22E3D1]">MatchArena</span>
+              Power Your Tournaments with <span class="text-[#22E3D1]">ScoreBracket</span>
             </h2>
             <p class="text-xs sm:text-sm leading-relaxed text-slate-200/90">
               Select the right plan for your badminton organization and start managing tournaments effortlessly.

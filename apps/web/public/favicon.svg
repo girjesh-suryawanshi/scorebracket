@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <clipPath id="sbClip">
+      <rect x="16" y="16" width="480" height="480" rx="112" />
+    </clipPath>
+    <linearGradient id="sbBg" x1="24" y1="16" x2="488" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#091830" />
+      <stop offset="52%" stop-color="#142B52" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+    <radialGradient id="sbGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(366 256) rotate(90) scale(168)">
+      <stop offset="0%" stop-color="#14B8A6" stop-opacity="0.40" />
+      <stop offset="100%" stop-color="#14B8A6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sbTeal" x1="240" y1="160" x2="430" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF" />
+      <stop offset="100%" stop-color="#14B8A6" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#sbClip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#sbBg)" />
+    <circle cx="366" cy="256" r="168" fill="url(#sbGlow)" />
+  </g>
+  <rect x="19" y="19" width="474" height="474" rx="109" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6" />
+
+  <!-- Round 1 -> Round 2 Tournament Bracket Paths (Crisp White) -->
+  <path
+    d="M92 128 H172 V206 H92 M92 306 H172 V384 H92 M172 167 H248 M172 345 H248"
+    stroke="#FFFFFF"
+    stroke-width="25"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Semifinal Convergence -> Final Node (Luminous Teal) -->
+  <path
+    d="M248 167 V345 M248 256 H302"
+    stroke="url(#sbTeal)"
+    stroke-width="26"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Geometric Badminton Shuttlecock Crown at Championship Slot -->
+  <circle cx="336" cy="256" r="23" fill="#FFFFFF" />
+  <rect x="352" y="233" width="14" height="46" rx="6" fill="#2DD4BF" />
+  <path
+    d="M368 236 L426 204 C432 201 438 206 436 213 L422 256 L436 299 C438 306 432 311 426 308 L368 276 Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M376 246 L422 226 M376 256 H416 M376 266 L422 286"
+    stroke="#142B52"
+    stroke-width="7"
+    stroke-linecap="round"
+  />
+</svg>
