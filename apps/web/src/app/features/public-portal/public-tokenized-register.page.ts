@@ -526,18 +526,6 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                               />
                             </div>
                           } @else {
-                            <div>
-                              <label [for]="'tname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Team Name (Optional)</label>
-                              <input
-                                [id]="'tname-' + dCat.id"
-                                type="text"
-                                [ngModel]="getPartnerDraft(dCat.id).teamName"
-                                [ngModelOptions]="{ standalone: true }"
-                                (ngModelChange)="updatePartnerDraft(dCat.id, { teamName: $event })"
-                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
-                                placeholder="e.g. Indore Strikers"
-                              />
-                            </div>
                             <div class="grid gap-3.5 sm:grid-cols-2">
                               <div>
                                 <label [for]="'pname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Full Name *</label>
