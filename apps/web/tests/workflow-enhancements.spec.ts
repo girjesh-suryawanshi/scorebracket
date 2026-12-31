@@ -171,8 +171,11 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await msBox.check();
     await mdBox.check();
     await expect(page.getByText(/2 selected/i)).toBeVisible();
+    await expect(page.getByText(/Your Entry Plan/i)).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/wf-public-step1-categories-1440.png`, fullPage: true });
     await page.getByRole('button', { name: /Next: Player 1 Details/i }).click();
+    await expect(page.getByText(/Who Plays What/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Change Categories/i })).toBeVisible();
 
     const tinyPng = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -208,20 +211,29 @@ test.describe('MatchArena Multi-Phase Workflow Enhancements & Critical Fixes', (
     await expect(page.getByText(/Uploaded: partner-photo\.png/i)).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: `${SCRATCH}/wf-public-step3-partner-1440.png`, fullPage: true });
     await page.getByRole('button', { name: /Next: Review & Submit/i }).click();
+    await expect(page.getByText(/Entry-by-Event Confirmation/i)).toBeVisible();
+    await expect(page.getByText(/Solo: Rohan Verma/i)).toBeVisible();
+    await expect(page.getByText(/Rohan Verma\s*&\s*Kabir Rao/i)).toBeVisible();
     await page.screenshot({ path: `${SCRATCH}/wf-public-step4-review-1440.png`, fullPage: true });
     await page.getByRole('button', { name: /Register for 2 Categories/i }).click();
     await expect(page.getByText(/Multi-Category Registration Submitted/i)).toBeVisible({ timeout: 15_000 });
 
-    // Re-open link and verify Duplicate Partner error message appears when reusing Kabir Rao's email in MD!
+    // Re-open link: unchecking Singles triggers Singles-not-selected reminder, Same-Person Guard catches own email, and Duplicate Partner error still triggers
     await page.goto(linkHref!);
     await msBox.uncheck();
     await mdBox.check();
+    await expect(page.getByText(/Singles is not selected:/i)).toBeVisible();
     await page.getByRole('button', { name: /Next: Player 1 Details/i }).click();
+    await expect(page.getByText(/Singles is not selected:/i)).toBeVisible();
     await page.locator('#tok-name').fill('Siddharth Patel');
     await page.locator('#tok-email').fill(`sid.${ts}@ujjain.test`);
     await page.locator('#tok-phone').fill('+91 9826000003');
     await page.locator('select#tok-club').selectOption('Bhopal Region');
     await page.getByRole('button', { name: /Next: Partner Details/i }).click();
+    await expect(page.getByText(/Player 1 \(You\): Siddharth Patel/i)).toBeVisible();
+    await page.locator('input[id^="pname-"]').fill('Siddharth Self');
+    await page.locator('input[id^="pemail-"]').fill(`sid.${ts}@ujjain.test`);
+    await expect(page.getByText(/Partner Email matches Player 1/i)).toBeVisible();
     await page.locator('input[id^="pname-"]').fill('Kabir Clone');
     await page.locator('input[id^="pemail-"]').fill(`kabir.${ts}@indore.test`);
     await page.getByRole('button', { name: /Next: Review & Submit/i }).click();

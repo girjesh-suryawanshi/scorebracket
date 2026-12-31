@@ -19,6 +19,16 @@ import {
   DynamicFormFieldsRendererComponent,
 } from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { MaRegistrationCountdownBarComponent } from '../../shared/ui/ma-registration-countdown-bar.component';
+import {
+  checkCategoryBlockReason,
+  describeCategoryRole,
+  detectSamePersonPartnerConflict,
+  effectiveCategoryMaxDisplay,
+  gameFormatDisplayBadge,
+  isCategoryMixedFormat,
+  MaRegistrationRoleBannerComponent,
+  PartnerDraftEntry,
+} from '../../shared/ui/ma-registration-role-banner.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
@@ -33,6 +43,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
     TosStatusBadgeComponent,
     DynamicFormFieldsRendererComponent,
     MaRegistrationCountdownBarComponent,
+    MaRegistrationRoleBannerComponent,
   ],
   template: `
     <div class="min-h-screen bg-[#F5F7FC] text-[#0F172A]">
@@ -261,16 +272,19 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                               [disabled]="!isCategorySelected(c.id) && !!categoryBlockReason(c.id)"
                               (change)="toggleCategorySelection(c, $any($event.target).checked)"
                             />
-                            <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="min-w-0 flex-1 space-y-1">
                               <div class="flex items-center justify-between gap-2">
                                 <span class="font-bold text-[#0F172A] truncate">{{ c.name }}{{ c.subcategory ? ' — ' + c.subcategory : '' }}</span>
                                 <span class="font-semibold text-[#0755FF] shrink-0">
                                   {{ c.entryFeeMinor === 0 ? 'FREE' : (c.entryFeeMinor / 100).toFixed(0) + ' ' + c.currency }}
                                 </span>
                               </div>
-                              <p class="text-[11px] text-[#64748B]">
-                                {{ gameFormatBadge(c) }} · {{ c.registeredCount }}/{{ c.maxEntries }} filled
-                              </p>
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold" [class]="roleInfo(c).pillClass">
+                                  {{ roleInfo(c).pillLabel }}
+                                </span>
+                                <span class="text-[11px] text-[#64748B]">{{ c.registeredCount }}/{{ c.maxEntries }} filled</span>
+                              </div>
                               @if (eligibilityNote(c); as note) {
                                 <p class="text-[10px] text-[#475569]">{{ note }}</p>
                               }
@@ -281,12 +295,28 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                           </label>
                         }
                       </div>
+
+                      <app-ma-registration-role-banner
+                        context="step1"
+                        [selectedCategories]="selectedCategoriesList()"
+                        [allCategories]="p.tournament.categories"
+                        [playerName]="regForm.controls.fullName.value"
+                        [playerGender]="regForm.controls.gender.value"
+                      />
                     </div>
                   }
 
                   <!-- STEP 2: PRIMARY PLAYER DETAILS + CUSTOM ORGANIZATION FIELDS IN ONE UNIFIED BLUE CARD -->
                   @if (currentStepId() === 'player') {
                     <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 sm:p-5 space-y-4 shadow-sm">
+                      <app-ma-registration-role-banner
+                        context="player"
+                        [selectedCategories]="selectedCategoriesList()"
+                        [allCategories]="p.tournament.categories"
+                        [playerName]="regForm.controls.fullName.value"
+                        [playerGender]="regForm.controls.gender.value"
+                        (editCategories)="goToStepById('categories')"
+                      />
                       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 pb-3">
                         <div class="flex items-center gap-2.5">
                           <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">Player 1</span>
@@ -418,6 +448,14 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   <!-- STEP 3: DOUBLES & MIXED DOUBLES PARTNER CARDS (Distinct Teal / Amber Cards) -->
                   @if (currentStepId() === 'partner') {
                     <div class="space-y-4">
+                      <app-ma-registration-role-banner
+                        context="partner"
+                        [selectedCategories]="selectedCategoriesList()"
+                        [allCategories]="p.tournament.categories"
+                        [playerName]="regForm.controls.fullName.value"
+                        [playerGender]="regForm.controls.gender.value"
+                        (editCategories)="goToStepById('categories')"
+                      />
                       @for (dCat of selectedDoublesCategories(); track dCat.id) {
                         <div
                           class="rounded-2xl border-2 p-4 sm:p-5 space-y-3.5 shadow-sm"
@@ -435,17 +473,44 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                                 <p class="text-sm font-bold text-[#0F172A]">
                                   {{ dCat.name }} — {{ isCategoryMixed(dCat) ? 'Mixed Doubles Partner Details (1 Male + 1 Female Required)' : 'Doubles Partner & Team Details' }}
                                 </p>
-                                <p class="text-[11px] text-[#475569]">Enter Player 2's identity and custom registration details for {{ dCat.name }}.</p>
+                                <p class="text-[11px] text-[#475569]">
+                                  @if (isCategoryMixed(dCat)) {
+                                    You are <strong>{{ regForm.controls.gender.value }}</strong> — Partner must be <strong>{{ regForm.controls.gender.value === 'MALE' ? 'FEMALE' : 'MALE' }}</strong>.
+                                  } @else {
+                                    Enter Player 2's identity and custom registration details for {{ dCat.name }}.
+                                  }
+                                </p>
                               </div>
                             </div>
-                            <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer" [class]="isCategoryMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
-                              <input
-                                type="checkbox"
-                                [checked]="getPartnerDraft(dCat.id).partnerWanted"
-                                (change)="updatePartnerDraft(dCat.id, { partnerWanted: $any($event.target).checked })"
-                              />
-                              <span>Need a partner</span>
-                            </label>
+                            <div class="flex flex-wrap items-center gap-3">
+                              @if (copyablePartnerSourceFor(dCat.id); as copySrc) {
+                                <button
+                                  type="button"
+                                  class="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] hover:border-[#0D9488] cursor-pointer"
+                                  (click)="copyPartnerFrom(copySrc.id, dCat.id)"
+                                >
+                                  Copy partner from {{ copySrc.name }}
+                                </button>
+                              }
+                              <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer" [class]="isCategoryMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                                <input
+                                  type="checkbox"
+                                  [checked]="getPartnerDraft(dCat.id).partnerWanted"
+                                  (change)="updatePartnerDraft(dCat.id, { partnerWanted: $any($event.target).checked })"
+                                />
+                                <span>Need a partner</span>
+                              </label>
+                            </div>
+                          </div>
+
+                          <div class="rounded-xl border bg-white/85 px-3 py-2 flex flex-wrap items-center gap-2 text-[11px]" [class]="isCategoryMixed(dCat) ? 'border-amber-200' : 'border-teal-200'">
+                            <span class="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-[#1D4ED8]">
+                              Player 1 (You): {{ regForm.controls.fullName.value.trim() || 'You' }} ({{ regForm.controls.gender.value }})
+                            </span>
+                            <span class="font-bold text-[#64748B]">+</span>
+                            <span class="rounded-md border px-2 py-0.5 font-semibold" [class]="isCategoryMixed(dCat) ? 'bg-amber-50 border-amber-200 text-[#B45309]' : 'bg-teal-50 border-teal-200 text-[#0F766E]'">
+                              Player 2 (Partner): {{ getPartnerDraft(dCat.id).partnerWanted ? 'Open Partner Pool' : (getPartnerDraft(dCat.id).partnerFullName.trim() || 'Enter teammate below') }}
+                            </span>
                           </div>
                           @if (getPartnerDraft(dCat.id).partnerWanted) {
                             <div>
@@ -582,6 +647,11 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                               </div>
                             }
 
+                            @if (samePersonPartnerWarningFor(dCat); as spw) {
+                              <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#DC2626]">
+                                {{ spw }}
+                              </div>
+                            }
                             @if (mixedGenderWarningFor(dCat); as mgw) {
                               <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#DC2626]">
                                 {{ mgw }}
@@ -611,6 +681,36 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         <span class="text-xs font-bold text-[#0755FF]">
                           {{ totalSelectedFeeMinor() === 0 ? 'FREE ENTRY' : 'Total: ' + (totalSelectedFeeMinor() / 100).toFixed(0) + ' ' + selectedCurrency() }}
                         </span>
+                      </div>
+
+                      <div class="rounded-xl border border-[#CBD5E1] bg-white p-3.5 space-y-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="font-bold text-[#14243A]">Entry-by-Event Confirmation ({{ selectedCategoryIds().length }})</span>
+                          <button type="button" class="text-[#2563EB] font-semibold hover:underline cursor-pointer" (click)="goToStepById('categories')">Change Categories</button>
+                        </div>
+                        <div class="divide-y divide-[#F1F5F9]">
+                          @for (sc of selectedCategoriesList(); track sc.id) {
+                            <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold" [class]="roleInfo(sc).pillClass">
+                                  {{ sc.matchFormat === 'DOUBLES' ? 'Pair' : 'Solo' }}
+                                </span>
+                                <span class="font-bold text-[#0F172A]">{{ sc.name }}</span>
+                              </div>
+                              <div class="text-right sm:text-left">
+                                @if (sc.matchFormat === 'DOUBLES') {
+                                  <span class="text-[#0F766E] font-semibold">
+                                    {{ regForm.controls.fullName.value.trim() || 'You' }}
+                                    &amp;
+                                    {{ getPartnerDraft(sc.id).partnerWanted ? 'Open Partner Pool' : (getPartnerDraft(sc.id).partnerFullName.trim() || 'Partner') }}
+                                  </span>
+                                } @else {
+                                  <span class="text-[#1D4ED8] font-semibold">Solo: {{ regForm.controls.fullName.value.trim() || 'You' }}</span>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </div>
                       </div>
 
                       <div class="grid gap-3 sm:grid-cols-2 text-xs">
@@ -718,7 +818,7 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                     } @else {
                       <button
                         type="submit"
-                        [disabled]="regForm.invalid || selectedCategoryIds().length === 0 || busy() || !!uploadingFieldKey() || !!anyMixedGenderWarning()"
+                        [disabled]="regForm.invalid || selectedCategoryIds().length === 0 || busy() || !!uploadingFieldKey() || !!anyMixedGenderWarning() || !!anySamePersonPartnerWarning()"
                         class="tos-btn-primary px-6 py-3 text-sm justify-center cursor-pointer"
                       >
                         {{ busy() ? 'Submitting Registration…' : (selectedCategoryIds().length > 1 ? 'Register for ' + selectedCategoryIds().length + ' Categories' : 'Complete Registration') }}
@@ -864,6 +964,11 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
             this.stepError.set(`Enter Partner Full Name and Partner Email for ${dCat.name} (or check "Need a partner").`);
             return;
           }
+          const spw = this.samePersonPartnerWarningFor(dCat);
+          if (spw) {
+            this.stepError.set(spw);
+            return;
+          }
           const mw = this.mixedGenderWarningFor(dCat);
           if (mw) {
             this.stepError.set(mw);
@@ -898,18 +1003,7 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
 
   protected customValues: Record<string, CustomValueInput> = {};
   protected readonly uploadingPartnerCategoryId = signal<string | null>(null);
-  protected partnerByCategory: Record<string, {
-    partnerFullName: string;
-    partnerEmail: string;
-    partnerPhone: string;
-    partnerDateOfBirth: string;
-    partnerGender: string;
-    partnerClubName: string;
-    partnerWanted: boolean;
-    partnerNotes: string;
-    teamName: string;
-    customValues: Record<string, CustomValueInput>;
-  }> = {};
+  protected partnerByCategory: Record<string, PartnerDraftEntry> = {};
   private token = '';
 
   protected readonly regForm = this.fb.nonNullable.group({
@@ -992,16 +1086,11 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
   }
 
   protected gameFormatBadge(cat: PublicCategoryDto): string {
-    if (cat.discipline === 'WRXD') return 'Veterans Mixed Doubles (45+ Pair)';
-    if (cat.discipline === 'WRD') return 'Veterans Doubles (45+ Pair)';
-    if (cat.discipline === 'WR') return 'Veterans Singles (45+)';
-    if (cat.discipline === 'XD' || (cat.matchFormat === 'DOUBLES' && cat.name.toLowerCase().includes('mixed'))) {
-      return 'Mixed Doubles (Pair)';
-    }
-    if (cat.matchFormat === 'DOUBLES') {
-      return cat.discipline === 'WD' ? "Women's Doubles (Pair)" : "Men's / Open Doubles (Pair)";
-    }
-    return cat.discipline === 'WS' ? "Women's Singles" : "Men's / Open Singles";
+    return gameFormatDisplayBadge(cat);
+  }
+
+  protected roleInfo(cat: PublicCategoryDto) {
+    return describeCategoryRole(cat);
   }
 
   protected readonly selectedDoublesCategories = computed<PublicCategoryDto[]>(() => {
@@ -1032,68 +1121,15 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
   }
 
   protected effectiveStep1MaxDisplay(): string | null {
-    const rule = this.portal()?.tournament?.categoryLimitRule;
-    if (!rule?.enabled) return null;
-    const overrides = rule.segmentOverrides ?? [];
-    if (overrides.length > 0) {
-      const hasUnl = overrides.some((o) => o.allowUnlimited || o.maxCategoriesPerPlayer == null);
-      if (hasUnl) return 'Unlimited with exceptions';
-      const maxOv = Math.max(rule.maxCategoriesPerPlayer ?? 0, ...overrides.map((o) => o.maxCategoriesPerPlayer ?? 0));
-      return maxOv > 0 ? `Up to ${maxOv} (by eligibility)` : null;
-    }
-    return rule.maxCategoriesPerPlayer ? `Max ${rule.maxCategoriesPerPlayer}` : null;
+    return effectiveCategoryMaxDisplay(this.portal()?.tournament?.categoryLimitRule);
   }
 
   protected categoryBlockReason(candidateId: string): string | null {
-    const rule = this.portal()?.tournament?.categoryLimitRule;
-    if (!rule?.enabled) return null;
-    const chosen = this.selectedCategoryIds();
-    if (rule.eligibleCategoryIds && rule.eligibleCategoryIds.length > 0 && !rule.eligibleCategoryIds.includes(candidateId)) {
-      return 'Not eligible under tournament participation rules.';
-    }
-    const overrides = rule.segmentOverrides ?? [];
-    const maxAllowedOnPicker = overrides.length > 0
-      ? (overrides.some((o) => o.allowUnlimited || o.maxCategoriesPerPlayer == null)
-        ? null
-        : Math.max(rule.maxCategoriesPerPlayer ?? 0, ...overrides.map((o) => o.maxCategoriesPerPlayer ?? 0)))
-      : rule.maxCategoriesPerPlayer;
-    if (maxAllowedOnPicker && chosen.length >= maxAllowedOnPicker) {
-      return overrides.length > 0
-        ? `Maximum ${maxAllowedOnPicker} categories allowed even under special participation rules.`
-        : `Maximum ${maxAllowedOnPicker} category(s) allowed per player.`;
-    }
-    for (const rc of rule.restrictedCombinations ?? []) {
-      if ((rc.categoryIdA === candidateId && chosen.includes(rc.categoryIdB))
-          || (rc.categoryIdB === candidateId && chosen.includes(rc.categoryIdA))) {
-        return rc.reason || 'Mutually exclusive with a selected category.';
-      }
-    }
-    for (const pr of rule.perCategoryRules ?? []) {
-      if (chosen.includes(pr.sourceCategoryId) && !pr.allowUnlimited) {
-        if (pr.restrictedCategoryIds?.includes(candidateId)) {
-          return 'Restricted alongside an already selected category.';
-        }
-        if (pr.allowedAdditionalCategoryIds && pr.allowedAdditionalCategoryIds.length > 0
-            && !pr.allowedAdditionalCategoryIds.includes(candidateId)) {
-          return 'Not allowed alongside your selected category.';
-        }
-        if (pr.maxAdditionalCategories != null && chosen.length >= pr.maxAdditionalCategories) {
-          return `Max ${pr.maxAdditionalCategories} categories allowed with current selection.`;
-        }
-      }
-      if (pr.sourceCategoryId === candidateId && !pr.allowUnlimited) {
-        for (const existing of chosen) {
-          if (pr.restrictedCategoryIds?.includes(existing)) {
-            return 'Restricted alongside an already selected category.';
-          }
-          if (pr.allowedAdditionalCategoryIds && pr.allowedAdditionalCategoryIds.length > 0
-              && !pr.allowedAdditionalCategoryIds.includes(existing)) {
-            return 'Cannot be combined with an already selected category.';
-          }
-        }
-      }
-    }
-    return null;
+    return checkCategoryBlockReason(
+      this.portal()?.tournament?.categoryLimitRule,
+      this.selectedCategoryIds(),
+      candidateId,
+    );
   }
 
   protected getPartnerDraft(cid: string) {
@@ -1245,8 +1281,55 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
   }
 
   protected isCategoryMixed(cat: PublicCategoryDto): boolean {
-    if (cat.matchFormat !== 'DOUBLES') return false;
-    return cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.name.toLowerCase().includes('mixed');
+    return isCategoryMixedFormat(cat);
+  }
+
+  protected samePersonPartnerWarningFor(cat: PublicCategoryDto): string | null {
+    const draft = this.getPartnerDraft(cat.id);
+    const v = this.regForm.getRawValue();
+    return detectSamePersonPartnerConflict(
+      { fullName: v.fullName, email: v.email, phone: v.phone },
+      { email: draft.partnerEmail, phone: draft.partnerPhone, partnerWanted: draft.partnerWanted },
+      cat.name,
+    );
+  }
+
+  protected anySamePersonPartnerWarning(): string | null {
+    for (const c of this.selectedDoublesCategories()) {
+      const msg = this.samePersonPartnerWarningFor(c);
+      if (msg) return msg;
+    }
+    return null;
+  }
+
+  protected copyablePartnerSourceFor(targetCid: string): PublicCategoryDto | null {
+    for (const c of this.selectedDoublesCategories()) {
+      if (c.id === targetCid) continue;
+      const d = this.partnerByCategory[c.id];
+      if (d && !d.partnerWanted && d.partnerFullName.trim() && d.partnerEmail.trim()) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  protected copyPartnerFrom(sourceCid: string, targetCid: string): void {
+    const src = this.getPartnerDraft(sourceCid);
+    const targetCat = this.portal()?.tournament?.categories.find((c) => c.id === targetCid);
+    const g1 = this.regForm.controls.gender.value;
+    const expectedMixedGender =
+      targetCat && this.isCategoryMixed(targetCat) ? (g1 === 'MALE' ? 'FEMALE' : 'MALE') : src.partnerGender;
+    this.updatePartnerDraft(targetCid, {
+      partnerWanted: false,
+      teamName: src.teamName,
+      partnerFullName: src.partnerFullName,
+      partnerEmail: src.partnerEmail,
+      partnerPhone: src.partnerPhone,
+      partnerDateOfBirth: src.partnerDateOfBirth,
+      partnerGender: expectedMixedGender,
+      partnerClubName: src.partnerClubName,
+      customValues: { ...src.customValues },
+    });
   }
 
   protected mixedGenderWarningFor(cat: PublicCategoryDto): string | null {

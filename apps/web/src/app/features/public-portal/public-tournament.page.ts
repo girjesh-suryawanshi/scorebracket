@@ -1,6 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, PLATFORM_ID, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -9,6 +9,8 @@ import {
   EligibilityPreCheckResponse,
 } from '../../core/players/player-registration.service';
 import {
+  MultiCategoryRegistrationResponse,
+  PublicCategoryDto,
   PublicLiveMatchDto,
   PublicMatchDto,
   PublicPortalApiService,
@@ -22,13 +24,32 @@ import {
 } from '../../shared/ui/dynamic-form-fields-renderer.component';
 import { MaPlayerAvatarGroupComponent } from '../../shared/ui/ma-player-avatar-group.component';
 import { MaRegistrationCountdownBarComponent } from '../../shared/ui/ma-registration-countdown-bar.component';
+import {
+  checkCategoryBlockReason,
+  describeCategoryRole,
+  detectSamePersonPartnerConflict,
+  effectiveCategoryMaxDisplay,
+  isCategoryMixedFormat,
+  MaRegistrationRoleBannerComponent,
+  PartnerDraftEntry,
+} from '../../shared/ui/ma-registration-role-banner.component';
 import { TosBrandLogoComponent } from '../../shared/ui/tos-brand-logo.component';
 import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.component';
 
 @Component({
   selector: 'app-public-tournament-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, TosBrandLogoComponent, TosStatusBadgeComponent, DynamicFormFieldsRendererComponent, MaPlayerAvatarGroupComponent, MaRegistrationCountdownBarComponent],
+  imports: [
+    FormsModule,
+    ReactiveFormsModule,
+    RouterLink,
+    TosBrandLogoComponent,
+    TosStatusBadgeComponent,
+    DynamicFormFieldsRendererComponent,
+    MaPlayerAvatarGroupComponent,
+    MaRegistrationCountdownBarComponent,
+    MaRegistrationRoleBannerComponent,
+  ],
   template: `
     <div class="min-h-dvh bg-[#F5F7FC] text-[#0F172A]">
       <!-- Top Bar -->
@@ -148,19 +169,70 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
 
                 <!-- Step 1: Category Selection Card -->
                 @if (slugCurrentStepId() === 'categories') {
-                  <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 space-y-2">
-                    <label for="pub-reg-cat" class="block text-xs font-bold uppercase tracking-wider text-[#14243A]">Step 1 · Competition Category *</label>
-                    <select id="pub-reg-cat" formControlName="categoryId" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
+                  <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-[#F8FAFC] via-white to-indigo-50/70 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-bold uppercase tracking-wider text-[#14243A]">Step 1 · Competition Categories *</span>
+                      <span class="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-[#2563EB]">
+                        {{ selectedSlugCategoryIds().length }} selected
+                        @if (effectiveSlugMaxDisplay(); as maxCap) {
+                          / {{ maxCap }}
+                        }
+                      </span>
+                    </div>
+                    <div class="grid gap-2.5 sm:grid-cols-2">
                       @for (c of t.categories; track c.id) {
-                        <option [value]="c.id">{{ c.name }} ({{ c.entryFeeMinor === 0 ? 'Free' : (c.entryFeeMinor / 100) + ' ' + c.currency }})</option>
+                        <label
+                          class="rounded-xl border p-3 flex items-start gap-2.5 cursor-pointer transition-colors text-xs"
+                          [class]="isSlugCategorySelected(c.id) ? 'border-[#2563EB] bg-white shadow-sm ring-1 ring-[#2563EB]/25' : (slugCategoryBlockReason(c.id) ? 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed' : 'border-[#E2E8F0] bg-white/90 hover:border-[#94A3B8]')"
+                        >
+                          <input
+                            type="checkbox"
+                            class="mt-0.5"
+                            [checked]="isSlugCategorySelected(c.id)"
+                            [disabled]="!isSlugCategorySelected(c.id) && !!slugCategoryBlockReason(c.id)"
+                            (change)="toggleSlugCategorySelection(c, $any($event.target).checked)"
+                          />
+                          <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="font-bold text-[#0F172A] truncate">{{ c.name }}</span>
+                              <span class="font-semibold text-[#0755FF] shrink-0">
+                                {{ c.entryFeeMinor === 0 ? 'FREE' : (c.entryFeeMinor / 100).toFixed(0) + ' ' + c.currency }}
+                              </span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold" [class]="slugRoleInfo(c).pillClass">
+                                {{ slugRoleInfo(c).pillLabel }}
+                              </span>
+                              <span class="text-[11px] text-[#64748B]">{{ c.registeredCount }}/{{ c.maxEntries }} filled</span>
+                            </div>
+                            @if (!isSlugCategorySelected(c.id) && slugCategoryBlockReason(c.id); as blk) {
+                              <p class="text-[10px] font-semibold text-[#B91C1C]">{{ blk }}</p>
+                            }
+                          </div>
+                        </label>
                       }
-                    </select>
+                    </div>
+                    <app-ma-registration-role-banner
+                      context="step1"
+                      [selectedCategories]="selectedSlugCategoriesList()"
+                      [allCategories]="t.categories"
+                      [playerName]="regForm.controls.fullName.value"
+                      [playerGender]="regForm.controls.gender.value"
+                    />
                   </div>
                 }
 
                 <!-- Step 2: Primary Player Details + Custom Fields Unified Blue Card -->
                 @if (slugCurrentStepId() === 'player') {
                   <div class="rounded-2xl border-2 border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF]/90 via-[#F8FBFF] to-[#E0F2FE]/60 p-4 space-y-3.5">
+                    <app-ma-registration-role-banner
+                      context="player"
+                      [selectedCategories]="selectedSlugCategoriesList()"
+                      [allCategories]="t.categories"
+                      [playerName]="regForm.controls.fullName.value"
+                      [playerGender]="regForm.controls.gender.value"
+                      (editCategories)="goToSlugStepById('categories')"
+                    />
                     <div class="flex items-center gap-2 border-b border-blue-200/80 pb-2.5">
                       <span class="rounded-full bg-[#2563EB] text-white px-2.5 py-0.5 text-[10px] font-bold uppercase">Player 1</span>
                       <p class="text-xs font-bold text-[#0F172A]">Primary Player &amp; Organization Details</p>
@@ -246,114 +318,253 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                   </div>
                 }
 
-                <!-- Step 3: Doubles / Mixed Doubles Partner Card (Distinct Teal / Amber Styling) -->
-                @if (slugCurrentStepId() === 'partner' && selectedCatFormat() === 'DOUBLES') {
-                  <div
-                    class="rounded-2xl border-2 p-4 space-y-3"
-                    [class]="isMixedCategory() ? 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-[#FFFDF7] to-orange-50/65' : 'border-teal-300 bg-gradient-to-br from-teal-50/90 via-[#F6FEFC] to-emerald-50/70'"
-                  >
-                    <div class="flex items-center gap-2 border-b pb-2.5" [class]="isMixedCategory() ? 'border-amber-200' : 'border-teal-200'">
-                      <span
-                        class="rounded-full text-white px-2.5 py-0.5 text-[10px] font-bold uppercase"
-                        [class]="isMixedCategory() ? 'bg-[#D97706]' : 'bg-[#0D9488]'"
+                <!-- Step 3: Doubles / Mixed Doubles Partner Cards (Distinct Teal / Amber Styling) -->
+                @if (slugCurrentStepId() === 'partner' && selectedSlugDoublesCategories().length > 0) {
+                  <div class="space-y-4">
+                    <app-ma-registration-role-banner
+                      context="partner"
+                      [selectedCategories]="selectedSlugCategoriesList()"
+                      [allCategories]="t.categories"
+                      [playerName]="regForm.controls.fullName.value"
+                      [playerGender]="regForm.controls.gender.value"
+                      (editCategories)="goToSlugStepById('categories')"
+                    />
+                    @for (dCat of selectedSlugDoublesCategories(); track dCat.id) {
+                      <div
+                        class="rounded-2xl border-2 p-4 space-y-3"
+                        [class]="isSlugCatMixed(dCat) ? 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-[#FFFDF7] to-orange-50/65' : 'border-teal-300 bg-gradient-to-br from-teal-50/90 via-[#F6FEFC] to-emerald-50/70'"
                       >
-                        {{ isMixedCategory() ? 'Mixed Partner' : 'Doubles Partner' }}
-                      </span>
-                      <p class="text-xs font-bold text-[#0F172A]">
-                        {{ isMixedCategory() ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Pair & Partner Details' }}
-                      </p>
-                    </div>
-                    <div>
-                      <label for="pub-reg-teamname" class="block text-xs font-semibold text-[#1E293B] mb-1">Team Name (Optional)</label>
-                      <input id="pub-reg-teamname" type="text" formControlName="teamName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="e.g. City Smashers" />
-                    </div>
-                    <div class="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label for="pub-reg-pname" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Full Name *</label>
-                        <input id="pub-reg-pname" type="text" formControlName="partnerFullName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                      </div>
-                      <div>
-                        <label for="pub-reg-pemail" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Email *</label>
-                        <input id="pub-reg-pemail" type="email" formControlName="partnerEmail" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                      </div>
-                      <div>
-                        <label for="pub-reg-pphone" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Mobile Number</label>
-                        <input id="pub-reg-pphone" type="tel" formControlName="partnerPhone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
-                      </div>
-                      <div>
-                        <label for="pub-reg-pdob" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Date of Birth</label>
-                        <input id="pub-reg-pdob" type="date" formControlName="partnerDateOfBirth" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
-                      </div>
-                      <div>
-                        <label for="pub-reg-pgender" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Gender *</label>
-                        <select id="pub-reg-pgender" formControlName="partnerGender" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                          <option value="MALE">Male</option>
-                          <option value="FEMALE">Female</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label for="pub-reg-pclub" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Club / Organization / Unit</label>
-                        @if ((t.clubOptions?.length ?? 0) > 0) {
-                          <select id="pub-reg-pclub" formControlName="partnerClubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm">
-                            <option value="">Same as Player 1 or select Club / Unit / Region…</option>
-                            @for (co of t.clubOptions ?? []; track co) {
-                              <option [value]="co">{{ co }}</option>
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" [class]="isSlugCatMixed(dCat) ? 'border-amber-200' : 'border-teal-200'">
+                          <div class="flex items-start gap-2">
+                            <span
+                              class="rounded-full text-white px-2.5 py-0.5 text-[10px] font-bold uppercase shrink-0 mt-0.5"
+                              [class]="isSlugCatMixed(dCat) ? 'bg-[#D97706]' : 'bg-[#0D9488]'"
+                            >
+                              {{ isSlugCatMixed(dCat) ? 'Mixed Partner' : 'Doubles Partner' }}
+                            </span>
+                            <div>
+                              <p class="text-xs font-bold text-[#0F172A]">
+                                {{ dCat.name }} — {{ isSlugCatMixed(dCat) ? 'Mixed Doubles Pair (1 Male + 1 Female Required)' : 'Doubles Pair & Partner Details' }}
+                              </p>
+                              <p class="text-[11px] text-[#475569]">
+                                @if (isSlugCatMixed(dCat)) {
+                                  You are <strong>{{ regForm.controls.gender.value }}</strong> — Partner must be <strong>{{ regForm.controls.gender.value === 'MALE' ? 'FEMALE' : 'MALE' }}</strong>.
+                                } @else {
+                                  Enter Player 2's identity and custom details for {{ dCat.name }}.
+                                }
+                              </p>
+                            </div>
+                          </div>
+                          <div class="flex flex-wrap items-center gap-3">
+                            @if (copyableSlugPartnerSourceFor(dCat.id); as copySrc) {
+                              <button
+                                type="button"
+                                class="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] hover:border-[#0D9488] cursor-pointer"
+                                (click)="copySlugPartnerFrom(copySrc.id, dCat.id)"
+                              >
+                                Copy partner from {{ copySrc.name }}
+                              </button>
                             }
-                          </select>
-                          <p class="text-[10px] text-[#475569] mt-1">Used for fair Draw &amp; Fixture separation across clubs, cities, states &amp; regions.</p>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer" [class]="isSlugCatMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                              <input
+                                type="checkbox"
+                                [checked]="getSlugPartnerDraft(dCat.id).partnerWanted"
+                                (change)="updateSlugPartnerDraft(dCat.id, { partnerWanted: $any($event.target).checked })"
+                              />
+                              <span>Need a partner</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div class="rounded-xl border bg-white/85 px-3 py-2 flex flex-wrap items-center gap-2 text-[11px]" [class]="isSlugCatMixed(dCat) ? 'border-amber-200' : 'border-teal-200'">
+                          <span class="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-[#1D4ED8]">
+                            Player 1 (You): {{ regForm.controls.fullName.value.trim() || 'You' }} ({{ regForm.controls.gender.value }})
+                          </span>
+                          <span class="font-bold text-[#64748B]">+</span>
+                          <span class="rounded-md border px-2 py-0.5 font-semibold" [class]="isSlugCatMixed(dCat) ? 'bg-amber-50 border-amber-200 text-[#B45309]' : 'bg-teal-50 border-teal-200 text-[#0F766E]'">
+                            Player 2 (Partner): {{ getSlugPartnerDraft(dCat.id).partnerWanted ? 'Open Partner Pool' : (getSlugPartnerDraft(dCat.id).partnerFullName.trim() || 'Enter teammate below') }}
+                          </span>
+                        </div>
+
+                        @if (getSlugPartnerDraft(dCat.id).partnerWanted) {
+                          <div>
+                            <label [for]="'pub-pnotes-' + dCat.id" class="block text-xs font-semibold text-[#334155] mb-1">Partner Preference / Skill Note</label>
+                            <input
+                              [id]="'pub-pnotes-' + dCat.id"
+                              type="text"
+                              [ngModel]="getSlugPartnerDraft(dCat.id).partnerNotes"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerNotes: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              placeholder="e.g. Looking for intermediate partner"
+                            />
+                          </div>
                         } @else {
-                          <input id="pub-reg-pclub" type="text" formControlName="partnerClubName" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                          <div>
+                            <label [for]="'pub-teamname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Team Name (Optional)</label>
+                            <input
+                              [id]="'pub-teamname-' + dCat.id"
+                              type="text"
+                              [ngModel]="getSlugPartnerDraft(dCat.id).teamName"
+                              [ngModelOptions]="{ standalone: true }"
+                              (ngModelChange)="updateSlugPartnerDraft(dCat.id, { teamName: $event })"
+                              class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              placeholder="e.g. City Smashers"
+                            />
+                          </div>
+                          <div class="grid sm:grid-cols-2 gap-3">
+                            <div>
+                              <label [for]="'pub-pname-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Full Name *</label>
+                              <input
+                                [id]="'pub-pname-' + dCat.id"
+                                type="text"
+                                [ngModel]="getSlugPartnerDraft(dCat.id).partnerFullName"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerFullName: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'pub-pemail-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Email *</label>
+                              <input
+                                [id]="'pub-pemail-' + dCat.id"
+                                type="email"
+                                [ngModel]="getSlugPartnerDraft(dCat.id).partnerEmail"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerEmail: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'pub-pphone-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Mobile Number</label>
+                              <input
+                                [id]="'pub-pphone-' + dCat.id"
+                                type="tel"
+                                [ngModel]="getSlugPartnerDraft(dCat.id).partnerPhone"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerPhone: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                placeholder="+91 98XXXXXXXX"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'pub-pdob-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Date of Birth</label>
+                              <input
+                                [id]="'pub-pdob-' + dCat.id"
+                                type="date"
+                                [ngModel]="getSlugPartnerDraft(dCat.id).partnerDateOfBirth"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerDateOfBirth: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label [for]="'pub-pgender-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Gender *</label>
+                              <select
+                                [id]="'pub-pgender-' + dCat.id"
+                                [ngModel]="getSlugPartnerDraft(dCat.id).partnerGender"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerGender: $event })"
+                                class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                              >
+                                <option value="MALE">Male</option>
+                                <option value="FEMALE">Female</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label [for]="'pub-pclub-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Club / Organization / Unit</label>
+                              @if ((t.clubOptions?.length ?? 0) > 0) {
+                                <select
+                                  [id]="'pub-pclub-' + dCat.id"
+                                  [ngModel]="getSlugPartnerDraft(dCat.id).partnerClubName"
+                                  [ngModelOptions]="{ standalone: true }"
+                                  (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerClubName: $event })"
+                                  class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                >
+                                  <option value="">Same as Player 1 or select Club / Unit / Region…</option>
+                                  @for (co of t.clubOptions ?? []; track co) {
+                                    <option [value]="co">{{ co }}</option>
+                                  }
+                                </select>
+                                <p class="text-[10px] text-[#475569] mt-1">Used for fair Draw &amp; Fixture separation across clubs, cities, states &amp; regions.</p>
+                              } @else {
+                                <input
+                                  [id]="'pub-pclub-' + dCat.id"
+                                  type="text"
+                                  [ngModel]="getSlugPartnerDraft(dCat.id).partnerClubName"
+                                  [ngModelOptions]="{ standalone: true }"
+                                  (ngModelChange)="updateSlugPartnerDraft(dCat.id, { partnerClubName: $event })"
+                                  class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
+                                />
+                              }
+                            </div>
+                          </div>
+                          @if (slugPartnerDynamicFieldsFor(dCat).length > 0) {
+                            <div class="border-t pt-3 space-y-2" [class]="isSlugCatMixed(dCat) ? 'border-amber-200/80' : 'border-teal-200/80'">
+                              <p class="text-[11px] font-bold uppercase tracking-wider" [class]="isSlugCatMixed(dCat) ? 'text-[#B45309]' : 'text-[#0F766E]'">
+                                Partner Organization &amp; Custom Fields
+                              </p>
+                              <app-dynamic-form-fields-renderer
+                                [fields]="slugPartnerDynamicFieldsFor(dCat)"
+                                [values]="getSlugPartnerDraft(dCat.id).customValues"
+                                (valuesChange)="updateSlugPartnerCustomValues(dCat.id, $event)"
+                                [uploadingFieldKey]="uploadingSlugScope() === 'partner' && uploadingSlugPartnerCatId() === dCat.id ? uploadingSlugFieldKey() : null"
+                                [gridLayout]="true"
+                                (fileSelected)="uploadSlugPartnerFile(dCat.id, $event)"
+                                [idPrefix]="'slugpdyn_' + dCat.id + '_'"
+                              />
+                            </div>
+                          }
+                          @if (samePersonSlugPartnerWarningFor(dCat); as spw) {
+                            <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
+                              {{ spw }}
+                            </p>
+                          }
+                          @if (mixedSlugGenderWarningFor(dCat); as mw) {
+                            <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
+                              {{ mw }}
+                            </p>
+                          }
+                          @for (piss of slugPartnerIssuesFor(dCat.id); track piss.title + piss.message) {
+                            <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
+                              {{ piss.title }}: {{ piss.message }}
+                            </p>
+                          }
                         }
                       </div>
-                    </div>
-                    @if (visibleDynamicFields().length > 0) {
-                      <div class="border-t pt-3 space-y-2" [class]="isMixedCategory() ? 'border-amber-200/80' : 'border-teal-200/80'">
-                        <p class="text-[11px] font-bold uppercase tracking-wider" [class]="isMixedCategory() ? 'text-[#B45309]' : 'text-[#0F766E]'">
-                          Partner Organization &amp; Custom Fields
-                        </p>
-                        <app-dynamic-form-fields-renderer
-                          [fields]="visibleDynamicFields()"
-                          [values]="partnerCustomValues"
-                          (valuesChange)="partnerCustomValues = $event; scheduleSlugPreCheck()"
-                          [uploadingFieldKey]="uploadingSlugScope() === 'partner' ? uploadingSlugFieldKey() : null"
-                          [gridLayout]="true"
-                          (fileSelected)="uploadSlugFile('partner', $event)"
-                          idPrefix="slugpdyn_"
-                        />
-                      </div>
-                    }
-                    @if (mixedWarning(); as mw) {
-                      <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
-                        {{ mw }}
-                      </p>
-                    }
-                    @for (piss of slugPartnerIssues(); track piss.title + piss.message) {
-                      <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#DC2626]">
-                        {{ piss.title }}: {{ piss.message }}
-                      </p>
                     }
                   </div>
                 }
 
                 <!-- Final Step: Review & Submit -->
                 @if (slugCurrentStepId() === 'review') {
-                  <div class="rounded-2xl border-2 border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 p-4 space-y-2.5 text-xs">
-                    <p class="font-bold text-sm text-[#0F172A]">Confirm Your Registration</p>
-                    <p>Category: <strong>{{ selectedCatName() }}</strong></p>
-                    <p>Player 1: <strong>{{ regForm.controls.fullName.value }}</strong> ({{ regForm.controls.email.value }} · {{ regForm.controls.gender.value }})</p>
-                    @if (selectedCatFormat() === 'DOUBLES') {
-                      <p>
-                        Partner: <strong>{{ regForm.controls.partnerFullName.value }}</strong> ({{ regForm.controls.partnerEmail.value }})
-                        @if (regForm.controls.partnerClubName.value) {
-                          · {{ regForm.controls.partnerClubName.value }}
-                        }
-                      </p>
-                      @for (pf of visibleDynamicFields(); track pf.id) {
-                        @if (partnerCustomValues[pf.fieldKey]?.valueText || partnerCustomValues[pf.fieldKey]?.fileAssetId) {
-                          <p>Partner {{ pf.label }}: <strong>{{ partnerCustomValues[pf.fieldKey].valueText || 'File attached' }}</strong></p>
-                        }
+                  <div class="rounded-2xl border-2 border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 p-4 space-y-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+                      <p class="font-bold text-sm text-[#0F172A]">Confirm Your Registration</p>
+                      <button type="button" class="text-[#2563EB] font-semibold hover:underline cursor-pointer" (click)="goToSlugStepById('categories')">Change Categories</button>
+                    </div>
+                    <div class="rounded-xl border border-[#CBD5E1] bg-white divide-y divide-[#F1F5F9]">
+                      @for (sc of selectedSlugCategoriesList(); track sc.id) {
+                        <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex items-center gap-2 min-w-0">
+                            <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold" [class]="slugRoleInfo(sc).pillClass">
+                              {{ sc.matchFormat === 'DOUBLES' ? 'Pair' : 'Solo' }}
+                            </span>
+                            <span class="font-bold text-[#0F172A]">{{ sc.name }}</span>
+                          </div>
+                          @if (sc.matchFormat === 'DOUBLES') {
+                            <span class="font-semibold text-[#0F766E]">
+                              {{ regForm.controls.fullName.value.trim() || 'You' }}
+                              &amp;
+                              {{ getSlugPartnerDraft(sc.id).partnerWanted ? 'Open Partner Pool' : (getSlugPartnerDraft(sc.id).partnerFullName.trim() || 'Partner') }}
+                            </span>
+                          } @else {
+                            <span class="font-semibold text-[#1D4ED8]">Solo: {{ regForm.controls.fullName.value.trim() || 'You' }}</span>
+                          }
+                        </div>
                       }
-                    }
+                    </div>
+                    <p>Player 1: <strong>{{ regForm.controls.fullName.value }}</strong> ({{ regForm.controls.email.value }} · {{ regForm.controls.gender.value }})</p>
                   </div>
                 }
 
@@ -379,13 +590,34 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                       Next →
                     </button>
                   } @else {
-                    <button type="submit" [disabled]="regForm.invalid || regBusy() || !!mixedWarning()" class="tos-btn-primary px-4 py-2 text-xs cursor-pointer">
-                      {{ regBusy() ? 'Submitting...' : 'Submit Entry' }}
+                    <button
+                      type="submit"
+                      [disabled]="regForm.invalid || selectedSlugCategoryIds().length === 0 || regBusy() || !!anySlugMixedWarning() || !!anySlugSamePersonWarning()"
+                      class="tos-btn-primary px-4 py-2 text-xs cursor-pointer"
+                    >
+                      {{ regBusy() ? 'Submitting...' : (selectedSlugCategoryIds().length > 1 ? 'Register for ' + selectedSlugCategoryIds().length + ' Categories' : 'Submit Entry') }}
                     </button>
                   }
                 </div>
               </form>
 
+              @if (multiRegResult(); as mres) {
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 space-y-2.5 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="font-bold text-[#0F172A]">Multi-Category Registration Submitted! Primary Code: <span class="font-mono text-[#0755FF]">{{ mres.primaryRegistrationCode }}</span></p>
+                    <app-tos-status-badge [label]="mres.registrations.length + ' CATEGORIES'" tone="success" />
+                  </div>
+                  <div class="grid gap-2 sm:grid-cols-2">
+                    @for (item of mres.registrations; track item.registrationCode) {
+                      <div class="rounded-lg border border-emerald-200 bg-white p-2.5 space-y-0.5">
+                        <p class="font-bold text-[#0F172A]">{{ item.categoryName }}</p>
+                        <p class="font-mono text-[#0755FF] font-semibold">{{ item.registrationCode }}</p>
+                        <p class="text-[#475569]">Status: <strong>{{ item.status }}</strong> · Payment: <strong>{{ item.paymentStatus }}</strong></p>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
               @if (regResult(); as res) {
                 <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2 text-xs">
                   <p class="font-bold text-[#0F172A]">Registration Code: <span class="font-mono text-[#0755FF]">{{ res.registrationCode }}</span></p>
@@ -527,21 +759,24 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected readonly regError = signal('');
   protected readonly slugStepError = signal('');
   protected readonly rawSlugStepIndex = signal(0);
+  protected readonly selectedSlugCategoryIds = signal<string[]>([]);
   protected readonly uploadingSlugScope = signal<'player' | 'partner' | null>(null);
+  protected readonly uploadingSlugPartnerCatId = signal<string | null>(null);
   protected readonly uploadingSlugFieldKey = signal<string | null>(null);
   protected readonly slugEligibilityCheck = signal<EligibilityPreCheckResponse | null>(null);
   protected readonly regResult = signal<PublicRegistrationResponse | null>(null);
+  protected readonly multiRegResult = signal<MultiCategoryRegistrationResponse | null>(null);
   private es?: EventSource;
   private slugEligibilityTimer?: ReturnType<typeof setTimeout>;
   protected customValues: Record<string, CustomValueInput> = {};
-  protected partnerCustomValues: Record<string, CustomValueInput> = {};
+  protected slugPartnerByCategory: Record<string, PartnerDraftEntry> = {};
 
   protected readonly slugWizardSteps = computed(() => {
     const steps: { id: 'categories' | 'player' | 'partner' | 'review'; label: string }[] = [
       { id: 'categories', label: 'Category' },
       { id: 'player', label: 'Player 1' },
     ];
-    if (this.selectedCatFormat() === 'DOUBLES') {
+    if (this.selectedSlugDoublesCategories().length > 0) {
       steps.push({ id: 'partner', label: 'Partner' });
     }
     steps.push({ id: 'review', label: 'Confirm' });
@@ -556,13 +791,67 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     return this.slugWizardSteps()[this.slugStepIndex()]?.id ?? 'categories';
   });
 
-  protected selectedCatName(): string {
-    const cid = this.regForm.controls.categoryId.value;
-    return this.detail()?.categories.find((c) => c.id === cid)?.name ?? '';
+  protected readonly selectedSlugCategoriesList = computed<PublicCategoryDto[]>(() => {
+    const ids = new Set(this.selectedSlugCategoryIds());
+    return (this.detail()?.categories ?? []).filter((c) => ids.has(c.id));
+  });
+
+  protected readonly selectedSlugDoublesCategories = computed<PublicCategoryDto[]>(() => {
+    return this.selectedSlugCategoriesList().filter((c) => c.matchFormat === 'DOUBLES');
+  });
+
+  protected slugRoleInfo(cat: PublicCategoryDto) {
+    return describeCategoryRole(cat);
+  }
+
+  protected isSlugCatMixed(cat: PublicCategoryDto): boolean {
+    return isCategoryMixedFormat(cat);
+  }
+
+  protected isSlugCategorySelected(cid: string): boolean {
+    return this.selectedSlugCategoryIds().includes(cid);
+  }
+
+  protected effectiveSlugMaxDisplay(): string | null {
+    return effectiveCategoryMaxDisplay(this.detail()?.categoryLimitRule);
+  }
+
+  protected slugCategoryBlockReason(candidateId: string): string | null {
+    return checkCategoryBlockReason(
+      this.detail()?.categoryLimitRule,
+      this.selectedSlugCategoryIds(),
+      candidateId,
+    );
+  }
+
+  protected toggleSlugCategorySelection(cat: PublicCategoryDto, checked: boolean): void {
+    if (checked) {
+      const blk = this.slugCategoryBlockReason(cat.id);
+      if (blk) {
+        this.slugStepError.set(blk);
+        return;
+      }
+      this.selectedSlugCategoryIds.update((curr) => (curr.includes(cat.id) ? curr : [...curr, cat.id]));
+      this.regForm.patchValue({ categoryId: cat.id });
+    } else {
+      this.selectedSlugCategoryIds.update((curr) => curr.filter((x) => x !== cat.id));
+      const rem = this.selectedSlugCategoryIds();
+      this.regForm.patchValue({ categoryId: rem[0] ?? '' });
+    }
+    this.slugStepError.set('');
+    this.scheduleSlugPreCheck();
   }
 
   protected goToSlugStep(idx: number): void {
     if (idx <= this.slugStepIndex() && idx >= 0) {
+      this.slugStepError.set('');
+      this.rawSlugStepIndex.set(idx);
+    }
+  }
+
+  protected goToSlugStepById(id: 'categories' | 'player' | 'partner' | 'review'): void {
+    const idx = this.slugWizardSteps().findIndex((s) => s.id === id);
+    if (idx >= 0) {
       this.slugStepError.set('');
       this.rawSlugStepIndex.set(idx);
     }
@@ -576,8 +865,8 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
   protected nextSlugStep(): void {
     this.slugStepError.set('');
     const cur = this.slugCurrentStepId();
-    if (cur === 'categories' && !this.regForm.controls.categoryId.value) {
-      this.slugStepError.set('Select a competition category.');
+    if (cur === 'categories' && this.selectedSlugCategoryIds().length === 0) {
+      this.slugStepError.set('Select at least one competition category.');
       return;
     }
     if (cur === 'player') {
@@ -613,32 +902,41 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
       }
     }
     if (cur === 'partner') {
-      const c = this.regForm.controls;
-      if (!c.partnerFullName.value.trim() || !c.partnerEmail.value.trim()) {
-        this.slugStepError.set('Enter Partner Full Name and Partner Email.');
-        return;
-      }
-      const mw = this.mixedWarning();
-      if (mw) {
-        this.slugStepError.set(mw);
-        return;
-      }
-      for (const pf of this.visibleDynamicFields()) {
-        if (!pf.required) continue;
-        const pVal = this.partnerCustomValues[pf.fieldKey];
-        const pOk =
-          pf.fieldType === 'FILE' || pf.fieldType === 'IMAGE'
-            ? !!pVal?.fileAssetId
-            : !!(pVal?.valueText && pVal.valueText.trim());
-        if (!pOk) {
-          this.slugStepError.set(`Please complete required partner field: ${pf.label}`);
-          return;
+      for (const dCat of this.selectedSlugDoublesCategories()) {
+        const pd = this.getSlugPartnerDraft(dCat.id);
+        if (!pd.partnerWanted) {
+          if (!pd.partnerFullName.trim() || !pd.partnerEmail.trim()) {
+            this.slugStepError.set(`Enter Partner Full Name and Partner Email for ${dCat.name} (or check "Need a partner").`);
+            return;
+          }
+          const spw = this.samePersonSlugPartnerWarningFor(dCat);
+          if (spw) {
+            this.slugStepError.set(spw);
+            return;
+          }
+          const mw = this.mixedSlugGenderWarningFor(dCat);
+          if (mw) {
+            this.slugStepError.set(mw);
+            return;
+          }
+          for (const pf of this.slugPartnerDynamicFieldsFor(dCat)) {
+            if (!pf.required) continue;
+            const pVal = pd.customValues[pf.fieldKey];
+            const pOk =
+              pf.fieldType === 'FILE' || pf.fieldType === 'IMAGE'
+                ? !!pVal?.fileAssetId
+                : !!(pVal?.valueText && pVal.valueText.trim());
+            if (!pOk) {
+              this.slugStepError.set(`Please complete required partner field (${dCat.name}): ${pf.label}`);
+              return;
+            }
+          }
+          const partIssues = this.slugPartnerIssuesFor(dCat.id);
+          if (partIssues.length > 0) {
+            this.slugStepError.set(`${partIssues[0].title}: ${partIssues[0].message}`);
+            return;
+          }
         }
-      }
-      const partIssues = this.slugPartnerIssues();
-      if (partIssues.length > 0) {
-        this.slugStepError.set(`${partIssues[0].title}: ${partIssues[0].message}`);
-        return;
       }
     }
     const maxIdx = this.slugWizardSteps().length - 1;
@@ -663,29 +961,157 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     partnerClubName: [''],
   });
 
-  protected selectedCatFormat(): string {
-    const cid = this.regForm.controls.categoryId.value;
-    return this.detail()?.categories.find((c) => c.id === cid)?.matchFormat ?? 'SINGLES';
+  protected getSlugPartnerDraft(cid: string): PartnerDraftEntry {
+    if (!this.slugPartnerByCategory[cid]) {
+      const cat = this.detail()?.categories.find((c) => c.id === cid);
+      const g1 = this.regForm.controls.gender.value;
+      const defGender =
+        cat?.discipline === 'WD' ? 'FEMALE' : cat?.discipline === 'MD' ? 'MALE' : g1 === 'MALE' ? 'FEMALE' : 'MALE';
+      this.slugPartnerByCategory[cid] = {
+        partnerFullName: '',
+        partnerEmail: '',
+        partnerPhone: '',
+        partnerDateOfBirth: '',
+        partnerGender: defGender,
+        partnerClubName: '',
+        partnerWanted: false,
+        partnerNotes: '',
+        teamName: '',
+        customValues: {},
+      };
+    }
+    return this.slugPartnerByCategory[cid];
   }
 
-  protected isMixedCategory(): boolean {
-    const cid = this.regForm.controls.categoryId.value;
-    const cat = this.detail()?.categories.find((c) => c.id === cid);
-    return !!cat && cat.matchFormat === 'DOUBLES' && (cat.discipline === 'XD' || cat.discipline === 'WRXD' || cat.name.toLowerCase().includes('mixed'));
+  protected updateSlugPartnerDraft(cid: string, patch: Partial<PartnerDraftEntry>): void {
+    const cur = this.getSlugPartnerDraft(cid);
+    this.slugPartnerByCategory = { ...this.slugPartnerByCategory, [cid]: { ...cur, ...patch } };
+    this.scheduleSlugPreCheck();
   }
 
-  protected mixedWarning(): string | null {
-    if (!this.isMixedCategory()) return null;
+  protected samePersonSlugPartnerWarningFor(cat: PublicCategoryDto): string | null {
+    const d = this.getSlugPartnerDraft(cat.id);
+    const v = this.regForm.getRawValue();
+    return detectSamePersonPartnerConflict(
+      { fullName: v.fullName, email: v.email, phone: v.phone },
+      { email: d.partnerEmail, phone: d.partnerPhone, partnerWanted: d.partnerWanted },
+      cat.name,
+    );
+  }
+
+  protected anySlugSamePersonWarning(): string | null {
+    for (const c of this.selectedSlugDoublesCategories()) {
+      const msg = this.samePersonSlugPartnerWarningFor(c);
+      if (msg) return msg;
+    }
+    return null;
+  }
+
+  protected mixedSlugGenderWarningFor(cat: PublicCategoryDto): string | null {
+    const d = this.getSlugPartnerDraft(cat.id);
+    if (!isCategoryMixedFormat(cat) || d.partnerWanted) return null;
     const g1 = this.regForm.controls.gender.value;
-    const g2 = this.regForm.controls.partnerGender.value;
+    const g2 = d.partnerGender;
     if ((g1 === 'MALE' && g2 === 'FEMALE') || (g1 === 'FEMALE' && g2 === 'MALE')) return null;
-    return 'Mixed Doubles requires one Male player and one Female player.';
+    return `Mixed Doubles (${cat.name}) requires one Male player and one Female player.`;
+  }
+
+  protected anySlugMixedWarning(): string | null {
+    for (const c of this.selectedSlugDoublesCategories()) {
+      const msg = this.mixedSlugGenderWarningFor(c);
+      if (msg) return msg;
+    }
+    return null;
+  }
+
+  protected copyableSlugPartnerSourceFor(targetCid: string): PublicCategoryDto | null {
+    for (const c of this.selectedSlugDoublesCategories()) {
+      if (c.id === targetCid) continue;
+      const d = this.slugPartnerByCategory[c.id];
+      if (d && !d.partnerWanted && d.partnerFullName.trim() && d.partnerEmail.trim()) return c;
+    }
+    return null;
+  }
+
+  protected copySlugPartnerFrom(sourceCid: string, targetCid: string): void {
+    const src = this.getSlugPartnerDraft(sourceCid);
+    const targetCat = this.detail()?.categories.find((c) => c.id === targetCid);
+    const g1 = this.regForm.controls.gender.value;
+    const expectedMixedGender =
+      targetCat && isCategoryMixedFormat(targetCat) ? (g1 === 'MALE' ? 'FEMALE' : 'MALE') : src.partnerGender;
+    this.updateSlugPartnerDraft(targetCid, {
+      partnerWanted: false,
+      teamName: src.teamName,
+      partnerFullName: src.partnerFullName,
+      partnerEmail: src.partnerEmail,
+      partnerPhone: src.partnerPhone,
+      partnerDateOfBirth: src.partnerDateOfBirth,
+      partnerGender: expectedMixedGender,
+      partnerClubName: src.partnerClubName,
+      customValues: { ...src.customValues },
+    });
   }
 
   protected visibleDynamicFields(): DynamicFormFieldDto[] {
     const fields = this.detail()?.formFields ?? [];
-    const cid = this.regForm.controls.categoryId.value;
-    return fields.filter((f) => !f.categoryId || f.categoryId === cid);
+    const selectedSet = new Set(this.selectedSlugCategoryIds());
+    const byKey = new Map<string, DynamicFormFieldDto>();
+    for (const f of fields) {
+      if (!f.categoryId) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    for (const f of fields) {
+      if (f.categoryId && selectedSet.has(f.categoryId)) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    return [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  protected slugPartnerDynamicFieldsFor(cat: PublicCategoryDto): DynamicFormFieldDto[] {
+    const fields = this.detail()?.formFields ?? [];
+    const byKey = new Map<string, DynamicFormFieldDto>();
+    for (const f of fields) {
+      if (!f.categoryId) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    for (const f of fields) {
+      if (f.categoryId === cat.id) byKey.set(f.fieldKey.toLowerCase(), f);
+    }
+    return [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  protected updateSlugPartnerCustomValues(cid: string, values: Record<string, CustomValueInput>): void {
+    this.updateSlugPartnerDraft(cid, { customValues: values });
+  }
+
+  protected uploadSlugPartnerFile(cid: string, sel: DynamicFileSelection): void {
+    const slug = this.detail()?.slug;
+    if (!slug) return;
+    this.uploadingSlugScope.set('partner');
+    this.uploadingSlugPartnerCatId.set(cid);
+    this.uploadingSlugFieldKey.set(sel.fieldKey);
+    this.regError.set('');
+    this.api.uploadSlugFile(slug, sel.file, sel.maxFileMb).subscribe({
+      next: (uploaded) => {
+        const cur = this.getSlugPartnerDraft(cid);
+        this.updateSlugPartnerDraft(cid, {
+          customValues: {
+            ...cur.customValues,
+            [sel.fieldKey]: {
+              fieldKey: sel.fieldKey,
+              valueText: uploaded.filename,
+              fileAssetId: uploaded.assetId,
+            },
+          },
+        });
+        this.uploadingSlugScope.set(null);
+        this.uploadingSlugPartnerCatId.set(null);
+        this.uploadingSlugFieldKey.set(null);
+      },
+      error: (err) => {
+        this.uploadingSlugScope.set(null);
+        this.uploadingSlugPartnerCatId.set(null);
+        this.uploadingSlugFieldKey.set(null);
+        this.regError.set(err?.error?.detail ?? 'File upload failed.');
+      },
+    });
   }
 
   protected uploadSlugFile(scope: 'player' | 'partner', sel: DynamicFileSelection): void {
@@ -703,8 +1129,6 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         };
         if (scope === 'player') {
           this.customValues = { ...this.customValues, [sel.fieldKey]: entry };
-        } else {
-          this.partnerCustomValues = { ...this.partnerCustomValues, [sel.fieldKey]: entry };
         }
         this.uploadingSlugScope.set(null);
         this.uploadingSlugFieldKey.set(null);
@@ -721,8 +1145,10 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     return (this.slugEligibilityCheck()?.issues ?? []).filter((i) => i.scope === 'PLAYER' && i.severity === 'ERROR');
   }
 
-  protected slugPartnerIssues() {
-    return (this.slugEligibilityCheck()?.issues ?? []).filter((i) => i.scope === 'PARTNER' && i.severity === 'ERROR');
+  protected slugPartnerIssuesFor(cid: string) {
+    return (this.slugEligibilityCheck()?.issues ?? []).filter(
+      (i) => i.scope === 'PARTNER' && i.severity === 'ERROR' && (!i.categoryId || i.categoryId === cid),
+    );
   }
 
   protected scheduleSlugPreCheck(): void {
@@ -734,9 +1160,11 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     const t = this.detail();
     if (!t || this.section() !== 'register') return;
     const raw = this.regForm.getRawValue();
+    const firstDouble = this.selectedSlugDoublesCategories()[0];
+    const pd = firstDouble ? this.getSlugPartnerDraft(firstDouble.id) : null;
     this.api
       .checkSlugEligibility(t.slug, {
-        selectedCategoryIds: raw.categoryId ? [raw.categoryId] : [],
+        selectedCategoryIds: this.selectedSlugCategoryIds(),
         fullName: raw.fullName,
         email: raw.email,
         phone: raw.phone,
@@ -744,17 +1172,17 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         dateOfBirth: raw.dateOfBirth || null,
         clubName: raw.clubName,
         customValues: Object.values(this.customValues),
-        partner:
-          this.selectedCatFormat() === 'DOUBLES'
-            ? {
-                fullName: raw.partnerFullName,
-                email: raw.partnerEmail,
-                phone: raw.partnerPhone,
-                gender: raw.partnerGender,
-                dateOfBirth: raw.partnerDateOfBirth || null,
-                customValues: Object.values(this.partnerCustomValues),
-              }
-            : undefined,
+        partner: pd
+          ? {
+              fullName: pd.partnerFullName,
+              email: pd.partnerEmail,
+              phone: pd.partnerPhone,
+              gender: pd.partnerGender,
+              dateOfBirth: pd.partnerDateOfBirth || null,
+              partnerWanted: pd.partnerWanted,
+              customValues: Object.values(pd.customValues),
+            }
+          : undefined,
       })
       .subscribe({
         next: (res) => this.slugEligibilityCheck.set(res),
@@ -779,7 +1207,8 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
         this.title.setTitle(`${t.name} — ScoreBracket`);
         this.meta.updateTag({ property: 'og:title', content: t.name });
         this.meta.updateTag({ name: 'description', content: `${t.name} in ${t.city || 'India'}` });
-        if (t.categories.length > 0 && !this.regForm.getRawValue().categoryId) {
+        if (t.categories.length > 0 && this.selectedSlugCategoryIds().length === 0) {
+          this.selectedSlugCategoryIds.set([t.categories[0].id]);
           this.regForm.patchValue({ categoryId: t.categories[0].id });
         }
         this.runSlugPreCheck();
@@ -807,39 +1236,101 @@ export class PublicTournamentPage implements OnInit, OnDestroy {
     if (this.slugEligibilityTimer) clearTimeout(this.slugEligibilityTimer);
   }
 
+  private buildSlugPartnerCustomValues(cid: string): CustomValueInput[] {
+    const pd = this.getSlugPartnerDraft(cid);
+    if (pd.partnerWanted) return [];
+    return Object.values(pd.customValues).filter(
+      (item) => (item.valueText != null && item.valueText.trim().length > 0) || !!item.fileAssetId,
+    );
+  }
+
   protected submitRegistration(): void {
     const t = this.detail();
-    if (!t || this.regForm.invalid) return;
+    const ids = this.selectedSlugCategoryIds();
+    if (!t || this.regForm.invalid || ids.length === 0) return;
     this.regBusy.set(true);
     this.regError.set('');
     const raw = this.regForm.getRawValue();
-    const partnerCustom = Object.values(this.partnerCustomValues).filter(
-      (item) => (item.valueText != null && item.valueText.trim().length > 0) || !!item.fileAssetId,
-    );
-    this.api
-      .registerPlayer(t.slug, {
-        ...raw,
-        dateOfBirth: raw.dateOfBirth || null,
-        teamName: raw.teamName || undefined,
-        partnerFullName: raw.partnerFullName || undefined,
-        partnerEmail: raw.partnerEmail || undefined,
-        partnerPhone: raw.partnerPhone || undefined,
-        partnerDateOfBirth: raw.partnerDateOfBirth || null,
-        partnerGender: raw.partnerGender || undefined,
-        partnerClubName: raw.partnerClubName.trim() || undefined,
-        customValues: Object.values(this.customValues),
+
+    if (ids.length === 1) {
+      const singleId = ids[0];
+      const cat = t.categories.find((c) => c.id === singleId);
+      const pd = cat?.matchFormat === 'DOUBLES' ? this.getSlugPartnerDraft(singleId) : null;
+      const partnerCustom = pd && !pd.partnerWanted ? this.buildSlugPartnerCustomValues(singleId) : [];
+      this.api
+        .registerPlayer(t.slug, {
+          categoryId: singleId,
+          fullName: raw.fullName.trim(),
+          email: raw.email.trim(),
+          phone: raw.phone.trim() || undefined,
+          dateOfBirth: raw.dateOfBirth || null,
+          gender: raw.gender,
+          clubName: raw.clubName.trim() || undefined,
+          teamName: pd ? (pd.teamName.trim() || undefined) : undefined,
+          partnerFullName: pd && !pd.partnerWanted ? (pd.partnerFullName.trim() || undefined) : undefined,
+          partnerEmail: pd && !pd.partnerWanted ? (pd.partnerEmail.trim() || undefined) : undefined,
+          partnerPhone: pd && !pd.partnerWanted ? (pd.partnerPhone.trim() || undefined) : undefined,
+          partnerDateOfBirth: pd && !pd.partnerWanted ? (pd.partnerDateOfBirth || null) : null,
+          partnerGender: pd ? pd.partnerGender : undefined,
+          partnerClubName: pd && !pd.partnerWanted ? (pd.partnerClubName.trim() || undefined) : undefined,
+          partnerWanted: pd ? pd.partnerWanted : undefined,
+          partnerNotes: pd ? (pd.partnerNotes.trim() || undefined) : undefined,
+          customValues: Object.values(this.customValues),
+          partnerCustomValues: partnerCustom.length > 0 ? partnerCustom : undefined,
+        })
+        .subscribe({
+          next: (res) => {
+            this.regResult.set(res);
+            this.regBusy.set(false);
+          },
+          error: (err) => {
+            this.regBusy.set(false);
+            this.regError.set(err?.error?.detail ?? 'Registration failed.');
+          },
+        });
+      return;
+    }
+
+    const categoryEntries = ids.map((cid) => {
+      const cat = t.categories.find((c) => c.id === cid);
+      const pd = cat?.matchFormat === 'DOUBLES' ? this.getSlugPartnerDraft(cid) : null;
+      const partnerCustom = pd && !pd.partnerWanted ? this.buildSlugPartnerCustomValues(cid) : [];
+      return {
+        categoryId: cid,
+        partnerFullName: pd && !pd.partnerWanted ? (pd.partnerFullName.trim() || undefined) : undefined,
+        partnerEmail: pd && !pd.partnerWanted ? (pd.partnerEmail.trim() || undefined) : undefined,
+        partnerPhone: pd && !pd.partnerWanted ? (pd.partnerPhone.trim() || undefined) : undefined,
+        partnerDateOfBirth: pd && !pd.partnerWanted ? (pd.partnerDateOfBirth || null) : null,
+        partnerGender: pd ? pd.partnerGender : undefined,
+        partnerClubName: pd && !pd.partnerWanted ? (pd.partnerClubName.trim() || undefined) : undefined,
+        partnerWanted: pd ? pd.partnerWanted : undefined,
+        partnerNotes: pd ? (pd.partnerNotes.trim() || undefined) : undefined,
+        teamName: pd ? (pd.teamName.trim() || undefined) : undefined,
         partnerCustomValues: partnerCustom.length > 0 ? partnerCustom : undefined,
+      };
+    });
+
+    this.api
+      .registerMultiCategory(t.slug, {
+        fullName: raw.fullName.trim(),
+        email: raw.email.trim(),
+        phone: raw.phone.trim() || undefined,
+        dateOfBirth: raw.dateOfBirth || null,
+        gender: raw.gender,
+        clubName: raw.clubName.trim() || undefined,
+        customValues: Object.values(this.customValues),
+        categoryEntries,
       })
       .subscribe({
-      next: (res) => {
-        this.regResult.set(res);
-        this.regBusy.set(false);
-      },
-      error: (err) => {
-        this.regBusy.set(false);
-        this.regError.set(err?.error?.detail ?? 'Registration failed.');
-      },
-    });
+        next: (mres) => {
+          this.multiRegResult.set(mres);
+          this.regBusy.set(false);
+        },
+        error: (err) => {
+          this.regBusy.set(false);
+          this.regError.set(err?.error?.detail ?? 'Multi-category registration failed.');
+        },
+      });
   }
 
   protected paySandbox(res: PublicRegistrationResponse): void {
