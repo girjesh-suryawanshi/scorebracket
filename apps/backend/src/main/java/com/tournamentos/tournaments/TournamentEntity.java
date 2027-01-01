@@ -99,6 +99,12 @@ class TournamentEntity {
     @Column(name = "check_in_enabled", nullable = false)
     private boolean checkInEnabled = true;
 
+    @Column(name = "player_self_edit_enabled", nullable = false)
+    private boolean playerSelfEditEnabled = true;
+
+    @Column(name = "player_edit_deadline")
+    private Instant playerEditDeadline;
+
     @Column(name = "separation_config_json", columnDefinition = "TEXT")
     private String separationConfigJson;
 
@@ -220,6 +226,8 @@ class TournamentEntity {
     boolean isAllowWaitlist() { return allowWaitlist; }
     boolean isPublicTournament() { return publicTournament; }
     boolean isCheckInEnabled() { return checkInEnabled; }
+    boolean isPlayerSelfEditEnabled() { return playerSelfEditEnabled; }
+    Instant getPlayerEditDeadline() { return playerEditDeadline; }
     String getSeparationConfigJson() { return separationConfigJson; }
     String getClubOptionsJson() { return clubOptionsJson; }
     UUID getBannerAssetId() { return bannerAssetId; }
@@ -257,6 +265,8 @@ class TournamentEntity {
     void setAllowWaitlist(boolean allowWaitlist) { this.allowWaitlist = allowWaitlist; }
     void setPublicTournament(boolean publicTournament) { this.publicTournament = publicTournament; }
     void setCheckInEnabled(boolean checkInEnabled) { this.checkInEnabled = checkInEnabled; }
+    void setPlayerSelfEditEnabled(boolean playerSelfEditEnabled) { this.playerSelfEditEnabled = playerSelfEditEnabled; }
+    void setPlayerEditDeadline(Instant playerEditDeadline) { this.playerEditDeadline = playerEditDeadline; }
     void setSeparationConfigJson(String separationConfigJson) { this.separationConfigJson = separationConfigJson; }
     void setClubOptionsJson(String clubOptionsJson) { this.clubOptionsJson = clubOptionsJson; }
     void setBannerAssetId(UUID bannerAssetId) { this.bannerAssetId = bannerAssetId; }

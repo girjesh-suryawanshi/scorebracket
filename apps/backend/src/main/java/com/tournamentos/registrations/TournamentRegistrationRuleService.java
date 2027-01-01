@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -112,6 +113,15 @@ public class TournamentRegistrationRuleService {
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CategoryExceptionRuleConfig(
+            String id,
+            UUID categoryId,
+            String label,
+            boolean bypassAgeCriteria,
+            boolean exemptFromMaxLimit
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record CategoryLimitRuleConfig(
             boolean enabled,
             Integer maxCategoriesPerPlayer,
@@ -120,7 +130,8 @@ public class TournamentRegistrationRuleService {
             List<UUID> eligibleCategoryIds,
             List<RestrictedCombinationConfig> restrictedCombinations,
             List<PerCategoryParticipationRuleConfig> perCategoryRules,
-            List<ParticipationOverrideRuleConfig> segmentOverrides
+            List<ParticipationOverrideRuleConfig> segmentOverrides,
+            List<CategoryExceptionRuleConfig> categoryExceptions
     ) {
         public CategoryLimitRuleConfig(
                 boolean enabled,
@@ -130,7 +141,7 @@ public class TournamentRegistrationRuleService {
                 List<UUID> eligibleCategoryIds,
                 List<RestrictedCombinationConfig> restrictedCombinations
         ) {
-            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, List.of(), List.of());
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, List.of(), List.of(), List.of());
         }
 
         public CategoryLimitRuleConfig(
@@ -142,11 +153,24 @@ public class TournamentRegistrationRuleService {
                 List<RestrictedCombinationConfig> restrictedCombinations,
                 List<PerCategoryParticipationRuleConfig> perCategoryRules
         ) {
-            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, perCategoryRules, List.of());
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, perCategoryRules, List.of(), List.of());
+        }
+
+        public CategoryLimitRuleConfig(
+                boolean enabled,
+                Integer maxCategoriesPerPlayer,
+                String limitScope,
+                Map<String, Integer> groupMaxLimits,
+                List<UUID> eligibleCategoryIds,
+                List<RestrictedCombinationConfig> restrictedCombinations,
+                List<PerCategoryParticipationRuleConfig> perCategoryRules,
+                List<ParticipationOverrideRuleConfig> segmentOverrides
+        ) {
+            this(enabled, maxCategoriesPerPlayer, limitScope, groupMaxLimits, eligibleCategoryIds, restrictedCombinations, perCategoryRules, segmentOverrides, List.of());
         }
 
         public static CategoryLimitRuleConfig unlimitedDefault() {
-            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of(), List.of(), List.of());
+            return new CategoryLimitRuleConfig(false, null, "TOURNAMENT", Map.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         }
     }
 
@@ -553,6 +577,37 @@ public class TournamentRegistrationRuleService {
      * Enforces configured maximum categories per player, group caps, and restricted category combinations.
      */
     @Transactional(readOnly = true)
+    public boolean isCategoryAgeBypassed(UUID orgId, UUID tournamentId, UUID categoryId) {
+        if (categoryId == null) return false;
+        Map<String, Object> t = requireTournament(orgId, tournamentId);
+        CategoryLimitRuleConfig lRule = parseLimitRule(asString(t.get("category_limit_rule_json")));
+        return isAgeBypassed(lRule, categoryId);
+    }
+
+    public boolean isAgeBypassed(CategoryLimitRuleConfig lRule, UUID categoryId) {
+        if (lRule == null || !lRule.enabled() || categoryId == null || lRule.categoryExceptions() == null) return false;
+        return lRule.categoryExceptions().stream()
+                .anyMatch(ex -> ex != null && categoryId.equals(ex.categoryId()) && ex.bypassAgeCriteria());
+    }
+
+    public boolean isExemptFromMaxLimit(CategoryLimitRuleConfig lRule, UUID categoryId) {
+        if (lRule == null || !lRule.enabled() || categoryId == null || lRule.categoryExceptions() == null) return false;
+        return lRule.categoryExceptions().stream()
+                .anyMatch(ex -> ex != null && categoryId.equals(ex.categoryId()) && ex.exemptFromMaxLimit());
+    }
+
+    private int countCountedCategories(CategoryLimitRuleConfig lRule, Collection<UUID> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) return 0;
+        int count = 0;
+        for (UUID cid : categoryIds) {
+            if (cid != null && !isExemptFromMaxLimit(lRule, cid)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Transactional(readOnly = true)
     public void validateCategoryParticipationLimits(
             UUID orgId,
             UUID tournamentId,
@@ -598,14 +653,16 @@ public class TournamentRegistrationRuleService {
         }
 
         EffectiveLimitPolicy policy = resolveEffectivePolicyForPlayerId(orgId, playerId, lRule, Set.of(targetCategoryId));
-        if (!policy.unlimited && policy.maxCategories != null && existingCatIds.size() >= policy.maxCategories) {
-            int remaining = Math.max(0, policy.maxCategories - existingCatIds.size());
-            String catsList = maskPrivateInfo ? existingCatIds.size() + " categories" : String.join(", ", existingCatNames);
+        boolean targetExempt = isExemptFromMaxLimit(lRule, targetCategoryId);
+        int countedExisting = countCountedCategories(lRule, existingCatIds);
+        if (!targetExempt && !policy.unlimited && policy.maxCategories != null && countedExisting >= policy.maxCategories) {
+            int remaining = Math.max(0, policy.maxCategories - countedExisting);
+            String catsList = maskPrivateInfo ? countedExisting + " categories" : String.join(", ", existingCatNames);
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     subjectLabel + " has reached the limit under " + policy.ruleLabel + " (max " + policy.maxCategories
                             + " categories; currently registered in " + catsList + "; " + remaining + " slots remaining).");
         }
-        if (policy.allowedCategoryIds != null && !policy.allowedCategoryIds.isEmpty()
+        if (!targetExempt && policy.allowedCategoryIds != null && !policy.allowedCategoryIds.isEmpty()
                 && !policy.allowedCategoryIds.contains(targetCategoryId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     subjectLabel + ": Selected category is not permitted under " + policy.ruleLabel + ".");
@@ -714,15 +771,16 @@ public class TournamentRegistrationRuleService {
         EffectiveLimitPolicy policy = resolveEffectivePolicyForPlayerId(orgId, playerId, lRule, combinedIds);
         if (policy.allowedCategoryIds != null && !policy.allowedCategoryIds.isEmpty()) {
             for (UUID cid : combinedIds) {
-                if (!policy.allowedCategoryIds.contains(cid)) {
+                if (!isExemptFromMaxLimit(lRule, cid) && !policy.allowedCategoryIds.contains(cid)) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             subjectLabel + ": One or more selected categories are not permitted under " + policy.ruleLabel + ".");
                 }
             }
         }
-        if (!policy.unlimited && policy.maxCategories != null && combinedIds.size() > policy.maxCategories) {
+        int countedTotal = countCountedCategories(lRule, combinedIds);
+        if (!policy.unlimited && policy.maxCategories != null && countedTotal > policy.maxCategories) {
             String msg = subjectLabel + " can register in at most " + policy.maxCategories
-                    + " categories under " + policy.ruleLabel + " (" + combinedIds.size() + " selected"
+                    + " categories under " + policy.ruleLabel + " (" + countedTotal + " counted categories selected"
                     + (maskPrivateInfo ? ")." : " including existing entries).");
             throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
         }
@@ -1373,6 +1431,20 @@ public class TournamentRegistrationRuleService {
             }
             limitDesc = limitDesc + " · Exceptions: " + String.join(" | ", segParts);
         }
+        if (lRule.enabled() && lRule.categoryExceptions() != null && !lRule.categoryExceptions().isEmpty()) {
+            List<String> catExParts = new ArrayList<>();
+            for (var ce : lRule.categoryExceptions()) {
+                if (ce == null) continue;
+                String lbl = (ce.label() != null && !ce.label().isBlank()) ? ce.label().trim() : "Category Exception";
+                List<String> flags = new ArrayList<>();
+                if (ce.bypassAgeCriteria()) flags.add("No Age Limit");
+                if (ce.exemptFromMaxLimit()) flags.add("Exempt from Cap");
+                catExParts.add(lbl + (flags.isEmpty() ? "" : " (" + String.join(", ", flags) + ")"));
+            }
+            if (!catExParts.isEmpty()) {
+                limitDesc = limitDesc + " · Open Rules: " + String.join(" | ", catExParts);
+            }
+        }
         return idDesc + " · " + limitDesc;
     }
 
@@ -1656,7 +1728,7 @@ public class TournamentRegistrationRuleService {
                     ));
                 }
             }
-            if (isVeteranCategory(cat.ageGroup(), cat.discipline()) && effectiveDob != null) {
+            if (!isAgeBypassed(lRule, cid) && isVeteranCategory(cat.ageGroup(), cat.discipline()) && effectiveDob != null) {
                 int age = Period.between(effectiveDob, LocalDate.now()).getYears();
                 if (age <= 45) {
                     issues.add(new EligibilityIssueDto(
@@ -1666,7 +1738,7 @@ public class TournamentRegistrationRuleService {
                     ));
                 }
             }
-            if (policy.allowedCategoryIds() != null && !policy.allowedCategoryIds().isEmpty()
+            if (!isExemptFromMaxLimit(lRule, cid) && policy.allowedCategoryIds() != null && !policy.allowedCategoryIds().isEmpty()
                     && !policy.allowedCategoryIds().contains(cid)) {
                 issues.add(new EligibilityIssueDto(
                         "ERROR", "PLAYER", cid, null,
@@ -1676,14 +1748,16 @@ public class TournamentRegistrationRuleService {
             }
         }
 
-        if (lRule.enabled() && !policy.unlimited() && policy.maxCategories() != null && combinedIds.size() > policy.maxCategories()) {
-            int rem = Math.max(0, policy.maxCategories() - existingCatIds.size());
+        int countedCombined = countCountedCategories(lRule, combinedIds);
+        int countedExisting = countCountedCategories(lRule, existingCatIds);
+        if (lRule.enabled() && !policy.unlimited() && policy.maxCategories() != null && countedCombined > policy.maxCategories()) {
+            int rem = Math.max(0, policy.maxCategories() - countedExisting);
             String existingText = existingCatNames.isEmpty()
                     ? "0 active categories"
-                    : existingCatIds.size() + " existing (" + String.join(", ", existingCatNames) + ")";
+                    : countedExisting + " existing (" + String.join(", ", existingCatNames) + ")";
             issues.add(new EligibilityIssueDto(
                     "ERROR", "PLAYER", null, idKeys.get(0),
-                    "Category limit exceeded (" + combinedIds.size() + " total vs max " + policy.maxCategories + ")",
+                    "Category limit exceeded (" + countedCombined + " total vs max " + policy.maxCategories + ")",
                     String.join(" + ", idLabels) + " currently has " + existingText + " and you selected "
                             + selectedIds.size() + " category(s). Under " + policy.ruleLabel() + ", maximum is "
                             + policy.maxCategories + " (" + rem + " new slot(s) remaining)."
@@ -1766,7 +1840,7 @@ public class TournamentRegistrationRuleService {
                             "Your Doubles partner is already registered in " + dCat.name() + "."
                     ));
                 }
-                if (isVeteranCategory(dCat.ageGroup(), dCat.discipline()) && partner.dateOfBirth() != null) {
+                if (!isAgeBypassed(lRule, dCid) && isVeteranCategory(dCat.ageGroup(), dCat.discipline()) && partner.dateOfBirth() != null) {
                     int p2Age = Period.between(partner.dateOfBirth(), LocalDate.now()).getYears();
                     if (p2Age <= 45) {
                         issues.add(new EligibilityIssueDto(
@@ -1777,7 +1851,8 @@ public class TournamentRegistrationRuleService {
                     }
                 }
             }
-            if (lRule.enabled() && !p2Policy.unlimited() && p2Policy.maxCategories() != null && p2Combined.size() > p2Policy.maxCategories()) {
+            int p2CountedCombined = countCountedCategories(lRule, p2Combined);
+            if (lRule.enabled() && !p2Policy.unlimited() && p2Policy.maxCategories() != null && p2CountedCombined > p2Policy.maxCategories()) {
                 issues.add(new EligibilityIssueDto(
                         "ERROR", "PARTNER", null, idKeys.get(0),
                         "Partner exceeds category limit (max " + p2Policy.maxCategories + ")",
@@ -1909,6 +1984,7 @@ public class TournamentRegistrationRuleService {
         String scope = raw.limitScope() == null || raw.limitScope().isBlank() ? "TOURNAMENT" : raw.limitScope().trim().toUpperCase(Locale.ROOT);
         List<PerCategoryParticipationRuleConfig> perCat = raw.perCategoryRules() != null ? raw.perCategoryRules() : List.of();
         List<ParticipationOverrideRuleConfig> segOverrides = raw.segmentOverrides() != null ? raw.segmentOverrides() : List.of();
+        List<CategoryExceptionRuleConfig> catExceptions = raw.categoryExceptions() != null ? raw.categoryExceptions() : List.of();
         return new CategoryLimitRuleConfig(
                 raw.enabled(),
                 raw.maxCategoriesPerPlayer(),
@@ -1917,7 +1993,8 @@ public class TournamentRegistrationRuleService {
                 raw.eligibleCategoryIds() != null ? raw.eligibleCategoryIds() : List.of(),
                 raw.restrictedCombinations() != null ? raw.restrictedCombinations() : List.of(),
                 perCat,
-                segOverrides
+                segOverrides,
+                catExceptions
         );
     }
 

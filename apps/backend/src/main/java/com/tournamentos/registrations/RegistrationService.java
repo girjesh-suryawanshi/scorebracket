@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -328,9 +329,10 @@ public class RegistrationService {
         }
 
         boolean maskPii = actorUserId == null;
-        playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline);
+        boolean bypassAgeCriteria = ruleService.isCategoryAgeBypassed(orgId, tournamentId, req.categoryId());
+        playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline, bypassAgeCriteria);
         var p1Dto = playerService.getPlayer(orgId, req.playerId());
-        dynamicFormService.verifyCustomEligibilityRules(p1Dto.gender(), p1Dto.dateOfBirth(), eligibilityRulesJson);
+        dynamicFormService.verifyCustomEligibilityRules(p1Dto.gender(), p1Dto.dateOfBirth(), eligibilityRulesJson, bypassAgeCriteria);
         if ("DOUBLES".equals(matchFormat)) {
             assertNoDuplicateDoublesPartner(req.categoryId(), req.playerId(), p1Dto.email(), p1Dto.phone());
         }
@@ -351,9 +353,9 @@ public class RegistrationService {
                 if (req.playerId().equals(req.partnerPlayerId())) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player 1 and Partner must be two distinct players.");
                 }
-                playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline);
+                playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline, bypassAgeCriteria);
                 var p2Dto = playerService.getPlayer(orgId, req.partnerPlayerId());
-                dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson);
+                dynamicFormService.verifyCustomEligibilityRules(p2Dto.gender(), p2Dto.dateOfBirth(), eligibilityRulesJson, bypassAgeCriteria);
                 assertNoDuplicateDoublesPartner(req.categoryId(), req.partnerPlayerId(), p2Dto.email(), p2Dto.phone());
                 enforceDuplicateRule(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), duplicateRule, "Partner player");
                 ruleService.validateCategoryParticipationLimits(orgId, tournamentId, req.categoryId(), req.partnerPlayerId(), null, "Partner player", maskPii);
@@ -666,10 +668,11 @@ public class RegistrationService {
         if ("DOUBLES".equalsIgnoreCase(reg.getEntryType()) && activeParts.size() < 2) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Doubles registration is missing a confirmed partner.");
         }
+        boolean bypassAge = ruleService.isCategoryAgeBypassed(orgId, tournamentId, reg.getCategoryId());
         for (var part : activeParts) {
-            playerService.verifyPlayerCategoryEligibility(orgId, part.getPlayerId(), ageGroup, discipline);
+            playerService.verifyPlayerCategoryEligibility(orgId, part.getPlayerId(), ageGroup, discipline, bypassAge);
             var pDto = playerService.getPlayer(orgId, part.getPlayerId());
-            dynamicFormService.verifyCustomEligibilityRules(pDto.gender(), pDto.dateOfBirth(), eligJson);
+            dynamicFormService.verifyCustomEligibilityRules(pDto.gender(), pDto.dateOfBirth(), eligJson, bypassAge);
             ruleService.validateCategoryParticipationLimits(
                     orgId, tournamentId, reg.getCategoryId(), part.getPlayerId(), registrationId, pDto.fullName(), false
             );
@@ -888,12 +891,13 @@ public class RegistrationService {
         String discipline = String.valueOf(catRow.get("discipline"));
         String eligibilityRulesJson = catRow.get("eligibility_rules_json") != null ? String.valueOf(catRow.get("eligibility_rules_json")) : null;
 
-        playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline);
-        playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline);
+        boolean bypassAge = ruleService.isCategoryAgeBypassed(orgId, tournamentId, reg.getCategoryId());
+        playerService.verifyPlayerCategoryEligibility(orgId, req.playerId(), ageGroup, discipline, bypassAge);
+        playerService.verifyPlayerCategoryEligibility(orgId, req.partnerPlayerId(), ageGroup, discipline, bypassAge);
         var p1 = playerService.getPlayer(orgId, req.playerId());
         var p2 = playerService.getPlayer(orgId, req.partnerPlayerId());
-        dynamicFormService.verifyCustomEligibilityRules(p1.gender(), p1.dateOfBirth(), eligibilityRulesJson);
-        dynamicFormService.verifyCustomEligibilityRules(p2.gender(), p2.dateOfBirth(), eligibilityRulesJson);
+        dynamicFormService.verifyCustomEligibilityRules(p1.gender(), p1.dateOfBirth(), eligibilityRulesJson, bypassAge);
+        dynamicFormService.verifyCustomEligibilityRules(p2.gender(), p2.dateOfBirth(), eligibilityRulesJson, bypassAge);
         validateDoublesGenderPairing(String.valueOf(catRow.get("name")), discipline, String.valueOf(catRow.get("gender")), p1.gender(), p2.gender());
 
         enforceDuplicateExcludingRegistration(reg.getCategoryId(), registrationId, req.playerId(), "Player 1");
@@ -926,6 +930,162 @@ public class RegistrationService {
         eligibilityRepo.save(new EligibilityRecordEntity(UUID.randomUUID(), registrationId, req.partnerPlayerId(), false, false, eligState));
 
         auditService.record(orgId, actorUserId, "REGISTRATION_TEAM_EDITED", "REGISTRATION", registrationId.toString(), null);
+        return toDto(reg);
+    }
+
+    public record PublicSelfEditCommand(
+            UUID player1Id,
+            UUID partnerPlayerId,
+            boolean partnerWanted,
+            String partnerNotes,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+    ) {}
+
+    @Transactional
+    public RegistrationDto applyPublicSelfEdit(
+            UUID orgId,
+            UUID tournamentId,
+            UUID registrationId,
+            PublicSelfEditCommand cmd
+    ) {
+        RegistrationEntity reg = findOwned(orgId, tournamentId, registrationId);
+        if ("WITHDRAWN".equals(reg.getStatus()) || "REJECTED".equals(reg.getStatus()) || "CANCELLED".equals(reg.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot edit registration in status " + reg.getStatus() + ".");
+        }
+        var catRow = jdbcTemplate.queryForMap(
+                """
+                SELECT c.name, c.discipline, c.gender, c.age_group, c.match_format, c.eligibility_rules_json
+                FROM tournament_categories c
+                WHERE c.id = ? AND c.tournament_id = ?
+                """,
+                reg.getCategoryId(), tournamentId
+        );
+        String catName = String.valueOf(catRow.get("name"));
+        String discipline = String.valueOf(catRow.get("discipline"));
+        String catGender = String.valueOf(catRow.get("gender"));
+        String ageGroup = String.valueOf(catRow.get("age_group"));
+        String matchFormat = String.valueOf(catRow.get("match_format"));
+        String eligibilityRulesJson = catRow.get("eligibility_rules_json") != null ? String.valueOf(catRow.get("eligibility_rules_json")) : null;
+
+        boolean bypassAge = ruleService.isCategoryAgeBypassed(orgId, tournamentId, reg.getCategoryId());
+        playerService.verifyPlayerCategoryEligibility(orgId, cmd.player1Id(), ageGroup, discipline, bypassAge);
+        var p1 = playerService.getPlayer(orgId, cmd.player1Id());
+        dynamicFormService.verifyCustomEligibilityRules(p1.gender(), p1.dateOfBirth(), eligibilityRulesJson, bypassAge);
+
+        Integer publishedDraws = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM draws WHERE category_id = ? AND status = 'PUBLISHED'",
+                Integer.class, reg.getCategoryId()
+        );
+        boolean drawPublished = publishedDraws != null && publishedDraws > 0;
+
+        if (!"DOUBLES".equalsIgnoreCase(matchFormat)) {
+            validateSingleGenderCompatibility(catName, discipline, catGender, p1.gender(), p1.fullName());
+        } else {
+            List<RegistrationParticipantEntity> curParts = participantRepo.findByRegistrationId(registrationId).stream()
+                    .filter(RegistrationParticipantEntity::isActiveFlag)
+                    .toList();
+            UUID existingPartnerId = curParts.stream()
+                    .map(RegistrationParticipantEntity::getPlayerId)
+                    .filter(pid -> !pid.equals(cmd.player1Id()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (drawPublished) {
+                if (cmd.partnerWanted() != reg.isPartnerWanted()
+                        || !Objects.equals(existingPartnerId, cmd.partnerPlayerId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Draw is already published for " + catName + ". Partner changes require organizer assistance.");
+                }
+            } else {
+                Instant now = Instant.now();
+                if (cmd.partnerWanted()) {
+                    validateSingleGenderCompatibility(catName, discipline, catGender, p1.gender(), p1.fullName());
+                    reg.setPartnerWanted(true, cmd.partnerNotes() != null ? cmd.partnerNotes().trim() : null);
+                    if (reg.getTeamId() != null) {
+                        reg.assignDoublesTeam(null, now);
+                    }
+                    regRepo.saveAndFlush(reg);
+                    jdbcTemplate.update(
+                            "DELETE FROM registration_participants WHERE registration_id = ? AND player_id <> ?",
+                            registrationId, cmd.player1Id()
+                    );
+                    jdbcTemplate.update(
+                            "DELETE FROM eligibility_records WHERE registration_id = ? AND player_id <> ?",
+                            registrationId, cmd.player1Id()
+                    );
+                } else {
+                    if (cmd.partnerPlayerId() == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "Doubles registration requires partner details or Need a partner selection.");
+                    }
+                    if (cmd.player1Id().equals(cmd.partnerPlayerId())) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "Player 1 and Partner must be two distinct players.");
+                    }
+                    playerService.verifyPlayerCategoryEligibility(orgId, cmd.partnerPlayerId(), ageGroup, discipline, bypassAge);
+                    var p2 = playerService.getPlayer(orgId, cmd.partnerPlayerId());
+                    dynamicFormService.verifyCustomEligibilityRules(p2.gender(), p2.dateOfBirth(), eligibilityRulesJson, bypassAge);
+                    validateDoublesGenderPairing(catName, discipline, catGender, p1.gender(), p2.gender());
+                    enforceDuplicateExcludingRegistration(reg.getCategoryId(), registrationId, cmd.partnerPlayerId(), "Partner");
+                    ruleService.validateCategoryParticipationLimits(
+                            orgId, tournamentId, reg.getCategoryId(), cmd.partnerPlayerId(), registrationId, "Partner", true
+                    );
+                    reg.setPartnerWanted(false, null);
+                    if (reg.getTeamId() == null) {
+                        var createdTeam = teamService.createDoublesPair(
+                                orgId, tournamentId, reg.getCategoryId(),
+                                cmd.player1Id(), cmd.partnerPlayerId(), null, true, null
+                        );
+                        reg.assignDoublesTeam(createdTeam.id(), now);
+                    } else {
+                        teamService.updateDoublesPair(orgId, reg.getTeamId(), cmd.player1Id(), cmd.partnerPlayerId(), null, null);
+                    }
+                    regRepo.saveAndFlush(reg);
+                    jdbcTemplate.update(
+                            "DELETE FROM registration_participants WHERE registration_id = ? AND player_id <> ?",
+                            registrationId, cmd.player1Id()
+                    );
+                    jdbcTemplate.update(
+                            "DELETE FROM eligibility_records WHERE registration_id = ? AND player_id <> ?",
+                            registrationId, cmd.player1Id()
+                    );
+                    participantRepo.saveAndFlush(new RegistrationParticipantEntity(
+                            UUID.randomUUID(), registrationId, reg.getCategoryId(), cmd.partnerPlayerId(), now
+                    ));
+                    String eligState = "APPROVED".equals(reg.getStatus()) ? "APPROVED" : "PENDING";
+                    eligibilityRepo.save(new EligibilityRecordEntity(
+                            UUID.randomUUID(), registrationId, cmd.partnerPlayerId(), false, false, eligState
+                    ));
+                }
+            }
+        }
+
+        // Re-validate and replace custom values + unique identity keys cleanly
+        jdbcTemplate.update("DELETE FROM registration_custom_values WHERE registration_id = ?", registrationId);
+        ruleService.deactivateIdentityKeysForRegistration(registrationId);
+
+        dynamicFormService.validateAndSaveSubmission(
+                orgId, tournamentId, reg.getCategoryId(), registrationId, cmd.player1Id(), cmd.customValues()
+        );
+        syncPlayerCustomMetadata(orgId, cmd.player1Id(), cmd.customValues());
+        ruleService.validateAndLockUniqueIdentity(
+                orgId, tournamentId, reg.getCategoryId(), registrationId, cmd.player1Id(), cmd.customValues(), "Player", true
+        );
+
+        if ("DOUBLES".equalsIgnoreCase(matchFormat) && !cmd.partnerWanted() && cmd.partnerPlayerId() != null) {
+            if (cmd.partnerCustomValues() != null && !cmd.partnerCustomValues().isEmpty()) {
+                dynamicFormService.validateAndSaveSubmission(
+                        orgId, tournamentId, reg.getCategoryId(), registrationId, cmd.partnerPlayerId(), cmd.partnerCustomValues()
+                );
+                syncPlayerCustomMetadata(orgId, cmd.partnerPlayerId(), cmd.partnerCustomValues());
+            }
+            ruleService.validateAndLockUniqueIdentity(
+                    orgId, tournamentId, reg.getCategoryId(), registrationId, cmd.partnerPlayerId(), cmd.partnerCustomValues(), "Partner player", true
+            );
+        }
+
+        auditService.record(orgId, null, "PLAYER_SELF_EDIT_UPDATED", "REGISTRATION", registrationId.toString(), null);
         return toDto(reg);
     }
 

@@ -77,6 +77,14 @@ export interface ParticipationOverrideRuleConfig {
   allowedCategoryIds: string[];
 }
 
+export interface CategoryExceptionRuleConfig {
+  id: string;
+  categoryId: string;
+  label: string;
+  bypassAgeCriteria: boolean;
+  exemptFromMaxLimit: boolean;
+}
+
 export interface CategoryLimitRuleConfig {
   enabled: boolean;
   maxCategoriesPerPlayer: number | null;
@@ -86,6 +94,7 @@ export interface CategoryLimitRuleConfig {
   restrictedCombinations: RestrictedCombinationConfig[];
   perCategoryRules?: PerCategoryParticipationRuleConfig[];
   segmentOverrides?: ParticipationOverrideRuleConfig[];
+  categoryExceptions?: CategoryExceptionRuleConfig[];
 }
 
 export interface EligibilityPreCheckIssue {

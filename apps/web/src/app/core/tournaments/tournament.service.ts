@@ -126,6 +126,8 @@ export interface TournamentDetailDto {
   statusHistory: StatusHistoryDto[];
   readiness: ReadinessDto;
   clubOptions?: string[];
+  playerSelfEditEnabled?: boolean;
+  playerEditDeadline?: string | null;
 }
 
 export interface CreateCategoryPayload {

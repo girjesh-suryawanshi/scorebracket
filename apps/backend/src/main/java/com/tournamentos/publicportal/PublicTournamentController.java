@@ -18,7 +18,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -341,6 +343,65 @@ public class PublicTournamentController {
                 body != null ? body.get("email") : null,
                 body != null ? body.get("reason") : null
         );
+    }
+
+    @PostMapping("/player/auth/request-otp")
+    @Operation(summary = "Send 6-digit passwordless OTP to a player's registered email for Player Hub access")
+    public PublicTournamentService.PlayerOtpRequestResponse requestPlayerOtp(
+            @RequestBody PublicTournamentService.PlayerOtpRequestDto body,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:player:otp:req:" + clientIp(httpRequest), 15, Duration.ofMinutes(5));
+        return portalService.requestPlayerPortalOtp(body != null ? body.email() : null);
+    }
+
+    @PostMapping("/player/auth/verify-otp")
+    @Operation(summary = "Verify 6-digit email OTP and issue short-lived Player Hub session token")
+    public PublicTournamentService.PlayerOtpVerifyResponse verifyPlayerOtp(
+            @RequestBody PublicTournamentService.PlayerOtpVerifyDto body,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:player:otp:ver:" + clientIp(httpRequest), 20, Duration.ofMinutes(5));
+        return portalService.verifyPlayerPortalOtp(
+                body != null ? body.email() : null,
+                body != null ? body.otp() : null
+        );
+    }
+
+    @GetMapping("/player/hub")
+    @Operation(summary = "Load authenticated player's profile, editable registrations, match history & certificates")
+    public PublicTournamentService.PlayerHubResponse getPlayerHub(
+            @RequestHeader(name = "X-Player-Portal-Token", required = false) String portalToken
+    ) {
+        return portalService.loadPlayerHub(portalToken);
+    }
+
+    @PostMapping(value = "/player/hub/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload replacement registration file/photo from Player Hub before edit deadline")
+    public PublicFileAssetHelper.UploadedAssetDto uploadPlayerHubFile(
+            @RequestHeader(name = "X-Player-Portal-Token", required = false) String portalToken,
+            @RequestParam UUID tournamentId,
+            @RequestParam(required = false) Integer maxFileMb,
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest httpRequest
+    ) throws IOException {
+        rateLimiter.checkOrThrow("pub:player:upload:" + clientIp(httpRequest), 20, Duration.ofMinutes(1));
+        return portalService.uploadPlayerHubFile(
+                portalToken, tournamentId, maxFileMb,
+                file.getOriginalFilename(), file.getContentType(), file.getBytes()
+        );
+    }
+
+    @PutMapping("/player/registrations/{registrationId}")
+    @Operation(summary = "Self-edit player & partner registration details until admin-configured deadline")
+    public PublicTournamentService.PlayerHubRegistrationDto updatePlayerRegistration(
+            @RequestHeader(name = "X-Player-Portal-Token", required = false) String portalToken,
+            @PathVariable UUID registrationId,
+            @RequestBody PublicTournamentService.PlayerSelfEditRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        rateLimiter.checkOrThrow("pub:player:edit:" + clientIp(httpRequest), 30, Duration.ofMinutes(1));
+        return portalService.updatePlayerRegistrationViaPortal(portalToken, registrationId, request);
     }
 
     @GetMapping("/check-in/{token}")

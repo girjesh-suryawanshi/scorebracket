@@ -68,6 +68,39 @@ export function normalizeDigitsForComparison(raw: string | null | undefined): st
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+export function isValidEmailAddress(raw: string | null | undefined): boolean {
+  const v = (raw ?? '').trim();
+  return v.length > 0 && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+}
+
+export function isValidMobileNumber(raw: string | null | undefined, required = true): boolean {
+  const v = (raw ?? '').trim();
+  if (!v) return !required;
+  const digits = v.replace(/\D+/g, '');
+  if (digits.length < 10 || digits.length > 15) return false;
+  return !/^(\d)\1+$/.test(digits);
+}
+
+export function isCategoryAgeBypassed(
+  rule: CategoryLimitRuleConfig | null | undefined,
+  categoryId: string,
+): boolean {
+  if (!rule?.enabled || !categoryId) return false;
+  return (rule.categoryExceptions ?? []).some(
+    (ex) => ex.categoryId === categoryId && ex.bypassAgeCriteria,
+  );
+}
+
+export function isCategoryExemptFromMaxLimit(
+  rule: CategoryLimitRuleConfig | null | undefined,
+  categoryId: string,
+): boolean {
+  if (!rule?.enabled || !categoryId) return false;
+  return (rule.categoryExceptions ?? []).some(
+    (ex) => ex.categoryId === categoryId && ex.exemptFromMaxLimit,
+  );
+}
+
 export function detectSamePersonPartnerConflict(
   player1: { fullName?: string; email?: string; phone?: string },
   partner: { email?: string; phone?: string; partnerWanted?: boolean },
@@ -115,7 +148,9 @@ export function checkCategoryBlockReason(
         ? null
         : Math.max(rule.maxCategoriesPerPlayer ?? 0, ...overrides.map((o) => o.maxCategoriesPerPlayer ?? 0))
       : rule.maxCategoriesPerPlayer;
-  if (maxAllowedOnPicker && chosen.length >= maxAllowedOnPicker) {
+  const countedChosen = chosen.filter((cid) => !isCategoryExemptFromMaxLimit(rule, cid));
+  const candidateExempt = isCategoryExemptFromMaxLimit(rule, candidateId);
+  if (!candidateExempt && maxAllowedOnPicker && countedChosen.length >= maxAllowedOnPicker) {
     return overrides.length > 0
       ? `Maximum ${maxAllowedOnPicker} categories allowed even under special participation rules.`
       : `Maximum ${maxAllowedOnPicker} category(s) allowed per player.`;

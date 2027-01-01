@@ -110,6 +110,68 @@ public class EmailDeliveryService {
         return sendHtmlEmail(toEmail, subject, html);
     }
 
+    public boolean sendPlayerPortalOtpEmail(String toEmail, String playerName, String otpCode) {
+        if (!isSmtpConfigured()) {
+            return false;
+        }
+        String link = publicBaseUrl + "/player/portal";
+        String safeName = HtmlUtils.htmlEscape(playerName != null && !playerName.isBlank() ? playerName : "Player");
+        String safeOtp = HtmlUtils.htmlEscape(otpCode);
+        String subject = "Your ScoreBracket Player Portal OTP: " + otpCode;
+        String html = """
+                <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#F5F7FA;color:#172033;">
+                  <div style="background:#FFFFFF;border-radius:14px;padding:28px;border:1px solid #E2E8F0;">
+                    <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#14B8A6;">ScoreBracket Player Hub</p>
+                    <h1 style="margin:0 0 12px;font-size:22px;color:#14243A;">Verify Your Player Account</h1>
+                    <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#334155;">
+                      Hi %s, use the 6-digit code below to access your ScoreBracket Player Hub to edit your registration details, view match history, and download certificates. This code expires in 10 minutes.
+                    </p>
+                    <div style="margin:20px 0;padding:16px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;text-align:center;">
+                      <span style="font-family:monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:#14243A;">%s</span>
+                    </div>
+                    <p style="margin:0;">
+                      <a href="%s" style="display:inline-block;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:8px;">
+                        Open Player Portal
+                      </a>
+                    </p>
+                  </div>
+                </div>
+                """.formatted(safeName, safeOtp, link);
+        return sendHtmlEmail(toEmail, subject, html);
+    }
+
+    public boolean sendPlayerRegistrationConfirmationEmail(
+            String toEmail,
+            String playerName,
+            String tournamentName,
+            String registrationCodesSummary
+    ) {
+        if (!isSmtpConfigured()) {
+            return false;
+        }
+        String link = publicBaseUrl + "/player/portal";
+        String safeName = HtmlUtils.htmlEscape(playerName != null && !playerName.isBlank() ? playerName : "Player");
+        String safeTournament = HtmlUtils.htmlEscape(tournamentName != null ? tournamentName : "Badminton Tournament");
+        String safeCodes = HtmlUtils.htmlEscape(registrationCodesSummary != null ? registrationCodesSummary : "");
+        String subject = "Registration Confirmed — " + (tournamentName != null ? tournamentName : "ScoreBracket");
+        String html = """
+                <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#F5F7FA;color:#172033;">
+                  <div style="background:#FFFFFF;border-radius:14px;padding:28px;border:1px solid #E2E8F0;">
+                    <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#16A34A;">Registration Confirmed</p>
+                    <h1 style="margin:0 0 12px;font-size:20px;color:#14243A;">%s</h1>
+                    <p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#334155;">
+                      Hi %s, your tournament registration is recorded. You can sign in to the Player Hub using your email anytime to view your pass, edit details before the organizer deadline, check match schedules, and download certificates.
+                    </p>
+                    <p style="margin:0 0 18px;padding:10px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;font-family:monospace;font-size:12px;color:#14243A;">%s</p>
+                    <a href="%s" style="display:inline-block;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;">
+                      Open Player Self-Service Hub
+                    </a>
+                  </div>
+                </div>
+                """.formatted(safeTournament, safeName, safeCodes, link);
+        return sendHtmlEmail(toEmail, subject, html);
+    }
+
     boolean sendHtmlEmail(String toEmail, String subject, String htmlBody) {
         if (!isSmtpConfigured() || toEmail == null || toEmail.isBlank()) {
             return false;

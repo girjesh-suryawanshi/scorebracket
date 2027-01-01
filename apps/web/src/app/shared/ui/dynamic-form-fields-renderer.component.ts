@@ -54,18 +54,29 @@ export interface DynamicFileSelection {
                   [placeholder]="f.placeholder || 'name@example.com'"
                   [ngModel]="getValue(f.fieldKey)"
                   (ngModelChange)="onValueChange(f.fieldKey, $event)"
-                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                  class="w-full rounded-lg border px-3 py-2 text-sm bg-white"
+                  [class.border-red-400]="isFieldFormatInvalid(f)"
+                  [class.border-[#CBD5E1]]="!isFieldFormatInvalid(f)"
                 />
+                @if (isFieldFormatInvalid(f)) {
+                  <p class="text-[11px] font-semibold text-[#DC2626]">Enter a valid email address (e.g. player&#64;company.com).</p>
+                }
               }
               @case ('PHONE') {
                 <input
                   [id]="idPrefix + f.fieldKey"
                   type="tel"
+                  inputmode="tel"
                   [placeholder]="f.placeholder || '+91 9876543210'"
                   [ngModel]="getValue(f.fieldKey)"
                   (ngModelChange)="onValueChange(f.fieldKey, $event)"
-                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                  class="w-full rounded-lg border px-3 py-2 text-sm bg-white"
+                  [class.border-red-400]="isFieldFormatInvalid(f)"
+                  [class.border-[#CBD5E1]]="!isFieldFormatInvalid(f)"
                 />
+                @if (isFieldFormatInvalid(f)) {
+                  <p class="text-[11px] font-semibold text-[#DC2626]">Enter a valid 10-15 digit mobile number.</p>
+                }
               }
               @case ('IMAGE') {
                 <div class="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2">
@@ -104,17 +115,29 @@ export interface DynamicFileSelection {
                 />
               }
               @case ('DROPDOWN') {
-                <select
-                  [id]="idPrefix + f.fieldKey"
-                  [ngModel]="getValue(f.fieldKey)"
-                  (ngModelChange)="onValueChange(f.fieldKey, $event)"
-                  class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Select {{ f.label }}…</option>
-                  @for (opt of parseOptions(f.optionsJson); track opt) {
-                    <option [value]="opt">{{ opt }}</option>
+                <div class="space-y-1.5">
+                  <select
+                    [id]="idPrefix + f.fieldKey"
+                    [ngModel]="dropdownSelection(f)"
+                    (ngModelChange)="onDropdownSelect(f, $event)"
+                    class="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="">Select {{ f.label }}…</option>
+                    @for (opt of parseOptions(f.optionsJson); track opt) {
+                      <option [value]="opt">{{ opt }}</option>
+                    }
+                  </select>
+                  @if (isOtherDropdownActive(f)) {
+                    <input
+                      [id]="idPrefix + f.fieldKey + '_other'"
+                      type="text"
+                      [placeholder]="'Specify ' + f.label + '…'"
+                      [ngModel]="otherTextValue(f)"
+                      (ngModelChange)="onOtherTextChange(f.fieldKey, $event)"
+                      class="w-full rounded-lg border border-[#93C5FD] px-3 py-1.5 text-xs bg-white"
+                    />
                   }
-                </select>
+                </div>
               }
               @case ('RADIO') {
                 <div [id]="idPrefix + f.fieldKey" class="flex flex-wrap gap-3 pt-1">
@@ -245,6 +268,58 @@ export class DynamicFormFieldsRendererComponent implements OnDestroy {
       ...this.values,
       [fieldKey]: { ...prev, fieldKey, valueText },
     });
+  }
+
+  protected isFieldFormatInvalid(f: DynamicFormFieldDto): boolean {
+    const raw = this.getValue(f.fieldKey).trim();
+    if (!raw) return false;
+    if (f.fieldType === 'EMAIL') {
+      return !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw);
+    }
+    if (f.fieldType === 'PHONE') {
+      const digits = raw.replace(/\D+/g, '');
+      return digits.length < 10 || digits.length > 15 || /^(\d)\1+$/.test(digits);
+    }
+    return false;
+  }
+
+  protected dropdownSelection(f: DynamicFormFieldDto): string {
+    const val = this.getValue(f.fieldKey);
+    if (!val) return '';
+    if (val.toLowerCase().startsWith('other:')) {
+      const otherOpt = this.parseOptions(f.optionsJson).find((o) => o.trim().toLowerCase() === 'other');
+      return otherOpt ?? 'Other';
+    }
+    return val;
+  }
+
+  protected isOtherDropdownActive(f: DynamicFormFieldDto): boolean {
+    const opts = this.parseOptions(f.optionsJson);
+    if (!opts.some((o) => o.trim().toLowerCase() === 'other')) return false;
+    const sel = this.dropdownSelection(f).trim().toLowerCase();
+    return sel === 'other';
+  }
+
+  protected otherTextValue(f: DynamicFormFieldDto): string {
+    const val = this.getValue(f.fieldKey);
+    if (val.toLowerCase().startsWith('other:')) {
+      return val.slice(6).trimStart();
+    }
+    return '';
+  }
+
+  protected onDropdownSelect(f: DynamicFormFieldDto, selected: string): void {
+    if (selected.trim().toLowerCase() === 'other') {
+      const existingOther = this.otherTextValue(f);
+      this.onValueChange(f.fieldKey, existingOther ? `Other: ${existingOther}` : 'Other');
+      return;
+    }
+    this.onValueChange(f.fieldKey, selected);
+  }
+
+  protected onOtherTextChange(fieldKey: string, text: string): void {
+    const cleaned = text.trimStart();
+    this.onValueChange(fieldKey, cleaned ? `Other: ${cleaned}` : 'Other');
   }
 
   protected onFileInput(event: Event, f: DynamicFormFieldDto): void {

@@ -147,7 +147,9 @@ public class TournamentService {
             List<StaffMemberDto> staff,
             List<StatusHistoryDto> statusHistory,
             ReadinessDto readiness,
-            List<String> clubOptions
+            List<String> clubOptions,
+            boolean playerSelfEditEnabled,
+            Instant playerEditDeadline
     ) {}
 
     public record CreateTournamentRequest(
@@ -178,7 +180,9 @@ public class TournamentService {
             Boolean checkInEnabled,
             UUID ruleSetId,
             Integer currentWizardStep,
-            List<String> clubOptions
+            List<String> clubOptions,
+            Boolean playerSelfEditEnabled,
+            Instant playerEditDeadline
     ) {}
 
     public record UpdateTournamentRequest(
@@ -209,7 +213,9 @@ public class TournamentService {
             Boolean checkInEnabled,
             UUID ruleSetId,
             Integer currentWizardStep,
-            List<String> clubOptions
+            List<String> clubOptions,
+            Boolean playerSelfEditEnabled,
+            Instant playerEditDeadline
     ) {}
 
     public record TransitionRequest(@NotBlank String targetStatus, String reason) {}
@@ -306,6 +312,12 @@ public class TournamentService {
         if (req.clubOptions() != null) {
             rawEntity.setClubOptionsJson(serializeClubOptions(req.clubOptions()));
         }
+        if (req.playerSelfEditEnabled() != null) {
+            rawEntity.setPlayerSelfEditEnabled(req.playerSelfEditEnabled());
+        }
+        if (req.playerEditDeadline() != null) {
+            rawEntity.setPlayerEditDeadline(req.playerEditDeadline());
+        }
         TournamentEntity entity = tournamentRepo.save(rawEntity);
 
         historyRepo.save(new TournamentStatusHistoryEntity(
@@ -371,6 +383,8 @@ public class TournamentService {
         if (req.allowWaitlist() != null) entity.setAllowWaitlist(req.allowWaitlist());
         if (req.publicTournament() != null) entity.setPublicTournament(req.publicTournament());
         if (req.checkInEnabled() != null) entity.setCheckInEnabled(req.checkInEnabled());
+        if (req.playerSelfEditEnabled() != null) entity.setPlayerSelfEditEnabled(req.playerSelfEditEnabled());
+        if (req.playerEditDeadline() != null) entity.setPlayerEditDeadline(req.playerEditDeadline());
         if (req.clubOptions() != null) entity.setClubOptionsJson(serializeClubOptions(req.clubOptions()));
         UUID previousRuleSetId = entity.getRuleSetId();
         boolean ruleSetProvided = req.ruleSetId() != null;
@@ -663,7 +677,8 @@ public class TournamentService {
                 e.getStartDate(), e.getEndDate(), e.getRegistrationOpensAt(), e.getRegistrationClosesAt(),
                 e.getMaxPlayers(), e.isAllowWaitlist(), e.isPublicTournament(), e.isCheckInEnabled(), e.getBannerAssetId(),
                 e.getLogoAssetId(), e.getCurrentWizardStep(), e.getStatus(), e.getPublishedAt(),
-                categories, staff, history, computeReadiness(e), parseClubOptions(e.getClubOptionsJson())
+                categories, staff, history, computeReadiness(e), parseClubOptions(e.getClubOptionsJson()),
+                e.isPlayerSelfEditEnabled(), e.getPlayerEditDeadline()
         );
     }
 

@@ -198,7 +198,21 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public void verifyPlayerCategoryEligibility(UUID orgId, UUID playerId, String ageGroup, String discipline) {
+        verifyPlayerCategoryEligibility(orgId, playerId, ageGroup, discipline, false);
+    }
+
+    @Transactional(readOnly = true)
+    public void verifyPlayerCategoryEligibility(
+            UUID orgId,
+            UUID playerId,
+            String ageGroup,
+            String discipline,
+            boolean bypassAgeCriteria
+    ) {
         verifyPlayerReadyForRegistration(orgId, playerId);
+        if (bypassAgeCriteria) {
+            return;
+        }
         PlayerEntity p = findOwned(orgId, playerId);
         String ag = ageGroup != null ? ageGroup.trim().toUpperCase(Locale.ROOT) : "";
         String disc = discipline != null ? discipline.trim().toUpperCase(Locale.ROOT) : "";

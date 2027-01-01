@@ -9,9 +9,12 @@ import com.tournamentos.registrations.RegistrationService;
 import com.tournamentos.registrations.TournamentRegistrationRuleService;
 import com.tournamentos.scoring.ScoringService;
 import com.tournamentos.scoring.ScoringStreamService;
+import com.tournamentos.shared.EmailDeliveryService;
 import com.tournamentos.shared.PublicFileAssetHelper;
 import com.tournamentos.shared.PublicLinkSupport;
 import com.tournamentos.shared.QrCodeUtil;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,19 +22,28 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class PublicTournamentService {
 
     private static final ObjectMapper CLUB_MAPPER = new ObjectMapper();
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$");
+    private static final Pattern REPEATED_DIGIT_PATTERN = Pattern.compile("^(\\d)\\1+$");
 
     private final JdbcTemplate jdbcTemplate;
     private final PlayerService playerService;
@@ -42,6 +54,8 @@ public class PublicTournamentService {
     private final PublicLinkSupport publicLinkSupport;
     private final PublicFileAssetHelper fileAssetHelper;
     private final ScoringStreamService scoringStreamService;
+    private final EmailDeliveryService emailDeliveryService;
+    private final Environment environment;
 
     public PublicTournamentService(
             JdbcTemplate jdbcTemplate,
@@ -52,7 +66,9 @@ public class PublicTournamentService {
             PaymentService paymentService,
             PublicLinkSupport publicLinkSupport,
             PublicFileAssetHelper fileAssetHelper,
-            ScoringStreamService scoringStreamService
+            ScoringStreamService scoringStreamService,
+            EmailDeliveryService emailDeliveryService,
+            Environment environment
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.playerService = playerService;
@@ -63,6 +79,8 @@ public class PublicTournamentService {
         this.publicLinkSupport = publicLinkSupport;
         this.fileAssetHelper = fileAssetHelper;
         this.scoringStreamService = scoringStreamService;
+        this.emailDeliveryService = emailDeliveryService;
+        this.environment = environment;
     }
 
     public record PublicTournamentSummaryDto(
@@ -409,6 +427,128 @@ public class PublicTournamentService {
             String paymentStatus,
             List<PublicMatchDto> matches,
             List<String> certificateCodes
+    ) {}
+
+    public record PlayerOtpRequestDto(String email) {}
+
+    public record PlayerOtpRequestResponse(
+            boolean sent,
+            String maskedEmail,
+            int expiresInSeconds,
+            String devOtpPreview
+    ) {}
+
+    public record PlayerOtpVerifyDto(String email, String otp) {}
+
+    public record PlayerOtpVerifyResponse(
+            String portalToken,
+            String email,
+            Instant expiresAt
+    ) {}
+
+    public record PlayerHubProfileDto(
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            String city,
+            int eloRating,
+            int matchesPlayed,
+            int matchesWon
+    ) {}
+
+    public record PlayerHubRegistrationPlayerDto(
+            UUID playerId,
+            String fullName,
+            String email,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName
+    ) {}
+
+    public record PlayerHubRegistrationDto(
+            UUID registrationId,
+            String registrationCode,
+            UUID organizationId,
+            UUID tournamentId,
+            String tournamentSlug,
+            String tournamentName,
+            String tournamentStatus,
+            UUID categoryId,
+            String categoryName,
+            String matchFormat,
+            String discipline,
+            String status,
+            String paymentStatus,
+            boolean isPrimaryRegistrant,
+            boolean partnerWanted,
+            String partnerNotes,
+            boolean playerSelfEditEnabled,
+            Instant editDeadline,
+            boolean drawPublished,
+            boolean canEdit,
+            boolean canEditPartner,
+            String editBlockedReason,
+            Instant createdAt,
+            PlayerHubRegistrationPlayerDto player,
+            PlayerHubRegistrationPlayerDto partner,
+            List<String> clubOptions,
+            List<DynamicRegistrationFormService.FormFieldDto> formFields,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
+    ) {}
+
+    public record PlayerHubMatchHistoryDto(
+            UUID matchId,
+            String tournamentName,
+            String tournamentSlug,
+            String categoryName,
+            String roundName,
+            String player1Name,
+            String player2Name,
+            String scoreSummary,
+            String status,
+            String courtName,
+            Instant scheduledStart,
+            boolean won
+    ) {}
+
+    public record PlayerHubCertificateDto(
+            UUID certificateId,
+            String verificationCode,
+            String tournamentName,
+            String categoryName,
+            String awardTitle,
+            String recipientName,
+            Instant issuedAt
+    ) {}
+
+    public record PlayerHubResponse(
+            PlayerHubProfileDto profile,
+            List<PlayerHubRegistrationDto> registrations,
+            List<PlayerHubMatchHistoryDto> matches,
+            List<PlayerHubCertificateDto> certificates
+    ) {}
+
+    public record PlayerSelfEditRequest(
+            String fullName,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String clubName,
+            Boolean partnerWanted,
+            String partnerNotes,
+            String partnerFullName,
+            String partnerEmail,
+            String partnerPhone,
+            String partnerGender,
+            LocalDate partnerDateOfBirth,
+            String partnerClubName,
+            List<DynamicRegistrationFormService.CustomValueInput> customValues,
+            List<DynamicRegistrationFormService.CustomValueInput> partnerCustomValues
     ) {}
 
     public record TokenizedRegistrationPortalDto(
@@ -914,14 +1054,22 @@ public class PublicTournamentService {
                 || req.email() == null || req.email().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "categoryId, fullName, and email are required.");
         }
+        String validEmail = validateEmailFormat(req.email(), "Email Address");
+        String validPhone = validateMobileFormat(req.phone(), "Mobile Number", false);
+        String validPartnerEmail = null;
+        String validPartnerPhone = null;
+        if (req.partnerFullName() != null && !req.partnerFullName().isBlank() && !Boolean.TRUE.equals(req.partnerWanted())) {
+            validPartnerEmail = validateEmailFormat(req.partnerEmail(), "Partner Email Address");
+            validPartnerPhone = validateMobileFormat(req.partnerPhone(), "Partner Mobile Number", false);
+        }
 
-        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), req.email(), req.phone(), req.gender(),
+        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), validEmail, validPhone, req.gender(),
                 req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone(), req.customValues());
 
         UUID partnerId = null;
         if (req.partnerFullName() != null && !req.partnerFullName().isBlank()) {
             String pClub = req.partnerClubName() != null && !req.partnerClubName().isBlank() ? req.partnerClubName() : req.clubName();
-            partnerId = findOrCreatePlayer(orgId, tid, req.partnerFullName(), req.partnerEmail(), req.partnerPhone(),
+            partnerId = findOrCreatePlayer(orgId, tid, req.partnerFullName(), validPartnerEmail, validPartnerPhone,
                     req.partnerGender() != null ? req.partnerGender() : req.gender(), req.partnerDateOfBirth(),
                     pClub, null, null, req.partnerCustomValues());
         }
@@ -935,11 +1083,15 @@ public class PublicTournamentService {
         String gatewayOrderId = null;
         if (reg.entryFeeMinor() > 0 && !"WAIVED_BY_COUPON".equals(reg.paymentStatus()) && !"NOT_REQUIRED".equals(reg.paymentStatus())) {
             var order = paymentService.createEntryFeeOrder(orgId, null, new PaymentService.CreateEntryFeeOrderRequest(
-                    reg.id(), req.fullName().trim(), req.email().trim().toLowerCase()
+                    reg.id(), req.fullName().trim(), validEmail
             ));
             paymentOrderId = order.id();
             gatewayOrderId = order.gatewayOrderId();
         }
+        emailDeliveryService.sendPlayerRegistrationConfirmationEmail(
+                validEmail, req.fullName().trim(), String.valueOf(t.get("name")),
+                reg.categoryName() + ": " + reg.registrationCode()
+        );
 
         return new PublicRegistrationResponse(
                 reg.registrationCode(), reg.status(), reg.paymentStatus(),
@@ -959,8 +1111,10 @@ public class PublicTournamentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "fullName, email, and at least one selected category entry are required.");
         }
+        String validEmail = validateEmailFormat(req.email(), "Email Address");
+        String validPhone = validateMobileFormat(req.phone(), "Mobile Number", false);
 
-        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), req.email(), req.phone(), req.gender(),
+        UUID player1Id = findOrCreatePlayer(orgId, tid, req.fullName(), validEmail, validPhone, req.gender(),
                 req.dateOfBirth(), req.clubName(), req.guardianName(), req.guardianPhone(), req.customValues());
 
         List<UUID> selectedCategoryIds = req.categoryEntries().stream()
@@ -978,9 +1132,11 @@ public class PublicTournamentService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each category entry requires categoryId.");
             }
             UUID partnerId = null;
-            if (entry.partnerFullName() != null && !entry.partnerFullName().isBlank()) {
+            if (entry.partnerFullName() != null && !entry.partnerFullName().isBlank() && !Boolean.TRUE.equals(entry.partnerWanted())) {
+                String pEmail = validateEmailFormat(entry.partnerEmail(), "Partner Email Address");
+                String pPhone = validateMobileFormat(entry.partnerPhone(), "Partner Mobile Number", false);
                 String pClub = entry.partnerClubName() != null && !entry.partnerClubName().isBlank() ? entry.partnerClubName() : req.clubName();
-                partnerId = findOrCreatePlayer(orgId, tid, entry.partnerFullName(), entry.partnerEmail(), entry.partnerPhone(),
+                partnerId = findOrCreatePlayer(orgId, tid, entry.partnerFullName(), pEmail, pPhone,
                         entry.partnerGender() != null ? entry.partnerGender() : req.gender(),
                         entry.partnerDateOfBirth(), pClub, null, null, entry.partnerCustomValues());
             }
@@ -997,7 +1153,7 @@ public class PublicTournamentService {
             String gatewayOrderId = null;
             if (reg.entryFeeMinor() > 0 && !"WAIVED_BY_COUPON".equals(reg.paymentStatus()) && !"NOT_REQUIRED".equals(reg.paymentStatus())) {
                 var order = paymentService.createEntryFeeOrder(orgId, null, new PaymentService.CreateEntryFeeOrderRequest(
-                        reg.id(), req.fullName().trim(), req.email().trim().toLowerCase()
+                        reg.id(), req.fullName().trim(), validEmail
                 ));
                 paymentOrderId = order.id();
                 gatewayOrderId = order.gatewayOrderId();
@@ -1012,6 +1168,14 @@ public class PublicTournamentService {
         }
 
         String primaryCode = items.isEmpty() ? "" : items.get(0).registrationCode();
+        if (!items.isEmpty()) {
+            String summaryCodes = items.stream()
+                    .map(i -> i.categoryName() + ": " + i.registrationCode())
+                    .collect(java.util.stream.Collectors.joining(" | "));
+            emailDeliveryService.sendPlayerRegistrationConfirmationEmail(
+                    validEmail, req.fullName().trim(), String.valueOf(t.get("name")), summaryCodes
+            );
+        }
         return new MultiCategoryRegistrationResponse(primaryCode, totalFee, currency, items);
     }
 
@@ -1436,5 +1600,556 @@ public class PublicTournamentService {
             return trimmed.replaceAll("/+$", "");
         }
         return "http://localhost:4201";
+    }
+
+    private String validateEmailFormat(String rawEmail, String label) {
+        if (rawEmail == null || rawEmail.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, label + " is required.");
+        }
+        String trimmed = rawEmail.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.length() > 254 || !EMAIL_PATTERN.matcher(trimmed).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please enter a valid " + label + ".");
+        }
+        return trimmed;
+    }
+
+    private String validateMobileFormat(String rawPhone, String label, boolean required) {
+        if (rawPhone == null || rawPhone.isBlank()) {
+            if (required) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, label + " is required.");
+            }
+            return null;
+        }
+        String trimmed = rawPhone.trim();
+        String digits = trimmed.replaceAll("[^0-9]", "");
+        if (digits.length() < 10 || digits.length() > 15 || REPEATED_DIGIT_PATTERN.matcher(digits).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Please enter a valid 10-15 digit " + label + ".");
+        }
+        return trimmed;
+    }
+
+    @Transactional
+    public PlayerOtpRequestResponse requestPlayerPortalOtp(String rawEmail) {
+        String email = validateEmailFormat(rawEmail, "Registered Email");
+        List<Map<String, Object>> playerRows = jdbcTemplate.queryForList("""
+                SELECT p.full_name
+                FROM players p
+                WHERE p.deleted_at IS NULL AND LOWER(p.email) = LOWER(?)
+                ORDER BY p.created_at DESC
+                LIMIT 1
+                """, email);
+        if (playerRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No tournament registration was found for this email address.");
+        }
+        String playerName = String.valueOf(playerRows.get(0).get("full_name"));
+        String otp = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+        Instant now = Instant.now();
+        Instant expiresAt = now.plusSeconds(600);
+        jdbcTemplate.update("""
+                INSERT INTO player_portal_otps (id, email, otp_hash, expires_at, attempts, created_at)
+                VALUES (?, ?, ?, ?, 0, ?)
+                """, UUID.randomUUID(), email, sha256Hex(otp), Timestamp.from(expiresAt), Timestamp.from(now));
+
+        emailDeliveryService.sendPlayerPortalOtpEmail(email, playerName, otp);
+        String devOtp = environment.acceptsProfiles(Profiles.of("dev", "test")) ? otp : null;
+        return new PlayerOtpRequestResponse(true, maskEmail(email), 600, devOtp);
+    }
+
+    @Transactional
+    public PlayerOtpVerifyResponse verifyPlayerPortalOtp(String rawEmail, String rawOtp) {
+        String email = validateEmailFormat(rawEmail, "Registered Email");
+        if (rawOtp == null || !rawOtp.trim().matches("^\\d{6}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the 6-digit OTP sent to your email.");
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT id, otp_hash, expires_at, attempts
+                FROM player_portal_otps
+                WHERE LOWER(email) = LOWER(?) AND verified_at IS NULL
+                ORDER BY created_at DESC
+                LIMIT 1
+                """, email);
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No active OTP request found. Please request a new code.");
+        }
+        Map<String, Object> row = rows.get(0);
+        UUID otpId = (UUID) row.get("id");
+        Instant expiresAt = toInstant(row.get("expires_at"));
+        int attempts = ((Number) row.get("attempts")).intValue();
+        if (expiresAt != null && Instant.now().isAfter(expiresAt)) {
+            throw new ResponseStatusException(HttpStatus.GONE, "OTP has expired. Please request a new code.");
+        }
+        if (attempts >= 5) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect OTP attempts. Request a new code.");
+        }
+        String expectedHash = String.valueOf(row.get("otp_hash"));
+        if (!expectedHash.equals(sha256Hex(rawOtp.trim()))) {
+            jdbcTemplate.update("UPDATE player_portal_otps SET attempts = attempts + 1 WHERE id = ?", otpId);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Incorrect OTP code.");
+        }
+        Instant now = Instant.now();
+        jdbcTemplate.update("UPDATE player_portal_otps SET verified_at = ? WHERE id = ?", Timestamp.from(now), otpId);
+
+        byte[] rand = new byte[32];
+        SECURE_RANDOM.nextBytes(rand);
+        String rawToken = "pp_" + HexFormat.of().formatHex(rand);
+        Instant sessionExpires = now.plusSeconds(7200);
+        jdbcTemplate.update("""
+                INSERT INTO player_portal_sessions (id, email, token_hash, expires_at, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), email, sha256Hex(rawToken), Timestamp.from(sessionExpires), Timestamp.from(now));
+
+        return new PlayerOtpVerifyResponse(rawToken, email, sessionExpires);
+    }
+
+    @Transactional(readOnly = true)
+    public PlayerHubResponse loadPlayerHub(String portalToken) {
+        String email = requirePlayerPortalEmail(portalToken);
+        List<Map<String, Object>> playerRows = jdbcTemplate.queryForList("""
+                SELECT id, full_name, email, phone, gender, date_of_birth, club_name, city,
+                       elo_rating, matches_played, matches_won
+                FROM players
+                WHERE deleted_at IS NULL AND LOWER(email) = LOWER(?)
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 1
+                """, email);
+        if (playerRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player profile not found.");
+        }
+        Map<String, Object> profRow = playerRows.get(0);
+        PlayerHubProfileDto profile = new PlayerHubProfileDto(
+                (String) profRow.get("full_name"),
+                (String) profRow.get("email"),
+                (String) profRow.get("phone"),
+                profRow.get("gender") != null ? String.valueOf(profRow.get("gender")) : "MALE",
+                toLocalDate(profRow.get("date_of_birth")),
+                (String) profRow.get("club_name"),
+                (String) profRow.get("city"),
+                profRow.get("elo_rating") != null ? ((Number) profRow.get("elo_rating")).intValue() : 1200,
+                profRow.get("matches_played") != null ? ((Number) profRow.get("matches_played")).intValue() : 0,
+                profRow.get("matches_won") != null ? ((Number) profRow.get("matches_won")).intValue() : 0
+        );
+
+        List<Map<String, Object>> regRows = jdbcTemplate.queryForList("""
+                SELECT DISTINCT r.id AS reg_id, r.registration_code, r.organization_id, r.tournament_id,
+                       r.category_id, r.status, r.payment_status, r.partner_wanted, r.partner_notes, r.created_at,
+                       t.slug AS t_slug, t.name AS t_name, t.status AS t_status, t.registration_closes_at,
+                       t.player_self_edit_enabled, t.player_edit_deadline, t.club_options_json,
+                       c.name AS cat_name, c.match_format, c.discipline
+                FROM registrations r
+                JOIN tournaments t ON t.id = r.tournament_id
+                JOIN tournament_categories c ON c.id = r.category_id
+                JOIN registration_participants rp ON rp.registration_id = r.id AND rp.active_flag = TRUE
+                JOIN players p ON p.id = rp.player_id
+                WHERE LOWER(p.email) = LOWER(?) AND t.deleted_at IS NULL
+                ORDER BY r.created_at DESC
+                """, email);
+
+        List<PlayerHubRegistrationDto> registrations = new ArrayList<>();
+        for (Map<String, Object> rr : regRows) {
+            registrations.add(buildPlayerHubRegistrationDto(rr, email));
+        }
+
+        List<Map<String, Object>> matchRows = jdbcTemplate.queryForList("""
+                SELECT DISTINCT m.id AS match_id, t.name AS t_name, t.slug AS t_slug, c.name AS cat_name,
+                       m.round_name, m.status, m.score_summary, m.winner_registration_id,
+                       ct.name AS court_name, ms.scheduled_start, r.id AS my_reg_id,
+                       COALESCE(ms.scheduled_start, m.created_at) AS sort_ts
+                FROM registrations r
+                JOIN registration_participants rp ON rp.registration_id = r.id AND rp.active_flag = TRUE
+                JOIN players p ON p.id = rp.player_id
+                JOIN match_participants mp ON mp.registration_id = r.id
+                JOIN matches m ON m.id = mp.match_id AND m.is_bye = FALSE
+                JOIN tournaments t ON t.id = m.tournament_id
+                JOIN tournament_categories c ON c.id = m.category_id
+                LEFT JOIN match_schedules ms ON ms.match_id = m.id AND ms.status <> 'CANCELLED'
+                LEFT JOIN courts ct ON ct.id = ms.court_id
+                WHERE LOWER(p.email) = LOWER(?)
+                ORDER BY sort_ts DESC
+                LIMIT 100
+                """, email);
+
+        List<PlayerHubMatchHistoryDto> matches = new ArrayList<>();
+        for (Map<String, Object> mr : matchRows) {
+            UUID matchId = (UUID) mr.get("match_id");
+            List<String> ps = jdbcTemplate.queryForList(
+                    "SELECT display_name FROM match_participants WHERE match_id = ? ORDER BY slot_number ASC",
+                    String.class, matchId
+            );
+            UUID winnerRegId = (UUID) mr.get("winner_registration_id");
+            UUID myRegId = (UUID) mr.get("my_reg_id");
+            boolean won = winnerRegId != null && winnerRegId.equals(myRegId);
+            matches.add(new PlayerHubMatchHistoryDto(
+                    matchId,
+                    (String) mr.get("t_name"),
+                    (String) mr.get("t_slug"),
+                    (String) mr.get("cat_name"),
+                    (String) mr.get("round_name"),
+                    ps.size() >= 1 ? ps.get(0) : "Player 1",
+                    ps.size() >= 2 ? ps.get(1) : "Player 2",
+                    (String) mr.get("score_summary"),
+                    (String) mr.get("status"),
+                    (String) mr.get("court_name"),
+                    toInstant(mr.get("scheduled_start")),
+                    won
+            ));
+        }
+
+        List<PlayerHubCertificateDto> certificates = jdbcTemplate.query("""
+                SELECT DISTINCT cert.id AS cert_id, cert.verification_code, t.name AS t_name,
+                       c.name AS cat_name, cert.award_title, cert.recipient_name, cert.issued_at
+                FROM certificates cert
+                JOIN registrations r ON r.id = cert.registration_id
+                JOIN registration_participants rp ON rp.registration_id = r.id AND rp.active_flag = TRUE
+                JOIN players p ON p.id = rp.player_id
+                JOIN tournaments t ON t.id = cert.tournament_id
+                JOIN tournament_categories c ON c.id = cert.category_id
+                WHERE LOWER(p.email) = LOWER(?) AND cert.status = 'ISSUED'
+                ORDER BY cert.issued_at DESC
+                """, (rs, idx) -> new PlayerHubCertificateDto(
+                rs.getObject("cert_id", UUID.class),
+                rs.getString("verification_code"),
+                rs.getString("t_name"),
+                rs.getString("cat_name"),
+                rs.getString("award_title"),
+                rs.getString("recipient_name"),
+                toInstant(rs.getTimestamp("issued_at"))
+        ), email);
+
+        return new PlayerHubResponse(profile, registrations, matches, certificates);
+    }
+
+    @Transactional
+    public PublicFileAssetHelper.UploadedAssetDto uploadPlayerHubFile(
+            String portalToken,
+            UUID tournamentId,
+            Integer maxFileMb,
+            String originalFilename,
+            String mimeType,
+            byte[] content
+    ) {
+        String email = requirePlayerPortalEmail(portalToken);
+        Integer owns = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM registrations r
+                JOIN registration_participants rp ON rp.registration_id = r.id AND rp.active_flag = TRUE
+                JOIN players p ON p.id = rp.player_id
+                WHERE r.tournament_id = ? AND LOWER(p.email) = LOWER(?)
+                """, Integer.class, tournamentId, email);
+        if (owns == null || owns == 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No registration found in this tournament for your account.");
+        }
+        Map<String, Object> t = findTournamentMapById(tournamentId);
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found.");
+        }
+        UUID orgId = (UUID) t.get("organization_id");
+        return fileAssetHelper.storeUpload(orgId, "PUBLIC_REG_FILE", tournamentId,
+                originalFilename, mimeType, content, maxFileMb);
+    }
+
+    @Transactional
+    public PlayerHubRegistrationDto updatePlayerRegistrationViaPortal(
+            String portalToken,
+            UUID registrationId,
+            PlayerSelfEditRequest req
+    ) {
+        String sessionEmail = requirePlayerPortalEmail(portalToken);
+        if (req == null || req.fullName() == null || req.fullName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Full Name is required.");
+        }
+        String validPhone = validateMobileFormat(req.phone(), "Mobile Number", true);
+
+        List<Map<String, Object>> regRows = jdbcTemplate.queryForList("""
+                SELECT r.id AS reg_id, r.registration_code, r.organization_id, r.tournament_id,
+                       r.category_id, r.status, r.payment_status, r.partner_wanted, r.partner_notes, r.created_at,
+                       t.slug AS t_slug, t.name AS t_name, t.status AS t_status, t.registration_closes_at,
+                       t.player_self_edit_enabled, t.player_edit_deadline, t.club_options_json,
+                       c.name AS cat_name, c.match_format, c.discipline
+                FROM registrations r
+                JOIN tournaments t ON t.id = r.tournament_id
+                JOIN tournament_categories c ON c.id = r.category_id
+                WHERE r.id = ? AND t.deleted_at IS NULL
+                """, registrationId);
+        if (regRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration not found.");
+        }
+        Map<String, Object> rr = regRows.get(0);
+        UUID orgId = (UUID) rr.get("organization_id");
+        UUID tournamentId = (UUID) rr.get("tournament_id");
+        UUID categoryId = (UUID) rr.get("category_id");
+        String matchFormat = String.valueOf(rr.get("match_format"));
+
+        List<PlayerHubRegistrationPlayerDto> parts = loadRegistrationParticipants(registrationId);
+        if (parts.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Primary registrant not found.");
+        }
+        PlayerHubRegistrationPlayerDto p1 = parts.get(0);
+        if (p1.email() == null || !p1.email().trim().equalsIgnoreCase(sessionEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the primary registrant (" + maskEmail(p1.email()) + ") can edit this registration.");
+        }
+
+        boolean selfEditEnabled = !Boolean.FALSE.equals(rr.get("player_self_edit_enabled"));
+        Instant editDeadline = toInstant(rr.get("player_edit_deadline"));
+        if (editDeadline == null) {
+            editDeadline = toInstant(rr.get("registration_closes_at"));
+        }
+        String tStatus = String.valueOf(rr.get("t_status"));
+        String regStatus = String.valueOf(rr.get("status"));
+        if (!selfEditEnabled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Self-editing is disabled by the tournament organizer.");
+        }
+        if ("CANCELLED".equals(tStatus) || "COMPLETED".equals(tStatus) || "ARCHIVED".equals(tStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tournament is closed for self-editing (" + tStatus + ").");
+        }
+        if ("WITHDRAWN".equals(regStatus) || "REJECTED".equals(regStatus) || "CANCELLED".equals(regStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot edit registration with status " + regStatus + ".");
+        }
+        if (editDeadline != null && Instant.now().isAfter(editDeadline)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The self-editing deadline (" + editDeadline + ") has passed.");
+        }
+
+        String normGender = (req.gender() != null && !req.gender().isBlank())
+                ? req.gender().trim().toUpperCase(Locale.ROOT)
+                : p1.gender();
+        boolean isMinor = req.dateOfBirth() != null
+                && java.time.Period.between(req.dateOfBirth(), LocalDate.now()).getYears() < 18;
+        String cleanClub = req.clubName() != null ? req.clubName().trim() : p1.clubName();
+        jdbcTemplate.update("""
+                UPDATE players
+                SET full_name = ?, phone = ?, gender = ?, date_of_birth = ?, is_minor = ?, club_name = ?, updated_at = NOW()
+                WHERE id = ? AND organization_id = ?
+                """,
+                req.fullName().trim(),
+                validPhone,
+                normGender,
+                req.dateOfBirth(),
+                isMinor,
+                cleanClub != null && !cleanClub.isBlank() ? cleanClub : null,
+                p1.playerId(),
+                orgId
+        );
+
+        Integer drawCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM draws WHERE category_id = ? AND status = 'PUBLISHED'",
+                Integer.class, categoryId
+        );
+        boolean drawPublished = drawCount != null && drawCount > 0;
+
+        boolean partnerWanted = Boolean.TRUE.equals(req.partnerWanted());
+        UUID partnerId = parts.size() >= 2 ? parts.get(1).playerId() : null;
+        if ("DOUBLES".equalsIgnoreCase(matchFormat) && !drawPublished && !partnerWanted) {
+            if (req.partnerFullName() == null || req.partnerFullName().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Partner Full Name is required.");
+            }
+            String validPartnerEmail = validateEmailFormat(req.partnerEmail(), "Partner Email Address");
+            String validPartnerPhone = validateMobileFormat(req.partnerPhone(), "Partner Mobile Number", false);
+            if (validPartnerEmail.equalsIgnoreCase(sessionEmail)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Partner Email cannot be the same as Player 1's email.");
+            }
+            String p2Gender = (req.partnerGender() != null && !req.partnerGender().isBlank())
+                    ? req.partnerGender().trim().toUpperCase(Locale.ROOT)
+                    : (parts.size() >= 2 ? parts.get(1).gender() : "FEMALE");
+            String p2Club = (req.partnerClubName() != null && !req.partnerClubName().isBlank())
+                    ? req.partnerClubName().trim()
+                    : cleanClub;
+            partnerId = findOrCreatePlayer(
+                    orgId, tournamentId, req.partnerFullName().trim(), validPartnerEmail, validPartnerPhone,
+                    p2Gender, req.partnerDateOfBirth(), p2Club, null, null, req.partnerCustomValues()
+            );
+            jdbcTemplate.update("""
+                    UPDATE players
+                    SET full_name = ?, phone = COALESCE(?, phone), gender = ?, date_of_birth = COALESCE(?, date_of_birth),
+                        club_name = COALESCE(NULLIF(?, ''), club_name), updated_at = NOW()
+                    WHERE id = ? AND organization_id = ?
+                    """,
+                    req.partnerFullName().trim(), validPartnerPhone, p2Gender, req.partnerDateOfBirth(),
+                    p2Club != null ? p2Club : "", partnerId, orgId
+            );
+        }
+
+        registrationService.applyPublicSelfEdit(
+                orgId,
+                tournamentId,
+                registrationId,
+                new RegistrationService.PublicSelfEditCommand(
+                        p1.playerId(),
+                        partnerId,
+                        partnerWanted,
+                        req.partnerNotes(),
+                        req.customValues(),
+                        req.partnerCustomValues()
+                )
+        );
+
+        Map<String, Object> refreshedRow = jdbcTemplate.queryForMap("""
+                SELECT r.id AS reg_id, r.registration_code, r.organization_id, r.tournament_id,
+                       r.category_id, r.status, r.payment_status, r.partner_wanted, r.partner_notes, r.created_at,
+                       t.slug AS t_slug, t.name AS t_name, t.status AS t_status, t.registration_closes_at,
+                       t.player_self_edit_enabled, t.player_edit_deadline, t.club_options_json,
+                       c.name AS cat_name, c.match_format, c.discipline
+                FROM registrations r
+                JOIN tournaments t ON t.id = r.tournament_id
+                JOIN tournament_categories c ON c.id = r.category_id
+                WHERE r.id = ?
+                """, registrationId);
+        return buildPlayerHubRegistrationDto(refreshedRow, sessionEmail);
+    }
+
+    private PlayerHubRegistrationDto buildPlayerHubRegistrationDto(Map<String, Object> rr, String sessionEmail) {
+        UUID regId = (UUID) rr.get("reg_id");
+        UUID orgId = (UUID) rr.get("organization_id");
+        UUID tid = (UUID) rr.get("tournament_id");
+        UUID categoryId = (UUID) rr.get("category_id");
+        String matchFormat = String.valueOf(rr.get("match_format"));
+        String tStatus = String.valueOf(rr.get("t_status"));
+        String regStatus = String.valueOf(rr.get("status"));
+
+        List<PlayerHubRegistrationPlayerDto> parts = loadRegistrationParticipants(regId);
+        PlayerHubRegistrationPlayerDto p1 = parts.isEmpty() ? null : parts.get(0);
+        PlayerHubRegistrationPlayerDto p2 = parts.size() >= 2 ? parts.get(1) : null;
+        boolean isPrimary = p1 != null && p1.email() != null && p1.email().trim().equalsIgnoreCase(sessionEmail);
+
+        boolean selfEditEnabled = !Boolean.FALSE.equals(rr.get("player_self_edit_enabled"));
+        Instant editDeadline = toInstant(rr.get("player_edit_deadline"));
+        if (editDeadline == null) {
+            editDeadline = toInstant(rr.get("registration_closes_at"));
+        }
+        Integer drawCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM draws WHERE category_id = ? AND status = 'PUBLISHED'",
+                Integer.class, categoryId
+        );
+        boolean drawPublished = drawCount != null && drawCount > 0;
+
+        String blockedReason = null;
+        if (!isPrimary) {
+            blockedReason = "Registered as Doubles Partner — only Primary Player 1 can edit this entry.";
+        } else if (!selfEditEnabled) {
+            blockedReason = "Organizer has disabled self-editing for this tournament.";
+        } else if ("CANCELLED".equals(tStatus) || "COMPLETED".equals(tStatus) || "ARCHIVED".equals(tStatus)) {
+            blockedReason = "Tournament is closed (" + tStatus + ").";
+        } else if ("WITHDRAWN".equals(regStatus) || "REJECTED".equals(regStatus) || "CANCELLED".equals(regStatus)) {
+            blockedReason = "Registration status is " + regStatus + ".";
+        } else if (editDeadline != null && Instant.now().isAfter(editDeadline)) {
+            blockedReason = "Self-edit deadline has passed.";
+        }
+        boolean canEdit = blockedReason == null;
+        boolean canEditPartner = canEdit && "DOUBLES".equalsIgnoreCase(matchFormat) && !drawPublished;
+
+        List<DynamicRegistrationFormService.FormFieldDto> fields = dynamicFormService.listFields(orgId, tid, categoryId, false);
+        List<DynamicRegistrationFormService.CustomValueInput> p1Custom = new ArrayList<>();
+        List<DynamicRegistrationFormService.CustomValueInput> p2Custom = new ArrayList<>();
+        List<Map<String, Object>> valRows = jdbcTemplate.queryForList("""
+                SELECT field_key, value_text, file_asset_id, player_id
+                FROM registration_custom_values
+                WHERE registration_id = ?
+                ORDER BY created_at ASC
+                """, regId);
+        for (Map<String, Object> vr : valRows) {
+            UUID valPlayerId = (UUID) vr.get("player_id");
+            String rawKey = vr.get("field_key") != null ? String.valueOf(vr.get("field_key")) : "";
+            boolean isPartnerRow = (p2 != null && p2.playerId().equals(valPlayerId))
+                    || rawKey.startsWith("partner_");
+            String normalizedKey = isPartnerRow ? rawKey.replaceFirst("^partner_", "") : rawKey;
+            var item = new DynamicRegistrationFormService.CustomValueInput(
+                    normalizedKey,
+                    (String) vr.get("value_text"),
+                    (UUID) vr.get("file_asset_id")
+            );
+            if (isPartnerRow) {
+                p2Custom.add(item);
+            } else {
+                p1Custom.add(item);
+            }
+        }
+
+        return new PlayerHubRegistrationDto(
+                regId,
+                (String) rr.get("registration_code"),
+                orgId,
+                tid,
+                (String) rr.get("t_slug"),
+                (String) rr.get("t_name"),
+                tStatus,
+                categoryId,
+                (String) rr.get("cat_name"),
+                matchFormat,
+                String.valueOf(rr.get("discipline")),
+                regStatus,
+                String.valueOf(rr.get("payment_status")),
+                isPrimary,
+                Boolean.TRUE.equals(rr.get("partner_wanted")),
+                (String) rr.get("partner_notes"),
+                selfEditEnabled,
+                editDeadline,
+                drawPublished,
+                canEdit,
+                canEditPartner,
+                blockedReason,
+                toInstant(rr.get("created_at")),
+                p1,
+                p2,
+                parseClubOptions(rr.get("club_options_json")),
+                fields,
+                p1Custom,
+                p2Custom
+        );
+    }
+
+    private List<PlayerHubRegistrationPlayerDto> loadRegistrationParticipants(UUID regId) {
+        return jdbcTemplate.query("""
+                SELECT p.id, p.full_name, p.email, p.phone, p.gender, p.date_of_birth, p.club_name
+                FROM registration_participants rp
+                JOIN players p ON p.id = rp.player_id
+                WHERE rp.registration_id = ? AND rp.active_flag = TRUE
+                ORDER BY rp.created_at ASC, rp.id ASC
+                """, (rs, idx) -> new PlayerHubRegistrationPlayerDto(
+                rs.getObject("id", UUID.class),
+                rs.getString("full_name"),
+                rs.getString("email"),
+                rs.getString("phone"),
+                rs.getString("gender"),
+                toLocalDate(rs.getDate("date_of_birth")),
+                rs.getString("club_name")
+        ), regId);
+    }
+
+    private String requirePlayerPortalEmail(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Player Portal authentication token is required.");
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT email, expires_at
+                FROM player_portal_sessions
+                WHERE token_hash = ? AND revoked_at IS NULL
+                LIMIT 1
+                """, sha256Hex(rawToken.trim()));
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired Player Portal session. Verify via OTP again.");
+        }
+        Instant exp = toInstant(rows.get(0).get("expires_at"));
+        if (exp != null && Instant.now().isAfter(exp)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Player Portal session expired. Please verify with a fresh OTP.");
+        }
+        return String.valueOf(rows.get(0).get("email"));
+    }
+
+    private String sha256Hex(String raw) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(raw.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private String maskEmail(String email) {
+        if (email == null || !email.contains("@")) return "***";
+        int at = email.indexOf('@');
+        if (at <= 2) return "***" + email.substring(at);
+        return email.substring(0, 2) + "***" + email.substring(at);
     }
 }

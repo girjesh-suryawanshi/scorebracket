@@ -69,6 +69,7 @@ test.describe('Dynamic Categories, Form Builder, Public Registration Links, Live
     await expect(page).toHaveURL(/\/form-builder$/);
 
     await page.getByRole('button', { name: /Load Employee Tournament Fields Pack/i }).click();
+    await expect(page.getByText(/Added \d+ employee registration fields|Employee fields already present/i)).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('Employee Number').first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('Department Name').first()).toBeVisible();
     await expect(page.getByText('Player Photograph').first()).toBeVisible();

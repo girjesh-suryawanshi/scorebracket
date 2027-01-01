@@ -25,7 +25,11 @@ import {
   detectSamePersonPartnerConflict,
   effectiveCategoryMaxDisplay,
   gameFormatDisplayBadge,
+  isCategoryAgeBypassed,
+  isCategoryExemptFromMaxLimit,
   isCategoryMixedFormat,
+  isValidEmailAddress,
+  isValidMobileNumber,
   MaRegistrationRoleBannerComponent,
   PartnerDraftEntry,
 } from '../../shared/ui/ma-registration-role-banner.component';
@@ -283,6 +287,16 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                                 <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold" [class]="roleInfo(c).pillClass">
                                   {{ roleInfo(c).pillLabel }}
                                 </span>
+                                @if (isCategoryOpenException(c.id)) {
+                                  <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                                    Open Exception · Any Age
+                                  </span>
+                                }
+                                @if (isCategoryExemptException(c.id)) {
+                                  <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                                    Bonus Slot
+                                  </span>
+                                }
                                 <span class="text-[11px] text-[#64748B]">{{ c.registeredCount }}/{{ c.maxEntries }} filled</span>
                               </div>
                               @if (eligibilityNote(c); as note) {
@@ -335,10 +349,16 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                         <div>
                           <label for="tok-email" class="block text-xs font-semibold text-[#1E293B] mb-1">Email Address *</label>
                           <input id="tok-email" type="email" formControlName="email" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" />
+                          @if (regForm.controls.email.touched && !isValidEmail(regForm.controls.email.value)) {
+                            <p class="text-[11px] font-semibold text-[#DC2626] mt-1">Enter a valid email address (e.g. name&#64;domain.com).</p>
+                          }
                         </div>
                         <div>
                           <label for="tok-phone" class="block text-xs font-semibold text-[#1E293B] mb-1">Mobile Number *</label>
-                          <input id="tok-phone" type="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                          <input id="tok-phone" type="tel" inputmode="tel" formControlName="phone" class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm" placeholder="+91 98XXXXXXXX" />
+                          @if (regForm.controls.phone.touched && !isValidPhone(regForm.controls.phone.value, true)) {
+                            <p class="text-[11px] font-semibold text-[#DC2626] mt-1">Enter a valid 10-15 digit mobile number.</p>
+                          }
                         </div>
                         <div>
                           <label for="tok-dob" class="block text-xs font-semibold text-[#1E293B] mb-1">Date of Birth</label>
@@ -548,18 +568,25 @@ import { TosStatusBadgeComponent } from '../../shared/ui/tos-status-badge.compon
                                   (ngModelChange)="updatePartnerDraft(dCat.id, { partnerEmail: $event })"
                                   class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
                                 />
+                                @if (getPartnerDraft(dCat.id).partnerEmail.trim() && !isValidEmail(getPartnerDraft(dCat.id).partnerEmail)) {
+                                  <p class="text-[11px] font-semibold text-[#DC2626] mt-1">Enter a valid partner email address.</p>
+                                }
                               </div>
                               <div>
                                 <label [for]="'pphone-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Mobile Number</label>
                                 <input
                                   [id]="'pphone-' + dCat.id"
                                   type="tel"
+                                  inputmode="tel"
                                   [ngModel]="getPartnerDraft(dCat.id).partnerPhone"
                                   [ngModelOptions]="{ standalone: true }"
                                   (ngModelChange)="updatePartnerDraft(dCat.id, { partnerPhone: $event })"
                                   placeholder="+91 98XXXXXXXX"
                                   class="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm"
                                 />
+                                @if (getPartnerDraft(dCat.id).partnerPhone.trim() && !isValidPhone(getPartnerDraft(dCat.id).partnerPhone, false)) {
+                                  <p class="text-[11px] font-semibold text-[#DC2626] mt-1">Enter a valid 10-15 digit partner mobile number.</p>
+                                }
                               </div>
                               <div>
                                 <label [for]="'pdob-' + dCat.id" class="block text-xs font-semibold text-[#1E293B] mb-1">Partner Date of Birth</label>
@@ -911,12 +938,12 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
         this.stepError.set('Please enter your Full Name.');
         return;
       }
-      if (c.email.invalid || !c.email.value.trim()) {
+      if (!isValidEmailAddress(c.email.value)) {
         this.stepError.set('Please enter a valid Email Address.');
         return;
       }
-      if (c.phone.invalid || !c.phone.value.trim()) {
-        this.stepError.set('Please enter your Mobile Number.');
+      if (!isValidMobileNumber(c.phone.value, true)) {
+        this.stepError.set('Please enter a valid 10-15 digit Mobile Number.');
         return;
       }
       if ((this.portal()?.tournament?.clubOptions?.length ?? 0) > 0 && !c.clubName.value.trim()) {
@@ -928,14 +955,21 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
         return;
       }
       for (const f of this.activeDynamicFields()) {
-        if (!f.required) continue;
         const val = this.customValues[f.fieldKey];
-        const hasVal =
-          f.fieldType === 'FILE' || f.fieldType === 'IMAGE'
-            ? !!val?.fileAssetId
-            : !!(val?.valueText && val.valueText.trim());
-        if (!hasVal) {
-          this.stepError.set(`Please complete required field: ${f.label}`);
+        const rawText = val?.valueText?.trim() ?? '';
+        if (f.required) {
+          const hasVal = f.fieldType === 'FILE' || f.fieldType === 'IMAGE' ? !!val?.fileAssetId : !!rawText;
+          if (!hasVal) {
+            this.stepError.set(`Please complete required field: ${f.label}`);
+            return;
+          }
+        }
+        if (rawText && f.fieldType === 'EMAIL' && !isValidEmailAddress(rawText)) {
+          this.stepError.set(`Please enter a valid email address for ${f.label}.`);
+          return;
+        }
+        if (rawText && f.fieldType === 'PHONE' && !isValidMobileNumber(rawText, false)) {
+          this.stepError.set(`Please enter a valid 10-15 digit phone number for ${f.label}.`);
           return;
         }
       }
@@ -950,6 +984,14 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
         if (!pd.partnerWanted) {
           if (!pd.partnerFullName.trim() || !pd.partnerEmail.trim()) {
             this.stepError.set(`Enter Partner Full Name and Partner Email for ${dCat.name} (or check "Need a partner").`);
+            return;
+          }
+          if (!isValidEmailAddress(pd.partnerEmail)) {
+            this.stepError.set(`Enter a valid Partner Email Address for ${dCat.name}.`);
+            return;
+          }
+          if (pd.partnerPhone.trim() && !isValidMobileNumber(pd.partnerPhone, false)) {
+            this.stepError.set(`Enter a valid 10-15 digit Partner Mobile Number for ${dCat.name}.`);
             return;
           }
           const spw = this.samePersonPartnerWarningFor(dCat);
@@ -1266,6 +1308,22 @@ export class PublicTokenizedRegisterPage implements OnInit, OnDestroy {
     return Object.values(pd.customValues).filter(
       (item) => (item.valueText != null && item.valueText.trim().length > 0) || !!item.fileAssetId,
     );
+  }
+
+  protected isCategoryOpenException(cid: string): boolean {
+    return isCategoryAgeBypassed(this.portal()?.tournament?.categoryLimitRule, cid);
+  }
+
+  protected isCategoryExemptException(cid: string): boolean {
+    return isCategoryExemptFromMaxLimit(this.portal()?.tournament?.categoryLimitRule, cid);
+  }
+
+  protected isValidEmail(val: string | null | undefined): boolean {
+    return isValidEmailAddress(val);
+  }
+
+  protected isValidPhone(val: string | null | undefined, required: boolean): boolean {
+    return isValidMobileNumber(val, required);
   }
 
   protected isCategoryMixed(cat: PublicCategoryDto): boolean {

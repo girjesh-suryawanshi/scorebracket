@@ -628,8 +628,32 @@ export class RegistrationFormBuilderPage implements OnInit {
     const existingKeys = new Set(this.fields().map((f) => f.fieldKey.toLowerCase()));
     const starters = [
       { fieldKey: 'employee_number', label: 'Employee Number', fieldType: 'TEXT', required: true, placeholder: 'e.g. EMP-1042' },
-      { fieldKey: 'department_name', label: 'Department Name', fieldType: 'DROPDOWN', required: true, optionsJson: JSON.stringify(['Engineering', 'Product', 'Finance', 'Operations', 'HR']) },
-      { fieldKey: 'designation', label: 'Designation', fieldType: 'TEXT', required: false, placeholder: 'e.g. Senior Engineer' },
+      {
+        fieldKey: 'department_name',
+        label: 'Department Name',
+        fieldType: 'DROPDOWN',
+        required: true,
+        optionsJson: JSON.stringify([
+          'Operations', 'Engineering', 'Technical', 'Transmission & Distribution',
+          'Finance & Accounts', 'Human Resources', 'Administration', 'Information Technology',
+          'Sales & Marketing', 'Procurement & Supply Chain', 'Legal & Compliance',
+          'Research & Development', 'Sports & Cultural', 'Other',
+        ]),
+      },
+      {
+        fieldKey: 'designation',
+        label: 'Designation',
+        fieldType: 'DROPDOWN',
+        required: false,
+        placeholder: 'Select Designation…',
+        optionsJson: JSON.stringify([
+          'Associate', 'Executive', 'Junior Officer', 'Officer', 'Junior Engineer',
+          'Assistant Engineer', 'Engineer', 'Senior Engineer', 'Executive Engineer',
+          'Assistant Manager', 'Manager', 'Senior Manager', 'Team Lead / Architect',
+          'Assistant General Manager', 'Deputy General Manager', 'General Manager',
+          'Vice President', 'Director', 'Faculty / Professor', 'Student', 'Coach', 'Other',
+        ]),
+      },
       { fieldKey: 'place_of_posting', label: 'Place of Posting', fieldType: 'TEXT', required: true, placeholder: 'e.g. Mumbai HQ' },
       { fieldKey: 'player_photograph', label: 'Player Photograph', fieldType: 'FILE', required: false, validationJson: JSON.stringify({ maxFileMb: 5 }) },
     ].filter((s) => !existingKeys.has(s.fieldKey));

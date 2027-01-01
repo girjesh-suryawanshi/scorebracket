@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
+  CategoryExceptionRuleConfig,
   CategoryLimitRuleConfig,
   DynamicFormFieldDto,
   ParticipationOverrideRuleConfig,
@@ -429,6 +430,66 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         </ul>
                       }
                     </div>
+
+                    <!-- Category Exception Rules (Mixed Doubles Open / Age Bypass / Bonus Cap) -->
+                    <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-3.5 space-y-3 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-[#0F172A]">Category Exception Rules (Mixed Doubles Open / Any-Age Pairing)</p>
+                          <p class="text-[11px] text-[#475569]">
+                            Exempt a specific category from age/45+ rules (Mixed Doubles still requires 1 Male + 1 Female) and/or from the player max-categories cap.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          class="rounded-full bg-white border border-indigo-300 px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-indigo-50 cursor-pointer"
+                          (click)="addMixedOpenExceptionPreset()"
+                        >
+                          + Mixed Doubles Open (No Age Limit · 1M + 1F Only)
+                        </button>
+                      </div>
+                      <div class="grid gap-2 sm:grid-cols-4 items-end bg-white rounded-lg border border-[#E2E8F0] p-2.5">
+                        <div>
+                          <label for="sr-ce-cat" class="block text-[11px] font-semibold text-[#334155] mb-1">Category</label>
+                          <select id="sr-ce-cat" class="tos-input" [(ngModel)]="catExceptionDraft.categoryId">
+                            <option value="">Select category…</option>
+                            @for (c of t.categories; track c.id) {
+                              <option [value]="c.id">{{ c.name }}</option>
+                            }
+                          </select>
+                        </div>
+                        <div>
+                          <label for="sr-ce-label" class="block text-[11px] font-semibold text-[#334155] mb-1">Exception Label</label>
+                          <input id="sr-ce-label" type="text" class="tos-input" [(ngModel)]="catExceptionDraft.label" placeholder="e.g. Mixed Doubles Open" />
+                        </div>
+                        <div class="space-y-1">
+                          <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#334155] cursor-pointer">
+                            <input type="checkbox" [(ngModel)]="catExceptionDraft.bypassAgeCriteria" />
+                            <span>Ignore Age / 45+ Criteria</span>
+                          </label>
+                          <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#334155] cursor-pointer">
+                            <input type="checkbox" [(ngModel)]="catExceptionDraft.exemptFromMaxLimit" />
+                            <span>Exempt from Max Cap</span>
+                          </label>
+                        </div>
+                        <button type="button" class="tos-btn-secondary !min-h-[32px] px-3 text-xs cursor-pointer" (click)="addCategoryException()">+ Add Category Exception</button>
+                      </div>
+                      @if ((limitRule.categoryExceptions?.length ?? 0) > 0) {
+                        <ul class="space-y-1.5">
+                          @for (ce of limitRule.categoryExceptions ?? []; track ce.id; let ci = $index) {
+                            <li class="rounded-lg bg-white border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <strong>{{ ce.label }}</strong> ({{ categoryName(ce.categoryId) }}) ·
+                                @if (ce.bypassAgeCriteria) { <strong class="text-[#0F766E]">No Age / 45+ Limit</strong> }
+                                @if (ce.bypassAgeCriteria && ce.exemptFromMaxLimit) { · }
+                                @if (ce.exemptFromMaxLimit) { <strong class="text-[#1D4ED8]">Exempt from Max Cap</strong> }
+                              </span>
+                              <button type="button" class="text-red-600 font-bold hover:underline cursor-pointer" (click)="removeCategoryException(ci)">Remove</button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
                   }
                 </div>
 
@@ -609,6 +670,14 @@ export class TournamentStaffRulesPage implements OnInit {
     eligibleCategoryIds: [],
     restrictedCombinations: [],
     segmentOverrides: [],
+    categoryExceptions: [],
+  };
+
+  protected catExceptionDraft = {
+    categoryId: '',
+    label: '',
+    bypassAgeCriteria: true,
+    exemptFromMaxLimit: false,
   };
 
   protected segmentDraft = {
@@ -700,6 +769,7 @@ export class TournamentStaffRulesPage implements OnInit {
             restrictedCategoryIds: [...(pr.restrictedCategoryIds ?? [])],
           })),
           segmentOverrides: (ov.categoryLimitRule.segmentOverrides ?? []).map((so) => ({ ...so })),
+          categoryExceptions: (ov.categoryLimitRule.categoryExceptions ?? []).map((ce) => ({ ...ce })),
         };
         if (!this.matrixDraft.sourceCategoryId && (this.detail()?.categories?.length ?? 0) > 0) {
           this.matrixDraft.sourceCategoryId = this.detail()!.categories[0].id;
@@ -893,6 +963,58 @@ export class TournamentStaffRulesPage implements OnInit {
     this.limitRule.segmentOverrides = (this.limitRule.segmentOverrides ?? []).filter((_, i) => i !== idx);
   }
 
+  protected addMixedOpenExceptionPreset(): void {
+    const xdCat = this.detail()?.categories.find(
+      (c) =>
+        c.matchFormat === 'DOUBLES' &&
+        (c.discipline === 'XD' ||
+          (c.name.toLowerCase().includes('mixed') && c.discipline !== 'WRXD' && !c.ageGroup.includes('WEIGHT') && !c.ageGroup.includes('45'))),
+    );
+    if (!xdCat) {
+      this.toast.show({ title: 'No Mixed Doubles (Open) category found in this tournament.', tone: 'info' });
+      return;
+    }
+    const cur = this.limitRule.categoryExceptions ?? [];
+    if (cur.some((e) => e.categoryId === xdCat.id)) {
+      this.toast.show({ title: `${xdCat.name} exception already added.`, tone: 'info' });
+      return;
+    }
+    this.limitRule.categoryExceptions = [
+      ...cur,
+      {
+        id: 'ce_xd_' + Date.now(),
+        categoryId: xdCat.id,
+        label: 'Mixed Doubles Open (Any Age · 1 Male + 1 Female)',
+        bypassAgeCriteria: true,
+        exemptFromMaxLimit: false,
+      },
+    ];
+    this.limitRule.enabled = true;
+  }
+
+  protected addCategoryException(): void {
+    if (!this.catExceptionDraft.categoryId) {
+      this.toast.show({ title: 'Select a category first.', tone: 'warning' });
+      return;
+    }
+    const cur = this.limitRule.categoryExceptions ?? [];
+    const idx = cur.findIndex((e) => e.categoryId === this.catExceptionDraft.categoryId);
+    const next: CategoryExceptionRuleConfig = {
+      id: idx >= 0 ? cur[idx].id : 'ce_' + Date.now(),
+      categoryId: this.catExceptionDraft.categoryId,
+      label: this.catExceptionDraft.label.trim() || `${this.categoryName(this.catExceptionDraft.categoryId)} Open Exception`,
+      bypassAgeCriteria: this.catExceptionDraft.bypassAgeCriteria,
+      exemptFromMaxLimit: this.catExceptionDraft.exemptFromMaxLimit,
+    };
+    this.limitRule.categoryExceptions = idx >= 0 ? cur.map((e, i) => (i === idx ? next : e)) : [...cur, next];
+    this.limitRule.enabled = true;
+    this.catExceptionDraft.label = '';
+  }
+
+  protected removeCategoryException(idx: number): void {
+    this.limitRule.categoryExceptions = (this.limitRule.categoryExceptions ?? []).filter((_, i) => i !== idx);
+  }
+
   protected joinCatNames(ids: string[]): string {
     return ids.map((id) => this.categoryName(id)).join(', ');
   }
@@ -919,6 +1041,7 @@ export class TournamentStaffRulesPage implements OnInit {
       groupMaxLimits: this.limitRule.limitScope === 'CATEGORY_GROUP' ? cleanedGroups : {},
       perCategoryRules: this.limitRule.perCategoryRules ?? [],
       segmentOverrides: this.limitRule.segmentOverrides ?? [],
+      categoryExceptions: this.limitRule.categoryExceptions ?? [],
     };
   }
 

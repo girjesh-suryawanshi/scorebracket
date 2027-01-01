@@ -669,6 +669,10 @@ public class DynamicRegistrationFormService {
     }
 
     public void verifyCustomEligibilityRules(String gender, LocalDate dateOfBirth, String eligibilityRulesJson) {
+        verifyCustomEligibilityRules(gender, dateOfBirth, eligibilityRulesJson, false);
+    }
+
+    public void verifyCustomEligibilityRules(String gender, LocalDate dateOfBirth, String eligibilityRulesJson, boolean bypassAgeCriteria) {
         if (eligibilityRulesJson == null || eligibilityRulesJson.isBlank()) {
             return;
         }
@@ -688,7 +692,7 @@ public class DynamicRegistrationFormService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Player gender does not meet category eligibility criteria.");
             }
         }
-        if (rules.get("minAge") instanceof Number minAge) {
+        if (!bypassAgeCriteria && rules.get("minAge") instanceof Number minAge) {
             if (dateOfBirth == null) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Date of birth is required for this category's minimum age requirement (" + minAge.intValue() + "+).");
             }
@@ -697,7 +701,7 @@ public class DynamicRegistrationFormService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Player age (" + age + ") is below category minimum age (" + minAge.intValue() + ").");
             }
         }
-        if (rules.get("maxAge") instanceof Number maxAge) {
+        if (!bypassAgeCriteria && rules.get("maxAge") instanceof Number maxAge) {
             if (dateOfBirth == null) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Date of birth is required for this category's maximum age requirement (<= " + maxAge.intValue() + ").");
             }
@@ -748,7 +752,10 @@ public class DynamicRegistrationFormService {
             case "DROPDOWN", "RADIO" -> {
                 List<String> allowed = parseOptionValues(field.optionsJson());
                 if (!allowed.isEmpty() && !allowed.contains(val)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid selection for " + field.label());
+                    boolean supportsOther = allowed.stream().anyMatch(o -> "OTHER".equalsIgnoreCase(o.trim()));
+                    if (!(supportsOther && val.toLowerCase(Locale.ROOT).startsWith("other:") && val.length() > 6)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid selection for " + field.label());
+                    }
                 }
                 return val;
             }

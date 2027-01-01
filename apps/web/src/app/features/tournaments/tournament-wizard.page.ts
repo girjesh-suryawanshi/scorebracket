@@ -5,6 +5,7 @@ import { switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { OrgMemberView, TenantService } from '../../core/auth/tenant.service';
 import {
+  CategoryExceptionRuleConfig,
   CategoryLimitRuleConfig,
   DynamicFormFieldDto,
   ParticipationOverrideRuleConfig,
@@ -807,6 +808,107 @@ import { TosToastService } from '../../shared/ui/tos-toast.component';
                         </ul>
                       }
                     </div>
+
+                    <!-- Category-Level Exception Rules (e.g. Mixed Doubles Open: No Age Limit · 1M + 1F Only) -->
+                    <div class="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-slate-50 p-3.5 space-y-3 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-[#0F172A]">Category Exception Rules (Open Pairing / Mixed Doubles Open)</p>
+                          <p class="text-[11px] text-[#475569]">
+                            Allow any player to team up in an Open category regardless of age (bypasses 45+ / min-age checks; enforces only 1 Male + 1 Female for Mixed Doubles), and optionally exempt it from the max-categories limit.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          class="rounded-full bg-white border border-indigo-300 px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-indigo-50 cursor-pointer"
+                          (click)="addMixedOpenExceptionPreset()"
+                        >
+                          + Mixed Doubles Open (No Age Limit · 1M + 1F Only)
+                        </button>
+                      </div>
+
+                      @if (categories().length > 0) {
+                        <div class="grid gap-2 sm:grid-cols-4 items-end bg-white rounded-lg border border-[#E2E8F0] p-2.5">
+                          <div>
+                            <label for="wz-ce-cat" class="block text-[11px] font-semibold text-[#334155] mb-1">Target Category</label>
+                            <select id="wz-ce-cat" class="tos-input" [(ngModel)]="catExceptionDraft.categoryId">
+                              <option value="">Select category…</option>
+                              @for (c of categories(); track c.id) {
+                                <option [value]="c.id">{{ c.name }}</option>
+                              }
+                            </select>
+                          </div>
+                          <div>
+                            <label for="wz-ce-label" class="block text-[11px] font-semibold text-[#334155] mb-1">Exception Label</label>
+                            <input id="wz-ce-label" type="text" class="tos-input" [(ngModel)]="catExceptionDraft.label" placeholder="e.g. Mixed Doubles Open Pairing" />
+                          </div>
+                          <div class="space-y-1">
+                            <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#334155] cursor-pointer">
+                              <input type="checkbox" [(ngModel)]="catExceptionDraft.bypassAgeCriteria" />
+                              <span>Ignore Age / 45+ Criteria</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#334155] cursor-pointer">
+                              <input type="checkbox" [(ngModel)]="catExceptionDraft.exemptFromMaxLimit" />
+                              <span>Exempt from Max Category Cap</span>
+                            </label>
+                          </div>
+                          <button type="button" class="tos-btn-secondary !min-h-[34px] px-3 text-xs cursor-pointer" (click)="addCustomCategoryException()">
+                            + Add Category Exception
+                          </button>
+                        </div>
+                      }
+
+                      @if (ruleDraft.categoryExceptions.length > 0) {
+                        <ul class="space-y-1.5">
+                          @for (ce of ruleDraft.categoryExceptions; track ce.id; let ceIdx = $index) {
+                            <li class="rounded-lg bg-white border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p class="font-bold text-[#0F172A]">{{ ce.label }} · <span class="text-[#2563EB]">{{ categoryNameById(ce.categoryId) }}</span></p>
+                                <p class="text-[11px] text-[#475569]">
+                                  @if (ce.bypassAgeCriteria) { <span class="font-semibold text-[#0F766E]">No Age / 45+ Limit</span> }
+                                  @if (ce.bypassAgeCriteria && ce.exemptFromMaxLimit) { · }
+                                  @if (ce.exemptFromMaxLimit) { <span class="font-semibold text-[#1D4ED8]">Bonus Slot (Exempt from Max Limit)</span> }
+                                </p>
+                              </div>
+                              <button type="button" class="text-red-600 font-bold hover:underline cursor-pointer" (click)="removeCategoryException(ceIdx)">Remove</button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+
+                    <!-- Player Self-Edit Deadline Window -->
+                    <div class="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-[#0F172A]">Post-Registration Player Self-Edit Window</p>
+                          <p class="text-[11px] text-[#475569]">
+                            Allow registered athletes to log into the Player Portal via Email OTP and fix form/partner mistakes until your chosen deadline.
+                          </p>
+                        </div>
+                        <label class="inline-flex items-center gap-2 font-semibold text-[#0F172A] cursor-pointer">
+                          <input type="checkbox" [(ngModel)]="form.playerSelfEditEnabled" (ngModelChange)="onDraftFieldChange()" />
+                          <span>Enable Player Self-Edit</span>
+                        </label>
+                      </div>
+                      @if (form.playerSelfEditEnabled) {
+                        <div class="grid gap-3 sm:grid-cols-2 items-center">
+                          <div>
+                            <label for="wz-edit-deadline" class="block text-[11px] font-semibold text-[#334155] mb-1">Allow Editing Until (Optional Deadline)</label>
+                            <input
+                              id="wz-edit-deadline"
+                              type="datetime-local"
+                              class="tos-input"
+                              [(ngModel)]="form.playerEditDeadlineLocal"
+                              (ngModelChange)="onDraftFieldChange()"
+                            />
+                          </div>
+                          <p class="text-[11px] text-[#64748B]">
+                            If left blank, players can edit until the tournament registration closes (and partner changes automatically lock once draws are published).
+                          </p>
+                        </div>
+                      }
+                    </div>
                   </div>
                 </div>
               }
@@ -1248,6 +1350,8 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     defaultSeparationMode: 'FIRST_ROUND',
     separationConfigJson: null as string | null,
     clubOptions: [] as string[],
+    playerSelfEditEnabled: true,
+    playerEditDeadlineLocal: '',
   };
 
   protected newClubOptionText = '';
@@ -1265,6 +1369,14 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     mandatoryEnforcement: true,
     maxCategoriesPerPlayer: null as number | null,
     segmentOverrides: [] as ParticipationOverrideRuleConfig[],
+    categoryExceptions: [] as CategoryExceptionRuleConfig[],
+  };
+
+  protected catExceptionDraft = {
+    categoryId: '',
+    label: '',
+    bypassAgeCriteria: true,
+    exemptFromMaxLimit: false,
   };
 
   protected existingLimitMeta: CategoryLimitRuleConfig | null = null;
@@ -1697,6 +1809,66 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     this.ruleDraft.segmentOverrides = this.ruleDraft.segmentOverrides.filter((_, i) => i !== idx);
   }
 
+  protected categoryNameById(cid: string): string {
+    return this.categories().find((c) => c.id === cid)?.name ?? cid;
+  }
+
+  protected addMixedOpenExceptionPreset(): void {
+    const xdCat = this.categories().find(
+      (c) =>
+        c.matchFormat === 'DOUBLES' &&
+        (c.discipline === 'XD' ||
+          (c.name.toLowerCase().includes('mixed') && c.discipline !== 'WRXD' && !c.ageGroup.includes('WEIGHT') && !c.ageGroup.includes('45'))),
+    );
+    if (!xdCat) {
+      this.toast.show({
+        title: 'Add a Mixed Doubles (Open) category in Step 3 first (or select any category below).',
+        tone: 'info',
+      });
+      return;
+    }
+    if (this.ruleDraft.categoryExceptions.some((e) => e.categoryId === xdCat.id)) {
+      this.toast.show({ title: `${xdCat.name} exception rule is already configured.`, tone: 'info' });
+      return;
+    }
+    this.ruleDraft.categoryExceptions = [
+      ...this.ruleDraft.categoryExceptions,
+      {
+        id: 'ce_xd_' + Date.now(),
+        categoryId: xdCat.id,
+        label: 'Mixed Doubles Open (Any Age · 1 Male + 1 Female)',
+        bypassAgeCriteria: true,
+        exemptFromMaxLimit: false,
+      },
+    ];
+  }
+
+  protected addCustomCategoryException(): void {
+    if (!this.catExceptionDraft.categoryId) {
+      this.toast.show({ title: 'Select a target category for the exception rule.', tone: 'warning' });
+      return;
+    }
+    const existingIdx = this.ruleDraft.categoryExceptions.findIndex((e) => e.categoryId === this.catExceptionDraft.categoryId);
+    const catName = this.categoryNameById(this.catExceptionDraft.categoryId);
+    const next: CategoryExceptionRuleConfig = {
+      id: existingIdx >= 0 ? this.ruleDraft.categoryExceptions[existingIdx].id : 'ce_' + Date.now(),
+      categoryId: this.catExceptionDraft.categoryId,
+      label: this.catExceptionDraft.label.trim() || `${catName} Open Exception`,
+      bypassAgeCriteria: this.catExceptionDraft.bypassAgeCriteria,
+      exemptFromMaxLimit: this.catExceptionDraft.exemptFromMaxLimit,
+    };
+    if (existingIdx >= 0) {
+      this.ruleDraft.categoryExceptions = this.ruleDraft.categoryExceptions.map((e, i) => (i === existingIdx ? next : e));
+    } else {
+      this.ruleDraft.categoryExceptions = [...this.ruleDraft.categoryExceptions, next];
+    }
+    this.catExceptionDraft.label = '';
+  }
+
+  protected removeCategoryException(idx: number): void {
+    this.ruleDraft.categoryExceptions = this.ruleDraft.categoryExceptions.filter((_, i) => i !== idx);
+  }
+
   protected quickFeeInr(): number {
     return Math.round((this.quickCategory.entryFeeMinor || 0) / 100);
   }
@@ -1935,8 +2107,25 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       defaultSeparationMode: this.form.defaultSeparationMode,
       separationConfigJson: this.form.separationConfigJson,
       clubOptions: this.form.clubOptions,
+      playerSelfEditEnabled: this.form.playerSelfEditEnabled,
+      playerEditDeadline: this.toIsoFromLocalDatetime(this.form.playerEditDeadlineLocal),
       currentWizardStep: wizardStep1Based,
     };
+  }
+
+  private toIsoFromLocalDatetime(localVal: string): string | null {
+    const trimmed = (localVal ?? '').trim();
+    if (!trimmed) return null;
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  private toLocalDatetimeInput(iso: string | null | undefined): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   protected addClubOptionsFromInput(): void {
@@ -2041,6 +2230,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
           mandatoryEnforcement: ov.uniqueIdentityRule.mandatoryOnRegistration,
           maxCategoriesPerPlayer: ov.categoryLimitRule.maxCategoriesPerPlayer ?? null,
           segmentOverrides: (ov.categoryLimitRule.segmentOverrides ?? []).map((o) => ({ ...o })),
+          categoryExceptions: (ov.categoryLimitRule.categoryExceptions ?? []).map((ce) => ({ ...ce })),
         };
       },
       error: () => {},
@@ -2051,7 +2241,8 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
     const hasRuleSettings =
       this.ruleDraft.uniqueEnabled ||
       (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0) ||
-      this.ruleDraft.segmentOverrides.length > 0;
+      this.ruleDraft.segmentOverrides.length > 0 ||
+      this.ruleDraft.categoryExceptions.length > 0;
     if (!forceApply && !hasRuleSettings) return;
     if (this.ruleDraft.uniqueEnabled && this.ruleDraft.uniqueMode === 'COMPOSITE' && this.ruleDraft.uniqueAttributes.length < 2) {
       return;
@@ -2068,6 +2259,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       enabled:
         (this.ruleDraft.maxCategoriesPerPlayer !== null && this.ruleDraft.maxCategoriesPerPlayer > 0) ||
         this.ruleDraft.segmentOverrides.length > 0 ||
+        this.ruleDraft.categoryExceptions.length > 0 ||
         !!this.existingLimitMeta?.enabled,
       maxCategoriesPerPlayer: this.ruleDraft.maxCategoriesPerPlayer,
       limitScope: this.existingLimitMeta?.limitScope ?? 'TOURNAMENT',
@@ -2076,6 +2268,7 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       restrictedCombinations: this.existingLimitMeta?.restrictedCombinations ?? [],
       perCategoryRules: this.existingLimitMeta?.perCategoryRules ?? [],
       segmentOverrides: this.ruleDraft.segmentOverrides,
+      categoryExceptions: this.ruleDraft.categoryExceptions,
     };
     this.regApi
       .updateTournamentRules(orgId, tid, {
@@ -2164,6 +2357,8 @@ export class TournamentWizardPage implements OnInit, OnDestroy {
       defaultSeparationMode: d.defaultSeparationMode ?? 'FIRST_ROUND',
       separationConfigJson: d.separationConfigJson ?? null,
       clubOptions: Array.isArray(d.clubOptions) ? [...d.clubOptions] : [],
+      playerSelfEditEnabled: d.playerSelfEditEnabled !== false,
+      playerEditDeadlineLocal: this.toLocalDatetimeInput(d.playerEditDeadline),
     };
     if (d.separationConfigJson) {
       try {

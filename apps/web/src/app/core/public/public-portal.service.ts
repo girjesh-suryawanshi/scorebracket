@@ -228,6 +228,124 @@ export interface PublicPortalLookupDto {
   certificateCodes: string[];
 }
 
+export interface PlayerOtpRequestResponse {
+  sent: boolean;
+  maskedEmail: string;
+  expiresInSeconds: number;
+  devOtpPreview: string | null;
+}
+
+export interface PlayerOtpVerifyResponse {
+  portalToken: string;
+  email: string;
+  expiresAt: string;
+}
+
+export interface PlayerHubProfileDto {
+  fullName: string;
+  email: string;
+  phone: string | null;
+  gender: string;
+  dateOfBirth: string | null;
+  clubName: string | null;
+  city: string | null;
+  eloRating: number;
+  matchesPlayed: number;
+  matchesWon: number;
+}
+
+export interface PlayerHubRegistrationPlayerDto {
+  playerId: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  gender: string;
+  dateOfBirth: string | null;
+  clubName: string | null;
+}
+
+export interface PlayerHubRegistrationDto {
+  registrationId: string;
+  registrationCode: string;
+  organizationId: string;
+  tournamentId: string;
+  tournamentSlug: string;
+  tournamentName: string;
+  tournamentStatus: string;
+  categoryId: string;
+  categoryName: string;
+  matchFormat: string;
+  discipline: string;
+  status: string;
+  paymentStatus: string;
+  isPrimaryRegistrant: boolean;
+  partnerWanted: boolean;
+  partnerNotes: string | null;
+  playerSelfEditEnabled: boolean;
+  editDeadline: string | null;
+  drawPublished: boolean;
+  canEdit: boolean;
+  canEditPartner: boolean;
+  editBlockedReason: string | null;
+  createdAt: string;
+  player: PlayerHubRegistrationPlayerDto | null;
+  partner: PlayerHubRegistrationPlayerDto | null;
+  clubOptions: string[];
+  formFields: DynamicFormFieldDto[];
+  customValues: CustomValueInput[];
+  partnerCustomValues: CustomValueInput[];
+}
+
+export interface PlayerHubMatchHistoryDto {
+  matchId: string;
+  tournamentName: string;
+  tournamentSlug: string;
+  categoryName: string;
+  roundName: string;
+  player1Name: string;
+  player2Name: string;
+  scoreSummary: string | null;
+  status: string;
+  courtName: string | null;
+  scheduledStart: string | null;
+  won: boolean;
+}
+
+export interface PlayerHubCertificateDto {
+  certificateId: string;
+  verificationCode: string;
+  tournamentName: string;
+  categoryName: string;
+  awardTitle: string;
+  recipientName: string;
+  issuedAt: string;
+}
+
+export interface PlayerHubResponse {
+  profile: PlayerHubProfileDto;
+  registrations: PlayerHubRegistrationDto[];
+  matches: PlayerHubMatchHistoryDto[];
+  certificates: PlayerHubCertificateDto[];
+}
+
+export interface PlayerSelfEditPayload {
+  fullName: string;
+  phone: string;
+  gender: string;
+  dateOfBirth: string | null;
+  clubName?: string;
+  partnerWanted?: boolean;
+  partnerNotes?: string;
+  partnerFullName?: string;
+  partnerEmail?: string;
+  partnerPhone?: string;
+  partnerGender?: string;
+  partnerDateOfBirth?: string | null;
+  partnerClubName?: string;
+  customValues?: CustomValueInput[];
+  partnerCustomValues?: CustomValueInput[];
+}
+
 export interface TokenizedRegistrationPortalDto {
   accessible: boolean;
   blockCode: string | null;
@@ -438,5 +556,38 @@ export class PublicPortalApiService {
     return this.http.get<PublicPortalLookupDto>('/api/v1/public/player/portal', {
       params: { registrationCode, email },
     });
+  }
+
+  requestPlayerOtp(email: string) {
+    return this.http.post<PlayerOtpRequestResponse>('/api/v1/public/player/auth/request-otp', { email });
+  }
+
+  verifyPlayerOtp(email: string, otp: string) {
+    return this.http.post<PlayerOtpVerifyResponse>('/api/v1/public/player/auth/verify-otp', { email, otp });
+  }
+
+  loadPlayerHub(portalToken: string) {
+    return this.http.get<PlayerHubResponse>('/api/v1/public/player/hub', {
+      headers: { 'X-Player-Portal-Token': portalToken },
+    });
+  }
+
+  uploadPlayerHubFile(portalToken: string, tournamentId: string, file: File, maxFileMb?: number | null) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const params: Record<string, string> = { tournamentId };
+    if (maxFileMb != null) params['maxFileMb'] = String(maxFileMb);
+    return this.http.post<UploadedAssetDto>('/api/v1/public/player/hub/upload', fd, {
+      headers: { 'X-Player-Portal-Token': portalToken },
+      params,
+    });
+  }
+
+  updatePlayerRegistration(portalToken: string, registrationId: string, payload: PlayerSelfEditPayload) {
+    return this.http.put<PlayerHubRegistrationDto>(
+      `/api/v1/public/player/registrations/${registrationId}`,
+      payload,
+      { headers: { 'X-Player-Portal-Token': portalToken } },
+    );
   }
 }

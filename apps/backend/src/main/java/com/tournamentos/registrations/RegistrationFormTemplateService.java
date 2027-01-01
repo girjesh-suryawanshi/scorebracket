@@ -237,14 +237,16 @@ public class RegistrationFormTemplateService {
             List<TemplateFieldSpec> customFields
     ) {}
 
-    private static final String PHONE_VALIDATION = "{\"pattern\":\"^[0-9+\\\\-\\\\s]{8,16}$\",\"patternMessage\":\"Enter a valid 8-15 digit contact number.\"}";
+    private static final String PHONE_VALIDATION = "{\"pattern\":\"^[0-9+\\\\-\\\\s()]{10,18}$\",\"patternMessage\":\"Enter a valid 10-15 digit mobile number.\"}";
     private static final String PHOTO_VALIDATION = "{\"maxFileMb\":5}";
+    private static final String DEFAULT_DEPARTMENT_OPTIONS = "[\"Operations\",\"Engineering\",\"Technical\",\"Transmission & Distribution\",\"Finance & Accounts\",\"Human Resources\",\"Administration\",\"Information Technology\",\"Sales & Marketing\",\"Procurement & Supply Chain\",\"Legal & Compliance\",\"Research & Development\",\"Sports & Cultural\",\"Other\"]";
+    private static final String DEFAULT_DESIGNATION_OPTIONS = "[\"Associate\",\"Executive\",\"Junior Officer\",\"Officer\",\"Junior Engineer\",\"Assistant Engineer\",\"Engineer\",\"Senior Engineer\",\"Executive Engineer\",\"Assistant Manager\",\"Manager\",\"Senior Manager\",\"Team Lead / Architect\",\"Assistant General Manager\",\"Deputy General Manager\",\"General Manager\",\"Vice President\",\"Director\",\"Faculty / Professor\",\"Student\",\"Coach\",\"Other\"]";
 
     private static final List<LibraryFieldDto> MASTER_LIBRARY = List.of(
             // Corporate / Employee Event Fields
             new LibraryFieldDto("CORPORATE", "Corporate / Employee", "employee_number", "Employee Number / Employee ID", "TEXT", "e.g. EMP-1042", "Official corporate employee code", true, null, "{\"minLength\":2,\"maxLength\":40}", true),
-            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "department_name", "Department Name", "DROPDOWN", null, "Used for department separation in draws", true, "[\"Engineering\",\"Operations\",\"Finance\",\"Sales\",\"Human Resources\",\"Administration\",\"Other\"]", null, true),
-            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "designation", "Designation", "TEXT", "e.g. Senior Engineer", "Current role / title", false, null, null, true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "department_name", "Department Name", "DROPDOWN", null, "Used for department separation in draws", true, DEFAULT_DEPARTMENT_OPTIONS, null, true),
+            new LibraryFieldDto("CORPORATE", "Corporate / Employee", "designation", "Designation", "DROPDOWN", null, "Current role / title (select Other to type custom)", false, DEFAULT_DESIGNATION_OPTIONS, null, true),
             new LibraryFieldDto("CORPORATE", "Corporate / Employee", "place_of_posting", "Place of Posting", "TEXT", "e.g. Mumbai HQ / Indore Plant", "Office / unit location", true, null, null, true),
             new LibraryFieldDto("CORPORATE", "Corporate / Employee", "work_email", "Official Work Email", "EMAIL", "name@company.com", "Corporate domain verification email", false, null, null, false),
             new LibraryFieldDto("CORPORATE", "Corporate / Employee", "reporting_office", "Division / Circle / Branch", "TEXT", "e.g. Indore Region", "Regional unit or branch office", false, null, null, true),
@@ -289,8 +291,8 @@ public class RegistrationFormTemplateService {
             STANDARD_CORE_FIELDS,
             List.of(
                     new TemplateFieldSpec("employee_number", "Employee Number / Employee ID", "TEXT", "e.g. EMP-1042", "Official corporate employee code", true, null, "{\"minLength\":2,\"maxLength\":40}"),
-                    new TemplateFieldSpec("department_name", "Department Name", "DROPDOWN", null, "Used for department separation in draws", true, "[\"Engineering\",\"Operations\",\"Finance\",\"Sales\",\"Human Resources\",\"Administration\",\"Other\"]", null),
-                    new TemplateFieldSpec("designation", "Designation", "TEXT", "e.g. Senior Engineer", "Current role / title", false, null, null),
+                    new TemplateFieldSpec("department_name", "Department Name", "DROPDOWN", null, "Used for department separation in draws", true, DEFAULT_DEPARTMENT_OPTIONS, null),
+                    new TemplateFieldSpec("designation", "Designation", "DROPDOWN", null, "Current role / title (select Other to type custom)", false, DEFAULT_DESIGNATION_OPTIONS, null),
                     new TemplateFieldSpec("place_of_posting", "Place of Posting", "TEXT", "e.g. Mumbai HQ / Indore Plant", "Office / unit location", true, null, null),
                     new TemplateFieldSpec("player_photograph", "Player Photograph", "FILE", null, "Passport-size photo for ID pass (max 5 MB)", false, null, PHOTO_VALIDATION)
             )
